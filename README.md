@@ -15,6 +15,12 @@ In this multiplayer immersive game guests steer a Trans-dimensional Trophy Room 
 - [Godot Engine - .NET](https://godotengine.org/download/windows/) - Make sure to select the .NET version
 - [IDE like Visual Studio Code](https://code.visualstudio.com/) - Allows the editing of scripts and github integration
 
+### Pinned versions
+Everyone on the team uses the same versions — mismatches are the usual cause of import differences between machines:
+- **Blender 4.5.3 LTS** — for authoring models/characters exported as `.glb`. For rigged, facially-animated characters follow [claude/plans/head_facial_animation.md](claude/plans/head_facial_animation.md).
+- **Godot 4.7.2-stable — .NET (mono)**.
+- **.NET 10 SDK** — required to build the C# lidar code.
+
 ## Running the project
 ### Cloning the project in Visual Studio Code
 1. In VSCode open the desired workspace folder (**File -> Open Folder**).
