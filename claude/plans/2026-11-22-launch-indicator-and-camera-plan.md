@@ -1,6 +1,11 @@
 # Launch indicator, object camera collision and second tuning pass plan
 
-Status: **approved 2026-11-22 with the Random slot change.** Being built.
+Status: **built 2026-11-22 with the Random slot change**, waiting for a hands-on playtest.
+Build: `zurd-0.4-tinker-ek-test-6ff612a`.
+
+Measured: the camera was inside an object on 0 of 160 launches (34% before); every catalog object
+at its largest size starts clear; 13 Zurds at the start and 19 at most at Level 5. In a rendered
+export the pedestal showed the "?" icon, then a chosen Archway, and Space launched that Archway.
 Branch: `tinker/pursuit-zurds`, continuing from `51bf7f8`.
 
 ## Goal
