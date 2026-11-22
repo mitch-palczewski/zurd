@@ -1,6 +1,11 @@
 # Pursuit build playtest tuning plan
 
-Status: **approved 2026-11-22 with every recommendation below.** Being built.
+Status: **built 2026-11-22 with every recommendation below**, waiting for a hands-on playtest.
+Build: `zurd-0.4-tinker-pursuit-tuned-2fa4774`.
+
+Measured headless: 119 of 119 colliding pairs stuck; 18 Zurds at the start and 27 at Level 5; after
+180 swats in random directions in `zurd_world01`, no Zurd was broken or below the ground. The head
+collider is 6.5 m in radius, which also covers the model's bobbing.
 Branch: `tinker/pursuit-zurds`, continuing from `af4d54d`.
 
 ## Goal
