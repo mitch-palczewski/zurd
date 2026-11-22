@@ -15,6 +15,10 @@ enum Home {
 	## A landmark or a settled sculpture, which it circles and watches (Sentinel). Hostile, it eats
 	## its sculpture.
 	WATCH,
+	## The ship itself (Pursuit): a reinforcement sent by the Threat Level. Always Hostile, it goes
+	## after the loose objects nearest the ship, then sculptures, and with nothing to eat sweeps across
+	## the players' view. It uses the Shadow settings below for its distance, height and arc.
+	PURSUIT,
 }
 
 @export var role_name: String = "Zurd"

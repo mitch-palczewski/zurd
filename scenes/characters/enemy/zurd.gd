@@ -110,6 +110,11 @@ const ANGER_BAR_CELLS := 8
 ## How fast it spins while it bounces off (radians per second).
 @export var bounce_spin: float = 12.0
 
+@export_group("Pursuit")
+## How fast a Pursuit Zurd with nothing to eat sweeps across the players' view (radians of its sweep
+## per second).
+@export var pursuit_sweep_speed: float = 0.35
+
 @export_group("Look")
 ## Placeholder tint while Hostile.
 @export var hostile_color: Color = Color(1.0, 0.1, 0.1, 0.45)
@@ -154,8 +159,14 @@ var home_point: Vector3
 ## A Sentinel spawned beyond the director's starting count: it becomes a Grazer when its sculpture
 ## goes.
 var is_extra: bool = false
+## A Pursuit Zurd: where it is in its sweep across the view, and how far from the ship it must be,
+## out of view, before it despawns when leaving. Three times that, it despawns even in view.
+var pursuit_phase: float = 0.0
+var leave_distance: float = 400.0
 
 var _target: Node3D = null
+## True while a Pursuit Zurd flies away to despawn.
+var _leaving: bool = false
 ## Game time, for appetite decisions.
 var _time: float = 0.0
 ## A Passive Zurd's decisions about objects it has seen: object -> [eat it?, decided until]. Untyped
@@ -224,6 +235,9 @@ func setup(new_role: ZurdRole, rng: RandomNumberGenerator) -> void:
 		movement_component.hunting_speed *= temperament.pace
 		movement_component.feeding_speed *= temperament.pace
 		movement_component.watch_pause *= temperament.curiosity
+		if new_role.home == ZurdRole.Home.PURSUIT:
+			movement_component.hunting_speed = new_role.travel_speed * temperament.pace
+			movement_component.retreat_speed = new_role.travel_speed * temperament.pace
 	set_role(new_role)
 
 
@@ -320,6 +334,9 @@ func _physics_process(delta: float) -> void:
 		_stun_left -= delta
 		movement_component.process_stunned(self, delta)
 		return
+	if _leaving:
+		_process_leaving(delta)
+		return
 	if _retreating:
 		_process_retreat(delta)
 		return
@@ -387,7 +404,29 @@ func is_stunned() -> bool:
 
 ## True from the drive-off swat until the Zurd has stayed away for its away time.
 func is_driven_off() -> bool:
-	return _retreating or _away_left > 0.0
+	return _leaving or _retreating or _away_left > 0.0
+
+
+## True for a reinforcement sent by the Threat Level.
+func is_pursuit() -> bool:
+	return role != null and role.home == ZurdRole.Home.PURSUIT
+
+
+## True while a Pursuit Zurd flies away to despawn.
+func is_leaving() -> bool:
+	return _leaving
+
+
+## Sends a Pursuit Zurd away for good: it drops what it's doing, calms, flies off and despawns.
+func start_leaving() -> void:
+	if not is_pursuit() or _leaving:
+		return
+	_drop_target()
+	_caught = null
+	_set_state(false)
+	anger.calm_down()
+	_end_cloud_chase()
+	_leaving = true
 
 
 ## True while it chases a new cloud.
@@ -481,6 +520,10 @@ func _update_drive_off_swats() -> void:
 func _update_hostility() -> void:
 	if is_driven_off() or is_chasing_cloud():
 		return
+	if is_pursuit():
+		anger.value = 1.0
+		set_hostile(true)
+		return
 	var calm := not is_hostile or is_calming
 	var wants := anger.should_be_hostile(not calm)
 	if wants and calm:
@@ -534,7 +577,7 @@ func _find_hostile_target(is_free: Callable) -> Node3D:
 	var tolerated: int = director.tolerated_sculpture_size if director else 15
 	var home := role.home if role else ZurdRole.Home.PACK
 	match home:
-		ZurdRole.Home.SHIP:
+		ZurdRole.Home.SHIP, ZurdRole.Home.PURSUIT:
 			var ship := _get_ship()
 			var near := ship.global_position if ship else global_position
 			return sight_component.find_hostile_target(global_position, tolerated, is_free, near)
@@ -569,8 +612,37 @@ func _process_home(delta: float) -> void:
 			movement_component.process_wander(self, spot, role.home_radius, delta, travel, carry)
 		ZurdRole.Home.WATCH:
 			movement_component.process_watch(self, get_watch_center(), delta)
+		ZurdRole.Home.PURSUIT:
+			_process_pursuit(delta, travel)
 		_:
 			movement_component.process_wander(self, pack_center, pack_radius, delta, travel)
+
+
+## A Pursuit Zurd with nothing to eat: its spot sweeps from side to side across the players' view. Far
+## from the spot it flies there at [param travel] (faster than the ship, so it catches up); near it, it
+## moves along with the ship.
+func _process_pursuit(delta: float, travel: float) -> void:
+	pursuit_phase += pursuit_sweep_speed * delta
+	ship_bearing = deg_to_rad(role.view_arc) * sin(pursuit_phase)
+	var spot := get_ship_spot()
+	if global_position.distance_to(spot) > role.home_radius * 2.0:
+		movement_component.process_fly_to(self, spot, travel, delta)
+		return
+	var ship := _get_ship() as CharacterBody3D
+	var carry := ship.velocity if ship else Vector3.ZERO
+	movement_component.process_wander(self, spot, role.home_radius, delta, travel, carry)
+
+
+## Flies away from the ship and despawns once far enough and out of the players' view, or very far
+## even in view (flying straight away, it could stay in view for good).
+func _process_leaving(delta: float) -> void:
+	var ship := _get_ship()
+	var away_from := ship.global_position if ship else _retreat_origin
+	var distance := global_position.distance_to(away_from)
+	if ship == null or distance >= leave_distance * 3.0 or (distance >= leave_distance and not _is_in_view()):
+		queue_free()
+		return
+	movement_component.process_retreat(self, away_from, delta)
 
 
 ## A Shadow counts how long it has been out of the camera's view; past [member view_lost_time] it
@@ -666,6 +738,10 @@ func _drive_off() -> void:
 	_stun_left = 0.0
 	_caught = null
 	_end_cloud_chase()
+	if is_pursuit():
+		# A reinforcement doesn't come back: a later wave may replace it.
+		_leaving = true
+		return
 	_retreating = true
 
 

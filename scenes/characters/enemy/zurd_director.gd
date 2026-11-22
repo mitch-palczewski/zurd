@@ -8,8 +8,10 @@ extends Node
 ## Zurd per target, tells Zurds that see the ship launch, tells a Sentinel when its sculpture grows,
 ## sends Sentinels to sculptures that have settled (left unchanged for [member settle_time]),
 ## spawning more Sentinels up to a cap, and sets the Zurds that see a new cloud chasing it. Each Zurd
-## keeps its own anger and turns Hostile by itself. One per world, in GameSystems. Every Zurd in the
-## [constant Zurd.GROUP] group is directed, whoever spawned it.
+## keeps its own anger and turns Hostile by itself. It keeps the world's Threat Level ([ZurdThreat]) and
+## sends waves of Pursuit Zurds, which spawn near the ship out of the camera's view and leave when the
+## level falls. One per world, in GameSystems. Every Zurd in the [constant Zurd.GROUP] group is
+## directed, whoever spawned it.
 
 ## The group of the hand-placed marker nodes Sentinels watch (one Sentinel per landmark).
 const LANDMARK_GROUP := &"zurd_landmarks"
@@ -83,6 +85,27 @@ class GrazerPack:
 ## Least height above the ground (Environment layer) where Zurds start.
 @export var spawn_ground_clearance: float = 10.0
 
+@export_group("Threat and Pursuit")
+@export var pursuit_role: ZurdRole = preload("res://data/zurd_roles/pursuit.tres")
+## Runs the Threat Level in worlds that spawn their cast at start. Tests call [method start_threat].
+@export var threat_enabled: bool = true
+## How far from the ship a Pursuit Zurd spawns (min, max).
+@export var pursuit_spawn_distance: Vector2 = Vector2(120.0, 250.0)
+## Its spawn height above the ship (min, max).
+@export var pursuit_spawn_height: Vector2 = Vector2(-10.0, 30.0)
+## A spawn spot must be at least this far outside the camera's view, so no part of the Zurd shows.
+@export var pursuit_view_margin: float = 15.0
+## Radius that must be clear of the ground and scenery at a spawn spot.
+@export var pursuit_spawn_clearance: float = 12.0
+## Spots tried per spawn before it gives up until the next try.
+@export var pursuit_spawn_attempts: int = 16
+## Seconds from the level rising to the next wave, at most.
+@export var pursuit_first_wave_delay: float = 2.0
+## Seconds before trying again when a wave found no safe spot.
+@export var pursuit_retry_time: float = 1.0
+## How far from the ship a leaving Pursuit Zurd must be, out of view, before it despawns.
+@export var pursuit_leave_distance: float = 400.0
+
 @export_group("Testing")
 ## Shows the testing HUD (the Zurds nearest the ship and their anger) and an anger bar over each Zurd,
 ## for playtests.
@@ -100,6 +123,11 @@ var _claims: Dictionary = {}
 var _packs: Array[GrazerPack] = []
 var _sentinel_timer: float = 0.0
 var _sniff_timer: float = 0.0
+## The Threat Level; null until [method start_threat].
+var threat: ZurdThreat
+var _reported_threat: int = 0
+var _wave_left: float = 0.0
+var _spawn_check_shape: SphereShape3D
 
 
 func _ready() -> void:
@@ -108,6 +136,8 @@ func _ready() -> void:
 	EventBus.cloud_formed.connect(_on_cloud_formed)
 	if show_testing_hud and testing_hud_scene:
 		add_child(testing_hud_scene.instantiate())
+	if spawn_at_start and threat_enabled:
+		start_threat()
 	if spawn_at_start:
 		# After the world is ready: it picks up spawn requests in its own _ready, which runs after ours.
 		_spawn_cast.call_deferred()
@@ -122,6 +152,153 @@ func _physics_process(delta: float) -> void:
 	if _sentinel_timer <= 0.0:
 		_sentinel_timer = SENTINEL_CHECK_INTERVAL
 		update_sentinels()
+	if threat:
+		_update_threat(delta)
+
+
+## Starts the Threat Level: provocations raise it from now on, and it sends Pursuit Zurds.
+func start_threat() -> void:
+	if threat:
+		return
+	threat = ZurdThreat.new()
+	_wave_left = pursuit_first_wave_delay
+	EventBus.zurd_state_changed.connect(_on_zurd_state_changed)
+	EventBus.zurd_stunned.connect(_on_zurd_stunned)
+	EventBus.zurd_driven_off.connect(_on_zurd_driven_off)
+
+
+func get_threat_level() -> int:
+	return threat.level if threat else 0
+
+
+func get_threat_score() -> float:
+	return threat.score if threat else 0.0
+
+
+func get_pursuit_cap() -> int:
+	return threat.get_pursuit_cap() if threat else 0
+
+
+## The Pursuit Zurds still pursuing: those flying away to despawn don't count.
+func get_pursuit_zurds() -> Array[Zurd]:
+	var pursuers: Array[Zurd] = []
+	for zurd in get_zurds():
+		if zurd.is_pursuit() and not zurd.is_leaving():
+			pursuers.append(zurd)
+	return pursuers
+
+
+## A spot for a Pursuit Zurd: near the ship, outside the camera's view, above the ground and clear of
+## scenery. [constant Vector3.INF] when none of the tries found one.
+func find_pursuit_spawn() -> Vector3:
+	var ship := _get_ship()
+	if ship == null:
+		return Vector3.INF
+	var camera := get_viewport().get_camera_3d()
+	var from := ship.global_position
+	for attempt in pursuit_spawn_attempts:
+		var angle := _rng.randf() * TAU
+		var distance := _rng.randf_range(pursuit_spawn_distance.x, pursuit_spawn_distance.y)
+		var at := from + Vector3(cos(angle) * distance, _rng.randf_range(pursuit_spawn_height.x, pursuit_spawn_height.y), sin(angle) * distance)
+		at.y = maxf(at.y, _get_ground_height(at) + spawn_ground_clearance)
+		# Lifted over something tall, it may have left the range.
+		if at.distance_to(from) > pursuit_spawn_distance.y + pursuit_spawn_height.y:
+			continue
+		if camera and _is_near_view(camera, at):
+			continue
+		if _is_spot_blocked(at):
+			continue
+		return at
+	return Vector3.INF
+
+
+## Spawns one Pursuit Zurd at a safe spot. Null when none was found.
+func spawn_pursuit() -> Zurd:
+	var at := find_pursuit_spawn()
+	if not at.is_finite():
+		return null
+	var zurd := spawn_zurd(at, pursuit_role)
+	if zurd:
+		zurd.leave_distance = pursuit_leave_distance
+		zurd.pursuit_phase = _rng.randf() * TAU
+	return zurd
+
+
+## Advances the Threat Level, sends away the Pursuit Zurds beyond its cap (the farthest first) and
+## sends the next wave when it's due.
+func _update_threat(delta: float) -> void:
+	threat.update(delta)
+	if threat.level != _reported_threat:
+		if threat.level > _reported_threat:
+			_wave_left = minf(_wave_left, pursuit_first_wave_delay)
+		_reported_threat = threat.level
+		EventBus.threat_level_changed.emit(threat.level)
+	var pursuers := get_pursuit_zurds()
+	var cap := threat.get_pursuit_cap()
+	if pursuers.size() > cap:
+		_send_away(pursuers, pursuers.size() - cap)
+		return
+	if threat.level == 0:
+		_wave_left = pursuit_first_wave_delay
+		return
+	_wave_left -= delta
+	if _wave_left > 0.0:
+		return
+	var wanted := mini(threat.get_wave_size(), cap - pursuers.size())
+	var spawned := 0
+	for i in wanted:
+		if spawn_pursuit():
+			spawned += 1
+	_wave_left = threat.get_wave_interval() if spawned >= wanted else pursuit_retry_time
+
+
+## Sends the [param count] of [param pursuers] farthest from the ship away.
+func _send_away(pursuers: Array[Zurd], count: int) -> void:
+	var ship := _get_ship()
+	if ship:
+		var from := ship.global_position
+		pursuers.sort_custom(func(a: Zurd, b: Zurd) -> bool: return a.global_position.distance_squared_to(from) > b.global_position.distance_squared_to(from))
+	for i in count:
+		pursuers[i].start_leaving()
+
+
+## True when a Zurd at [param at] would show in [param camera]: inside its view, or within the margin
+## of it (the frustum's planes face outward).
+func _is_near_view(camera: Camera3D, at: Vector3) -> bool:
+	for plane in camera.get_frustum():
+		if plane.distance_to(at) > pursuit_view_margin:
+			return false
+	return true
+
+
+## True when the ground or scenery is within the spawn clearance of [param at].
+func _is_spot_blocked(at: Vector3) -> bool:
+	var world := get_viewport().find_world_3d()
+	if world == null:
+		return true
+	if _spawn_check_shape == null:
+		_spawn_check_shape = SphereShape3D.new()
+	_spawn_check_shape.radius = pursuit_spawn_clearance
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _spawn_check_shape
+	query.transform = Transform3D(Basis.IDENTITY, at)
+	query.collision_mask = 1
+	return not world.direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## A Zurd turning Hostile raises the Threat, unless it's a Pursuit Zurd: reinforcements would
+## otherwise summon more reinforcements.
+func _on_zurd_state_changed(zurd: Node3D, hostile: bool) -> void:
+	if hostile and zurd is Zurd and not (zurd as Zurd).is_pursuit():
+		threat.add(threat.hostile_score)
+
+
+func _on_zurd_stunned(_zurd: Node3D) -> void:
+	threat.add(threat.stun_score)
+
+
+func _on_zurd_driven_off(_zurd: Node3D) -> void:
+	threat.add(threat.driven_off_score)
 
 
 ## [param count] points spread evenly over the disc of [param radius] around [param center] (a
@@ -173,11 +350,12 @@ func spawn_zurd(at: Vector3, role: ZurdRole = null) -> Zurd:
 	zurd.pack_radius = pack_radius
 	zurd.hunt_radius = pack_hunt_radius
 	match zurd.role.home:
-		ZurdRole.Home.SHIP:
+		ZurdRole.Home.SHIP, ZurdRole.Home.PURSUIT:
 			var ship_distance := zurd.role.ship_distance
 			zurd.ship_distance = lerpf(ship_distance.y, ship_distance.x, zurd.temperament.boldness)
 			zurd.ship_height = _rng.randf_range(zurd.role.ship_height.x, zurd.role.ship_height.y)
-			_assign_shadow_bearings()
+			if zurd.role.home == ZurdRole.Home.SHIP:
+				_assign_shadow_bearings()
 		ZurdRole.Home.WATCH:
 			zurd.home_landmark = _find_landmark_for(zurd)
 	return zurd
@@ -340,9 +518,13 @@ func _on_object_launched(_obj: RigidBody3D) -> void:
 	var ship := _get_ship()
 	if ship == null:
 		return
+	var seen := false
 	for zurd in get_zurds():
 		if zurd.can_see(ship.global_position):
 			zurd.on_launch_seen()
+			seen = true
+	if seen and threat:
+		threat.add(threat.launch_score)
 
 
 ## A new cloud (Zurd Core Design Doc §12.5): every Zurd that can see it gives chase, except those

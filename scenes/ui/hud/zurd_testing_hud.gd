@@ -45,6 +45,10 @@ func _process(_delta: float) -> void:
 
 	var lines := PackedStringArray([
 		"ZURDS (testing)",
+		"threat  %s %d/%d   score %d   pursuit %d/%d" % [
+			_bar(_director.get_threat_level() / float(ZurdThreat.MAX_LEVEL)),
+			_director.get_threat_level(), ZurdThreat.MAX_LEVEL, roundi(_director.get_threat_score()),
+			_director.get_pursuit_zurds().size(), _director.get_pursuit_cap()],
 		"nearby anger  %s %.2f" % [_bar(nearby), nearby],
 		"hostile  %d of %d   (driven off: %d)" % [hostile, zurds.size(), away],
 		"   ".join(role_counts),
@@ -63,6 +67,8 @@ func _bar(value: float) -> String:
 
 
 func _state(zurd: Zurd) -> String:
+	if zurd.is_leaving():
+		return "leaving"
 	if zurd.is_driven_off():
 		return "driven off"
 	if zurd.is_calming:
