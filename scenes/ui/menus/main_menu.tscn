@@ -26,6 +26,12 @@ label = "Zurd World 03"
 path = "uid://c7vkxdqaijj3h"
 metadata/_custom_type_script = "uid://d3fjs43kfsd3m"
 
+[sub_resource type="Resource" id="Resource_ektest"]
+script = ExtResource("2_h1kbi")
+label = "EK Test"
+path = "res://scenes/world/ek_test.tscn"
+metadata/_custom_type_script = "uid://d3fjs43kfsd3m"
+
 [sub_resource type="Resource" id="Resource_h1kbi"]
 script = ExtResource("2_h1kbi")
 label = "Large World Test"
@@ -46,7 +52,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_flhq8")
-scenes = Array[ExtResource("2_h1kbi")]([SubResource("Resource_flhq8"), SubResource("Resource_g740y"), SubResource("Resource_qve52"), SubResource("Resource_h1kbi"), SubResource("Resource_jtlqt")])
+scenes = Array[ExtResource("2_h1kbi")]([SubResource("Resource_flhq8"), SubResource("Resource_g740y"), SubResource("Resource_qve52"), SubResource("Resource_ektest"), SubResource("Resource_h1kbi"), SubResource("Resource_jtlqt")])
 
 [node name="CenterContainer" type="CenterContainer" parent="." unique_id=1854115553]
 layout_mode = 1
