@@ -98,6 +98,10 @@ func test_waves_fill_up_to_the_level_cap() -> void:
 
 func test_pursuit_zurd_goes_for_food_by_the_ship_then_stays_close() -> void:
 	await _setup()
+	# A level that allows it, with no waves, so this Zurd is the only one.
+	director.threat.quiet_time = 1000.0
+	director.threat.wave_sizes[1] = 0
+	director.threat.add(director.threat.level_scores[1])
 	var pursuer := director.spawn_zurd(ship.global_position + Vector3(150.0, 0.0, 0.0), director.pursuit_role)
 	var food := spawn_object(FOOD, ship.global_position + Vector3(0.0, 0.0, -60.0), 0.3)
 	var hunting := await wait_until(func() -> bool: return pursuer.get_target() == food, 2.0)
