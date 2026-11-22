@@ -1,6 +1,18 @@
 # Threat Level and Pursuit Zurds plan
 
-Status: **approved 2026-11-22 with every recommendation below.** Being built.
+Status: **built 2026-11-22 with every recommendation below**, waiting for a hands-on playtest.
+Build: `zurd-0.4-tinker-pursuit-zurds-def2692`.
+
+As built, two details are more specific than the text below:
+
+- With nothing to eat, a Pursuit Zurd sweeps side to side across the view instead of circling all
+  the way around the ship, so it stays visible.
+- A leaving Zurd also despawns at three times the leave distance (1200 m) even if still in view,
+  because one flying straight ahead could otherwise stay in view forever.
+
+Measured headless in `zurd_world01` at level 5: 12 Pursuit Zurds arrived in 26 s, none in the
+camera's view at spawn, and physics time did not rise (about 4 to 5 ms per frame). GPU cost and the
+feel of the pacing still need the playtest.
 Build: `tinker/pursuit-zurds`, made from `eben/dev` at `1e891dc`.
 
 ## Goal
