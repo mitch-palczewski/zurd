@@ -196,8 +196,13 @@ func find_pursuit_spawn() -> Vector3:
 		return Vector3.INF
 	var camera := get_viewport().get_camera_3d()
 	var from := ship.global_position
+	# The view can cover most directions, so every other try is from behind the camera.
+	var back := camera.global_basis.z if camera else ship.global_basis.z
+	var behind := atan2(back.z, back.x)
 	for attempt in pursuit_spawn_attempts:
 		var angle := _rng.randf() * TAU
+		if attempt % 2 == 1:
+			angle = behind + _rng.randf_range(-PI / 3.0, PI / 3.0)
 		var distance := _rng.randf_range(pursuit_spawn_distance.x, pursuit_spawn_distance.y)
 		var at := from + Vector3(cos(angle) * distance, _rng.randf_range(pursuit_spawn_height.x, pursuit_spawn_height.y), sin(angle) * distance)
 		at.y = maxf(at.y, _get_ground_height(at) + spawn_ground_clearance)
