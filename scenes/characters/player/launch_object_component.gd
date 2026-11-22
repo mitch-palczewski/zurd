@@ -10,7 +10,9 @@ extends Node3D
 @export var catalog: ObjectCatalog
 @export var launch_speed: float = 45.0
 @export var target_stop_distance: float = 70.0
-@export var clearance_distance: float = 21.0
+## Gap kept between the ship's middle and the farthest reach of a launched object's collider when it
+## spawns, so even a large, spinning object starts clear of the camera.
+@export var spawn_clearance: float = 1.5
 ## Share of the ship's velocity added to a launched object. Below 1, an object lands at a similar
 ## distance whether the ship is moving or hovering.
 @export_range(0.0, 1.0, 0.05) var ship_velocity_carry_over: float = 0.5
@@ -74,15 +76,53 @@ func get_object_scene(index: int) -> PackedScene:
 	return entry.scene if entry else null
 
 
+## The ship ignores a launched object only while the two overlap, so it collides with it from then on.
 func _re_enable_player_collision_when_clear(projectile: RigidBody3D) -> void:
-	while is_instance_valid(projectile) and is_instance_valid(player_ship):
-		var distance := projectile.global_position.distance_to(player_ship.global_position)
-		if distance >= clearance_distance:
-			break
-		await get_tree().process_frame
+	await get_tree().physics_frame
+	while is_instance_valid(projectile) and is_instance_valid(player_ship) and _overlaps_ship(projectile):
+		await get_tree().physics_frame
 
 	if is_instance_valid(projectile) and is_instance_valid(player_ship):
 		projectile.remove_collision_exception_with(player_ship)
+
+
+func _overlaps_ship(projectile: RigidBody3D) -> bool:
+	var shape_node := player_ship.get_node_or_null(^"CollisionShape3D") as CollisionShape3D
+	if shape_node == null or shape_node.shape == null:
+		return false
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape_node.shape
+	query.transform = shape_node.global_transform
+	query.collision_mask = projectile.collision_layer
+	query.margin = 0.05
+	query.exclude = [player_ship.get_rid()]
+	for result in player_ship.get_world_3d().direct_space_state.intersect_shape(query, 32):
+		if result["collider"] == projectile:
+			return true
+	return false
+
+
+## How far ahead of this launch point [param projectile] must start so the farthest point of its
+## collider, turned any way, stays [member spawn_clearance] from the ship's middle.
+func _get_clearance_offset(projectile: RigidBody3D) -> float:
+	if player_ship == null:
+		return 0.0
+	var reach := 0.0
+	for child in projectile.get_children():
+		var shape_node := child as CollisionShape3D
+		if shape_node == null or shape_node.shape == null:
+			continue
+		var hull := shape_node.shape as ConvexPolygonShape3D
+		if hull:
+			for point in hull.points:
+				reach = maxf(reach, (shape_node.transform * point).length())
+		else:
+			var box := shape_node.transform * MassPiece.get_shape_bounds(shape_node.shape)
+			for corner in 8:
+				reach = maxf(reach, box.get_endpoint(corner).length())
+	var forward := -global_transform.basis.z.normalized()
+	var already_ahead := (global_transform.origin - player_ship.global_transform.origin).dot(forward)
+	return maxf(reach + spawn_clearance - already_ahead, 0.0)
 
 
 func _pick_random_entry() -> ObjectCatalogEntry:
@@ -106,13 +146,15 @@ func _instantiate_projectile(scene: PackedScene) -> RigidBody3D:
 
 
 func _setup_transform_and_scale(projectile: RigidBody3D, side_offset: float) -> void:
-	projectile.global_transform = global_transform.orthonormalized().translated_local(Vector3(side_offset, 0.0, 0.0))
 	var scale_factor := randf_range(min_scale, max_scale)
 	for child in projectile.get_children():
 		if child is Node3D:
 			# Scale the position too, so an off-centre collision box stays lined up with the mesh.
 			child.position *= scale_factor
 			child.scale = Vector3.ONE * scale_factor
+	var start := global_transform.orthonormalized().translated_local(Vector3(side_offset, 0.0, 0.0))
+	start.origin += -global_transform.basis.z.normalized() * _get_clearance_offset(projectile)
+	projectile.global_transform = start
 
 
 func _setup_physics(projectile: RigidBody3D) -> void:

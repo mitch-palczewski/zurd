@@ -71,9 +71,10 @@ player_ship = NodePath("..")
 
 [node name="Stations" type="Node" parent="." unique_id=1520389471]
 
-[node name="PilotLaunch" type="Node" parent="Stations" unique_id=905723418 node_paths=PackedStringArray("launcher")]
+[node name="PilotLaunch" type="Node" parent="Stations" unique_id=905723418 node_paths=PackedStringArray("launcher", "selection_station")]
 script = ExtResource("8_lstat")
 launcher = NodePath("../../LaunchMuzzle")
+selection_station = NodePath("../StationLaunch")
 
 [node name="StationLaunch" type="Node" parent="Stations" unique_id=1688204937 node_paths=PackedStringArray("launcher", "preview")]
 script = ExtResource("8_lstat")

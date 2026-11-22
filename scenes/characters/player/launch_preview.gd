@@ -40,13 +40,16 @@ var _shown_scene: PackedScene
 ## without meshes.
 var _copies: Dictionary[PackedScene, Node3D] = {}
 var _tween: Tween
+## Stands in for a scene while the Random slot is shown, so it goes through the same transitions.
+var _random_marker := PackedScene.new()
 
 
 func _ready() -> void:
-	# The scene shows the pedestal up, for tuning in the editor; it starts hidden in the floor.
+	# The scene shows the pedestal up, for tuning in the editor; it starts in the floor and rises.
 	pedestal.position.y = -sink_depth
 	pedestal.visible = false
 	turntable.scale = Vector3.ONE * MIN_SCALE
+	_copies[_random_marker] = _build_random_icon()
 
 
 func _process(delta: float) -> void:
@@ -61,6 +64,16 @@ func show_object(scene: PackedScene) -> void:
 		return
 	_target_scene = scene
 	_retarget()
+
+
+## Shows the Random slot's icon on the pedestal.
+func show_random() -> void:
+	show_object(_random_marker)
+
+
+## True while the Random slot's icon is what the preview ends on.
+func is_showing_random() -> bool:
+	return _target_scene == _random_marker
 
 
 ## Shrinks the object away, then sinks the pedestal into the floor.
@@ -110,6 +123,23 @@ func _swap_copy(scene: PackedScene) -> void:
 		_copies[scene].visible = true
 	# Rotation 0 shows the model's front (+Z, glTF forward) to the camera.
 	turntable.rotation.y = 0.0
+
+
+## The Random slot's icon: a placeholder "?" that always faces the camera, until it gets its own art.
+func _build_random_icon() -> Node3D:
+	var icon := Label3D.new()
+	icon.name = "RandomIcon"
+	icon.text = "?"
+	icon.font_size = 128
+	icon.outline_size = 24
+	icon.pixel_size = box_size * 1.2 / icon.font_size
+	icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	icon.modulate = Color(1.0, 0.85, 0.2)
+	icon.outline_modulate = Color(0.1, 0.05, 0.0)
+	icon.position.y = hover_height + box_size * 0.5
+	icon.visible = false
+	turntable.add_child(icon)
+	return icon
 
 
 ## A visual-only copy of [param scene], fitted to [member box_size] and standing [member hover_height]

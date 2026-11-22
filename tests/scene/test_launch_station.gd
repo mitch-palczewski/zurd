@@ -32,11 +32,13 @@ func before_each() -> void:
 	await wait_physics(1)
 
 
-func test_starts_hidden_and_quiet() -> void:
-	await wait_frames(5)
+func test_starts_on_the_random_slot_with_the_pedestal_up() -> void:
+	await wait_seconds(0.6)
 	check(selections.is_empty(), "no launch_selection_changed at startup")
-	check(not station.is_showing, "the launch station shows nothing at startup")
-	check(not station.preview.pedestal.visible, "its pedestal is down")
+	check_equal(station.selected_index, LaunchStation.RANDOM_INDEX, "the selection starts on Random")
+	check(station.get_launch_scene() == null and pilot.get_launch_scene() == null, "so both buttons launch random objects")
+	check(station.preview.pedestal.visible, "the pedestal is up")
+	check(station.preview.is_showing_random(), "showing the Random icon")
 
 
 func test_each_button_launches_from_its_side() -> void:
@@ -75,62 +77,52 @@ func test_launched_objects_are_tracked_grouped_and_clear_the_ship() -> void:
 	check(entry != null, "it's an object from the catalog")
 	if entry:
 		check_equal(ObjectCatalog.group_of(body), entry.group, "it carries its catalog group")
-	check(body.get_collision_exceptions().has(ship), "at first it passes through the ship")
 	var cleared := await wait_until(func() -> bool: return not body.get_collision_exceptions().has(ship), 3.0)
-	check(cleared, "then it collides with the ship again")
-	check(body.global_position.distance_to(ship.global_position) >= launcher.clearance_distance, "once it's clearance_distance away")
+	check(cleared, "it collides with the ship once the two are apart")
 
 
-func test_station_shows_steps_and_wraps() -> void:
+func test_selection_steps_through_random_and_wraps() -> void:
 	var count := launcher.get_object_count()
 	await tap(station.next_action)
-	check(station.is_showing, "the first press shows the selection")
-	check_equal(station.selected_index, 0, "without stepping (object 0)")
+	check_equal(station.selected_index, 0, "next from Random is the first object")
 	_check_last_selection(launcher.get_object_scene(0), "the signal carries the shown object's scene")
 	await tap(station.next_action)
 	check_equal(station.selected_index, 1, "next steps to object 1")
 	_check_last_selection(launcher.get_object_scene(1), "the signal carries the new scene")
 	await tap(station.prev_action)
 	await tap(station.prev_action)
-	check_equal(station.selected_index, count - 1, "previous from object 0 wraps to the last object")
+	check_equal(station.selected_index, LaunchStation.RANDOM_INDEX, "previous from the first object is Random")
+	_check_last_selection(null, "the signal sends null for Random")
+	check(station.preview.is_showing_random(), "and the pedestal shows the Random icon")
+	await tap(station.prev_action)
+	check_equal(station.selected_index, count - 1, "previous from Random wraps to the last object")
 	_check_last_selection(launcher.get_object_scene(count - 1), "the signal carries the last object's scene")
+	await tap(station.next_action)
+	check_equal(station.selected_index, LaunchStation.RANDOM_INDEX, "next from the last object wraps to Random")
 
 
-func test_launch_fires_the_shown_object() -> void:
+func test_both_buttons_fire_the_shown_object() -> void:
 	await tap(station.next_action)
 	await tap(station.next_action)
+	var shown := launcher.get_object_scene(1).resource_path
 	await tap(station.fire_action)
-	if not check_equal(launched.size(), 1, "one object launched"):
+	await tap(pilot.fire_action)
+	if not check_equal(launched.size(), 2, "one object per button"):
 		return
-	check_equal(launched[0][0].scene_file_path, launcher.get_object_scene(1).resource_path, "it's the shown object")
-	check(station.is_showing, "the preview stays up after a launch")
+	check_equal(launched[0][0].scene_file_path, shown, "the launch station fires the shown object")
+	check_equal(launched[1][0].scene_file_path, shown, "and so does the pilot's button")
+	check(station.preview.pedestal.visible, "the pedestal stays up after a launch")
 
 
-func test_preview_hides_after_the_delay_and_remembers() -> void:
+func test_a_selection_stays_until_it_is_changed() -> void:
 	await tap(station.next_action)
 	await tap(station.next_action)
 	var shown := station.selected_index
-	await wait_seconds(station.preview_hide_delay - 0.5)
-	check(station.is_showing, "the preview stays up before preview_hide_delay")
-	await wait_seconds(1.0)
-	check(not station.is_showing, "it hides preview_hide_delay after the last press")
-	_check_last_selection(null, "launch_selection_changed sends null when it hides")
-	check(station.get_launch_scene() == null, "the station launches random objects again")
 	await tap(station.fire_action)
-	check_equal(launched.size(), 1, "and still launches")
-	await tap(station.next_action)
-	check_equal(station.selected_index, shown, "the next press shows the remembered object, without stepping")
-
-
-func test_launching_keeps_the_preview_up() -> void:
-	await tap(station.next_action)
-	await tap(station.fire_action)
-	await wait_seconds(station.preview_hide_delay - 1.0)
-	await tap(station.fire_action)
-	await wait_seconds(station.preview_hide_delay - 1.0)
-	check(station.is_showing, "each launch restarts the hide timer")
-	await wait_seconds(1.5)
-	check(not station.is_showing, "it hides preview_hide_delay after the last press")
+	await wait_seconds(8.0)
+	check_equal(station.selected_index, shown, "it doesn't time out")
+	check(station.preview.pedestal.visible, "and the pedestal stays up")
+	check(station.get_launch_scene() == launcher.get_object_scene(shown), "and it's still what launches")
 
 
 func test_cooldowns() -> void:
@@ -140,7 +132,7 @@ func test_cooldowns() -> void:
 	await tap(pilot.fire_action)
 	check_equal(launched.size(), 2, "the pilot's button has its own cooldown")
 	await tap(station.next_action)
-	check(station.is_showing, "selecting works right after a launch")
+	check_equal(station.selected_index, 0, "selecting works right after a launch")
 	await wait_seconds(station.cooldown_time)
 	await tap(station.fire_action)
 	check_equal(launched.size(), 3, "after cooldown_time it launches again")

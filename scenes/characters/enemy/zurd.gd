@@ -70,7 +70,7 @@ const ANGER_BAR_CELLS := 8
 @export var bold_swats: Vector2i = Vector2i(2, 4)
 @export var stun_time: float = 1.5
 ## Speed a hit throws the Zurd back at, easing to a stop over the stun.
-@export var knockback_speed: float = 70.0
+@export var knockback_speed: float = 120.0
 ## How fast a hit sets it tumbling (radians per second), easing off at swat_tumble_slowdown.
 @export var swat_tumble_speed: float = 14.0
 @export var swat_tumble_slowdown: float = 2.5
@@ -246,7 +246,6 @@ func setup(new_role: ZurdRole, rng: RandomNumberGenerator) -> void:
 		movement_component.watch_pause *= temperament.curiosity
 		if new_role.home == ZurdRole.Home.PURSUIT:
 			movement_component.hunting_speed = new_role.travel_speed * temperament.pace
-			movement_component.retreat_speed = new_role.travel_speed * temperament.pace
 	set_role(new_role)
 
 
