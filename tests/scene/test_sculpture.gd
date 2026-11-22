@@ -26,6 +26,7 @@ func before_each() -> void:
 
 
 func test_hits_fuse_two_objects_into_a_mass() -> void:
+	manager.hits_to_fuse = 2
 	var a := spawn_object(SLAB, AREA)
 	var b := spawn_beside(OTHER, a, Vector3.RIGHT)
 	var hits := watch(EventBus.object_hit)

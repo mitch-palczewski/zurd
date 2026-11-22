@@ -69,8 +69,13 @@ const ANGER_BAR_CELLS := 8
 ## adds more.
 @export var bold_swats: Vector2i = Vector2i(2, 4)
 @export var stun_time: float = 1.5
-## Speed a hit knocks the Zurd back at, easing to a stop over the stun.
-@export var knockback_speed: float = 8.0
+## Speed a hit throws the Zurd back at, easing to a stop over the stun.
+@export var knockback_speed: float = 70.0
+## How fast a hit sets it tumbling (radians per second), easing off at swat_tumble_slowdown.
+@export var swat_tumble_speed: float = 14.0
+@export var swat_tumble_slowdown: float = 2.5
+## Seconds the last swat throws it before it flies off.
+@export var drive_off_throw_time: float = 0.7
 ## Least time between two hits that count, so one swat (a spread of projectiles) or one ram (contact
 ## over several frames) counts once.
 @export var hit_cooldown: float = 0.4
@@ -178,6 +183,10 @@ var _noticed: Dictionary = {}
 var _mess_in_view: int = 0
 var _look_timer: float = 0.0
 var _stun_left: float = 0.0
+## Seconds left of the throw from the swat that drove it off, and the tumble of a hit.
+var _throw_left: float = 0.0
+var _tumble_axis: Vector3 = Vector3.RIGHT
+var _tumble_rate: float = 0.0
 var _retreating: bool = false
 var _away_left: float = 0.0
 var _away_spot: Vector3
@@ -330,8 +339,14 @@ func _physics_process(delta: float) -> void:
 	_update_anger_bar(delta)
 	_update_view(delta)
 
+	if _throw_left > 0.0:
+		_throw_left -= delta
+		_tumble(delta)
+		movement_component.process_stunned(self, delta)
+		return
 	if _stun_left > 0.0:
 		_stun_left -= delta
+		_tumble(delta)
 		movement_component.process_stunned(self, delta)
 		return
 	if _leaving:
@@ -455,7 +470,7 @@ func take_swat(swat_velocity: Vector3) -> void:
 	swats += 1
 	_drop_target()
 	if swats >= drive_off_swats:
-		_drive_off()
+		_drive_off(swat_velocity)
 		EventBus.zurd_driven_off.emit(self)
 	else:
 		anger.on_attacked()
@@ -706,8 +721,23 @@ func _end_cloud_chase() -> void:
 
 func _stun(push: Vector3) -> void:
 	_stun_left = stun_time
-	if not push.is_zero_approx():
-		velocity = push.normalized() * knockback_speed
+	_knock_back(push)
+
+
+## Throws it along [param push], tumbling.
+func _knock_back(push: Vector3) -> void:
+	if push.is_zero_approx():
+		return
+	var direction := push.normalized()
+	velocity = direction * knockback_speed
+	var axis := direction.cross(Vector3.UP)
+	_tumble_axis = axis.normalized() if axis.length_squared() > 0.0001 else Vector3.RIGHT
+	_tumble_rate = swat_tumble_speed
+
+
+func _tumble(delta: float) -> void:
+	global_rotate(_tumble_axis, _tumble_rate * delta)
+	_tumble_rate *= exp(-swat_tumble_slowdown * delta)
 
 
 func _drop_target() -> void:
@@ -731,13 +761,15 @@ func _set_state(hostile: bool) -> void:
 
 
 ## A timid Zurd is calmed by being driven off at once; every driven-off Zurd comes back calm.
-func _drive_off() -> void:
+func _drive_off(push: Vector3 = Vector3.ZERO) -> void:
 	_set_state(false)
 	anger.calm_down()
 	_retreat_origin = global_position
 	_stun_left = 0.0
 	_caught = null
 	_end_cloud_chase()
+	_throw_left = drive_off_throw_time
+	_knock_back(push)
 	if is_pursuit():
 		# A reinforcement doesn't come back: a later wave may replace it.
 		_leaving = true

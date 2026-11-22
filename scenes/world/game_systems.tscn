@@ -13,6 +13,7 @@
 [node name="MassManager" type="Node" parent="." unique_id=1093488417]
 script = ExtResource("1_mmgr")
 cloud_threshold_count = 20
+hits_to_fuse = 1
 fuse_push = 7.15
 fuse_spin = 3.25
 mass_scene = ExtResource("2_smass")
@@ -27,5 +28,9 @@ script = ExtResource("7_csky")
 [node name="ZurdDirector" type="Node" parent="." unique_id=1191661251]
 script = ExtResource("4_zdir")
 zurd_scene = ExtResource("5_zurd")
+shadow_count = 2
+grazer_count = 12
+sentinel_count = 4
+sentinel_cap = 6
 tolerated_sculpture_size = 10
 testing_hud_scene = ExtResource("6_zhud")

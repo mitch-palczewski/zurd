@@ -8,13 +8,13 @@
 [ext_resource type="Script" uid="uid://17jgc0iwgbjq" path="res://scenes/characters/enemy/zurd_sight_component.gd" id="5_sight"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_vadmx"]
-radius = 3.2555354
+radius = 6.5
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_rmgw8"]
 radius = 2.7309694
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_hit"]
-radius = 7.0
+radius = 9.0
 
 [node name="Zurd" type="CharacterBody3D" unique_id=1857394916 node_paths=PackedStringArray("sight_component", "movement_component", "mouth_component", "hit_area", "health_label", "body_mesh")]
 collision_layer = 8
@@ -34,7 +34,7 @@ mesh = ExtResource("2_554ls")
 surface_material_override/0 = ExtResource("3_kn0us")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=856739639]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3007393e-05, 0.06401634, -0.3918935)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0065, -0.285, -0.441)
 shape = SubResource("SphereShape3D_vadmx")
 
 [node name="MouthArea" type="Area3D" parent="." unique_id=463051619]
@@ -43,7 +43,7 @@ collision_mask = 4
 script = ExtResource("2_frfjf")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="MouthArea" unique_id=1302982195]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -2.0592022)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -5.9)
 shape = SubResource("SphereShape3D_rmgw8")
 
 [node name="HitArea" type="Area3D" parent="." unique_id=1187594903]
@@ -71,6 +71,8 @@ script = ExtResource("4_554ls")
 avoidance_distance = 10.0
 max_wander_distance = 40.0
 min_wander_distance = 10.0
+bubble_scale = 1.15
+retreat_speed = 70.0
 visual_root = NodePath("../ZurdMesh")
 bob_height = 0.6
 sway_degrees = 5.0
