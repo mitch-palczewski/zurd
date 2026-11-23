@@ -30,12 +30,17 @@ const RANDOM_INDEX := -1
 
 @export_group("Timing")
 @export var cooldown_time: float = 0.5
+## Seconds a selection button must be held to jump back to the Random slot.
+@export var hold_to_random_time: float = 2.5
 
 ## The selected slot: [constant RANDOM_INDEX], or an index among the launcher's catalog objects
 ## ([method LaunchObjectComponent.get_object_scene]).
 var selected_index: int = RANDOM_INDEX
 
 var _cooldown_timer: float = 0.0
+## How long a selection button has been held, and whether this hold already went back to Random.
+var _hold_time: float = 0.0
+var _hold_used: bool = false
 
 
 func _ready() -> void:
@@ -60,7 +65,11 @@ func _process(delta: float) -> void:
 		var prev_pressed := _is_just_pressed(prev_action)
 		var next_pressed := _is_just_pressed(next_action)
 		if prev_pressed or next_pressed:
+			_hold_time = 0.0
+			_hold_used = false
 			_select(int(next_pressed) - int(prev_pressed))
+		else:
+			_update_hold(delta)
 
 	if _is_just_pressed(fire_action) and _cooldown_timer <= 0.0:
 		launcher.launch_object(get_launch_scene(), side_offset)
@@ -98,6 +107,25 @@ func _select(step: int) -> void:
 	EventBus.launch_selection_changed.emit(station_id, get_selected_scene())
 
 
+## Holding a selection button for [member hold_to_random_time] goes back to the Random slot, once per
+## hold.
+func _update_hold(delta: float) -> void:
+	if not _is_held(prev_action) and not _is_held(next_action):
+		_hold_time = 0.0
+		_hold_used = false
+		return
+	if _hold_used:
+		return
+	_hold_time += delta
+	if _hold_time < hold_to_random_time:
+		return
+	_hold_used = true
+	if selected_index != RANDOM_INDEX:
+		selected_index = RANDOM_INDEX
+		_show_selection()
+		EventBus.launch_selection_changed.emit(station_id, null)
+
+
 func _show_selection() -> void:
 	if not preview:
 		return
@@ -110,3 +138,7 @@ func _show_selection() -> void:
 
 func _is_just_pressed(action: StringName) -> bool:
 	return action != &"" and InputMap.has_action(action) and Input.is_action_just_pressed(action)
+
+
+func _is_held(action: StringName) -> bool:
+	return action != &"" and InputMap.has_action(action) and Input.is_action_pressed(action)

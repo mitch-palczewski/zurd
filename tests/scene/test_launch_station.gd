@@ -125,6 +125,27 @@ func test_a_selection_stays_until_it_is_changed() -> void:
 	check(station.get_launch_scene() == launcher.get_object_scene(shown), "and it's still what launches")
 
 
+func test_holding_a_select_button_returns_to_random() -> void:
+	await tap(station.next_action)
+	await get_tree().process_frame
+	hold(station.next_action)
+	await get_tree().process_frame
+	check_equal(station.selected_index, 1, "the press still steps once")
+	await wait_seconds(station.hold_to_random_time - 0.5)
+	check_equal(station.selected_index, 1, "a shorter hold changes nothing more")
+	await wait_seconds(1.0)
+	check_equal(station.selected_index, LaunchStation.RANDOM_INDEX, "the full hold goes back to Random")
+	_check_last_selection(null, "the signal sends null for Random")
+	check(station.preview.is_showing_random(), "and the pedestal shows the Random icon")
+	await wait_seconds(station.hold_to_random_time + 0.5)
+	check_equal(station.selected_index, LaunchStation.RANDOM_INDEX, "holding on does nothing more")
+	release(station.next_action)
+	await wait_frames(2)
+	await tap(station.prev_action)
+	await get_tree().process_frame
+	check_equal(station.selected_index, launcher.get_object_count() - 1, "after letting go, the buttons step again")
+
+
 func test_cooldowns() -> void:
 	await tap(station.fire_action)
 	await tap(station.fire_action)

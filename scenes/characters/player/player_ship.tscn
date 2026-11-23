@@ -88,7 +88,7 @@ next_action = &"launch_station_next"
 
 [node name="PilotActivity" type="Node" parent="Stations" unique_id=437118052]
 script = ExtResource("9_sacti")
-actions = Array[StringName]([&"ship_forward", &"ship_reverse", &"ship_turn_left", &"ship_turn_right", &"ship_rise", &"ship_sink", &"ship_launch"])
+actions = Array[StringName]([&"ship_forward", &"ship_reverse", &"ship_turn_left", &"ship_turn_right", &"ship_rise", &"ship_sink", &"ship_launch", &"ship_swat_ahead"])
 
 [node name="LaunchStationActivity" type="Node" parent="Stations" unique_id=1290536614]
 script = ExtResource("9_sacti")

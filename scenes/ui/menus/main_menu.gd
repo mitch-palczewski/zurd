@@ -9,7 +9,7 @@ const CONTROL_LINES := [
 	["launch random object", &"ship_launch"],
 	["choose object (launch station)", &"launch_station_prev", &"launch_station_next"],
 	["launch chosen or random object (launch station)", &"launch_station_fire"],
-	["swat zurd", &"ship_swat"],
+	["swat zurd (at cursor / straight ahead)", &"ship_swat", &"ship_swat_ahead"],
 	["show frame rate", &"toggle_fps"],
 ]
 

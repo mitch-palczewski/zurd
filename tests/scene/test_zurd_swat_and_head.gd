@@ -83,6 +83,48 @@ func test_the_camera_stays_outside_a_zurd_it_flies_into() -> void:
 	check(closest >= mesh_reach, "its camera stays outside the head model (%.2f m from the middle, model reaches %.2f m)" % [closest, mesh_reach])
 
 
+func test_a_swat_reaches_its_range_and_no_farther() -> void:
+	await _setup()
+	var ahead := -ship.camera.global_basis.z
+	var emitter: SwatEmitter = ship.get_node(^"SwatEmitter")
+	var near := director.spawn_zurd(ship.camera.global_position + ahead * (emitter.max_range - 10.0))
+	near.movement_component.wander_speed = 0.0
+	near.drive_off_swats = 10
+	await wait_physics(2)
+	EventBus.swat_requested.emit(Vector2(0.5, 0.5))
+	check(await wait_until(func() -> bool: return near.swats > 0, 1.5), "a swat hits a Zurd just inside its range")
+	near.free()
+	await wait_physics(2)
+	var far := director.spawn_zurd(ship.camera.global_position + ahead * (emitter.max_range + 25.0))
+	far.movement_component.wander_speed = 0.0
+	await wait_physics(2)
+	EventBus.swat_requested.emit(Vector2(0.5, 0.5))
+	await wait_seconds(1.5)
+	check_equal(far.swats, 0, "and misses one beyond it")
+
+
+func test_the_swat_button_swats_straight_ahead() -> void:
+	await _setup()
+	var swats := watch(EventBus.swat_requested)
+	var press := InputEventAction.new()
+	press.action = &"ship_swat_ahead"
+	press.pressed = true
+	Input.parse_input_event(press)
+	await wait_frames(3)
+	if check_equal(swats.size(), 1, "the button fires one swat"):
+		check_equal(swats[0][0], Vector2(0.5, 0.5), "from the middle of the view")
+	var release_event := InputEventAction.new()
+	release_event.action = &"ship_swat_ahead"
+	release_event.pressed = false
+	Input.parse_input_event(release_event)
+	await wait_frames(2)
+	check(InputMap.action_get_events(&"ship_swat_ahead").any(func(event: InputEvent) -> bool: return event is InputEventKey and event.physical_keycode == KEY_E), "E is bound to it")
+	var standard := ControllerProfile.create_built_in()[0]
+	check(standard.bindings[&"ship_swat_ahead"].has(ControllerProfile.button(JOY_BUTTON_A)), "and A on the standard gamepad")
+	check(not standard.bindings[&"ship_sink"].has(ControllerProfile.button(JOY_BUTTON_A)), "A no longer sinks")
+	check(standard.bindings[&"ship_sink"].has(ControllerProfile.axis(JOY_AXIS_TRIGGER_LEFT, 1.0)), "the left trigger still does")
+
+
 func _setup() -> void:
 	world = await load_world(false)
 	director = get_zurd_director(world)
