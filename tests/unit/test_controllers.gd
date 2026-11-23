@@ -40,12 +40,12 @@ func test_each_controller_is_bound_to_itself_only() -> void:
 		check_equal(_events(PAD_A, action).size(), count, "pad A has every standard binding for %s" % action)
 		check_equal(_events(PAD_B, action).size(), count, "pad B has its own copy for %s" % action)
 		check(_events(-1, action).is_empty(), "no binding for %s matches every controller" % action)
-	check(InputMap.event_is_action(_button(PAD_A, JOY_BUTTON_Y), &"ship_launch"), "pad A's Y button launches")
-	check(not InputMap.event_is_action(_button(PAD_C, JOY_BUTTON_Y), &"ship_launch"), "a controller that isn't connected does nothing")
+	check(InputMap.event_is_action(_button(PAD_A, JOY_BUTTON_X), &"ship_launch"), "pad A's X button launches")
+	check(not InputMap.event_is_action(_button(PAD_C, JOY_BUTTON_X), &"ship_launch"), "a controller that isn't connected does nothing")
 
 	Controllers.set_profile(PAD_B, ARCADE)
-	check(not InputMap.event_is_action(_button(PAD_B, JOY_BUTTON_Y), &"ship_launch"), "pad B on the (empty) arcade kit no longer launches with Y")
-	check(InputMap.event_is_action(_button(PAD_A, JOY_BUTTON_Y), &"ship_launch"), "pad A is unaffected")
+	check(not InputMap.event_is_action(_button(PAD_B, JOY_BUTTON_X), &"ship_launch"), "pad B on the (empty) arcade kit no longer launches with X")
+	check(InputMap.event_is_action(_button(PAD_A, JOY_BUTTON_X), &"ship_launch"), "pad A is unaffected")
 
 
 func test_off_unbinds_a_controller() -> void:
