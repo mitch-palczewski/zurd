@@ -1,6 +1,10 @@
 # Swat range, swat button and hold-for-Random plan
 
-Status: **approved 2026-11-22 with every recommendation below.** Being built.
+Status: **built 2026-11-22 with every recommendation below**, waiting for a hands-on playtest.
+Build: `zurd-0.4-tinker-ek-test-3536f19`.
+
+Checked: the full test suite passed; in an export of this code, E fired one swat from the middle of
+the view. The gamepad's A binding is covered by the tests but has not been tried on a real controller.
 Branch: `tinker/pursuit-zurds`, continuing from `26326dd`.
 
 ## Goal
