@@ -31,7 +31,7 @@ const RANDOM_INDEX := -1
 @export_group("Timing")
 @export var cooldown_time: float = 0.5
 ## Seconds a selection button must be held to jump back to the Random slot.
-@export var hold_to_random_time: float = 2.5
+@export var hold_to_random_time: float = 1.5
 
 ## The selected slot: [constant RANDOM_INDEX], or an index among the launcher's catalog objects
 ## ([method LaunchObjectComponent.get_object_scene]).

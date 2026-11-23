@@ -146,6 +146,43 @@ func test_holding_a_select_button_returns_to_random() -> void:
 	check_equal(station.selected_index, launcher.get_object_count() - 1, "after letting go, the buttons step again")
 
 
+func test_every_scroll_control_steps_and_holds_to_random() -> void:
+	const PAD := 7
+	Controllers.connect_device(PAD, "Test Pad", "test-pad")
+	var count := launcher.get_object_count()
+	var controls: Array = [
+		[_pad_button(PAD, JOY_BUTTON_RIGHT_SHOULDER, true), _pad_button(PAD, JOY_BUTTON_RIGHT_SHOULDER, false), count - 1, "RB"],
+		[_pad_trigger(PAD, JOY_AXIS_TRIGGER_RIGHT, 1.0), _pad_trigger(PAD, JOY_AXIS_TRIGGER_RIGHT, 0.0), count - 1, "RT"],
+		[_pad_button(PAD, JOY_BUTTON_LEFT_SHOULDER, true), _pad_button(PAD, JOY_BUTTON_LEFT_SHOULDER, false), 0, "LB"],
+		[_pad_trigger(PAD, JOY_AXIS_TRIGGER_LEFT, 1.0), _pad_trigger(PAD, JOY_AXIS_TRIGGER_LEFT, 0.0), 0, "LT"],
+	]
+	for control: Array in controls:
+		Input.parse_input_event(control[0])
+		await wait_frames(3)
+		check_equal(station.selected_index, control[2], "%s steps the selection once" % control[3])
+		await wait_seconds(station.hold_to_random_time + 0.2)
+		check_equal(station.selected_index, LaunchStation.RANDOM_INDEX, "holding %s returns to Random" % control[3])
+		Input.parse_input_event(control[1])
+		await wait_frames(3)
+	Controllers.disconnect_device(PAD)
+
+
+func _pad_button(device: int, index: JoyButton, pressed: bool) -> InputEventJoypadButton:
+	var event := InputEventJoypadButton.new()
+	event.device = device
+	event.button_index = index
+	event.pressed = pressed
+	return event
+
+
+func _pad_trigger(device: int, axis: JoyAxis, value: float) -> InputEventJoypadMotion:
+	var event := InputEventJoypadMotion.new()
+	event.device = device
+	event.axis = axis
+	event.axis_value = value
+	return event
+
+
 func test_cooldowns() -> void:
 	await tap(station.fire_action)
 	await tap(station.fire_action)

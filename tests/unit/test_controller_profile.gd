@@ -11,8 +11,22 @@ func test_built_in_profiles() -> void:
 	check_equal(ids, [ControllerProfile.STANDARD_GAMEPAD, ControllerProfile.ARCADE_KIT], "the standard gamepad comes first, then the arcade kit")
 	var standard := profiles[0]
 	for action in ControllerProfile.ACTIONS:
-		check(not standard.bindings.get(action, []).is_empty(), "the standard gamepad binds %s" % action)
+		if action != &"launch_station_fire":
+			check(not standard.bindings.get(action, []).is_empty(), "the standard gamepad binds %s" % action)
+	check(standard.bindings[&"launch_station_fire"].is_empty(), "Y launches for both, so the station's launch has no second button")
 	check(profiles[1].bindings.is_empty(), "the arcade kit starts empty, until it's learned")
+
+
+func test_the_8bitdo_arcade_stick_layout() -> void:
+	var bindings := ControllerProfile.create_built_in()[0].bindings
+	var button := ControllerProfile.button
+	var trigger := func(axis: int) -> Dictionary: return ControllerProfile.axis(axis, 1.0)
+	check_equal(bindings[&"ship_rise"], [button.call(JOY_BUTTON_X)], "X ascends")
+	check_equal(bindings[&"ship_sink"], [button.call(JOY_BUTTON_A)], "A descends")
+	check_equal(bindings[&"ship_launch"], [button.call(JOY_BUTTON_Y)], "Y launches")
+	check_equal(bindings[&"ship_swat_ahead"], [button.call(JOY_BUTTON_B)], "B swats")
+	check_equal(bindings[&"launch_station_prev"], [button.call(JOY_BUTTON_RIGHT_SHOULDER), trigger.call(JOY_AXIS_TRIGGER_RIGHT)], "RB and RT scroll left")
+	check_equal(bindings[&"launch_station_next"], [button.call(JOY_BUTTON_LEFT_SHOULDER), trigger.call(JOY_AXIS_TRIGGER_LEFT)], "LB and LT scroll right")
 
 
 func test_saved_profile_loads_back_the_same() -> void:

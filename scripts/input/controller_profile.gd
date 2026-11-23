@@ -47,13 +47,14 @@ static func create_built_in() -> Array[ControllerProfile]:
 		&"ship_reverse": [axis(JOY_AXIS_LEFT_Y, 1.0), button(JOY_BUTTON_DPAD_DOWN)],
 		&"ship_turn_left": [axis(JOY_AXIS_LEFT_X, -1.0), button(JOY_BUTTON_DPAD_LEFT)],
 		&"ship_turn_right": [axis(JOY_AXIS_LEFT_X, 1.0), button(JOY_BUTTON_DPAD_RIGHT)],
-		&"ship_rise": [button(JOY_BUTTON_Y), axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)],
-		&"ship_sink": [axis(JOY_AXIS_TRIGGER_LEFT, 1.0)],
-		&"ship_launch": [button(JOY_BUTTON_B)],
-		&"ship_swat_ahead": [button(JOY_BUTTON_A)],
-		&"launch_station_prev": [button(JOY_BUTTON_LEFT_SHOULDER)],
-		&"launch_station_fire": [button(JOY_BUTTON_X)],
-		&"launch_station_next": [button(JOY_BUTTON_RIGHT_SHOULDER)],
+		&"ship_rise": [button(JOY_BUTTON_X)],
+		&"ship_sink": [button(JOY_BUTTON_A)],
+		&"ship_launch": [button(JOY_BUTTON_Y)],
+		&"ship_swat_ahead": [button(JOY_BUTTON_B)],
+		&"launch_station_prev": [button(JOY_BUTTON_RIGHT_SHOULDER), axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)],
+		# Y launches for both players on this layout, and one press must fire only one object.
+		&"launch_station_fire": [],
+		&"launch_station_next": [button(JOY_BUTTON_LEFT_SHOULDER), axis(JOY_AXIS_TRIGGER_LEFT, 1.0)],
 	}
 	return [
 		ControllerProfile.new(STANDARD_GAMEPAD, "Standard gamepad", standard_bindings),
