@@ -24,6 +24,8 @@ const GROUP := &"zurds"
 const ANGER_BAR_INTERVAL := 0.25
 const ANGER_BAR_TREND_STEPS := 3
 const ANGER_BAR_CELLS := 8
+## Seconds between checks of the ground under a Shadow or Pursuit Zurd's spot.
+const CRUISE_GROUND_CHECK := 0.5
 
 @export_group("Components")
 @export var sight_component: ZurdSightComponent
@@ -120,6 +122,10 @@ const ANGER_BAR_CELLS := 8
 ## per second).
 @export var pursuit_sweep_speed: float = 0.35
 
+@export_group("Fleeing")
+## How steeply a driven-off Zurd climbs or dives as it flees (min, max; 1 is 45 degrees).
+@export var retreat_climb: Vector2 = Vector2(0.25, 0.6)
+
 @export_group("Look")
 ## Placeholder tint while Hostile.
 @export var hostile_color: Color = Color(1.0, 0.1, 0.1, 0.45)
@@ -156,6 +162,12 @@ var pack_index: int = -1
 var ship_bearing: float = 0.0
 var ship_distance: float = 200.0
 var ship_height: float = 0.0
+## A Shadow or Pursuit Zurd's own height (world Y), the height it's heading for, how fast it gets
+## there and the seconds until it picks another. The ship's height doesn't move it directly.
+var cruise_y: float = 0.0
+var cruise_goal: float = 0.0
+var cruise_speed: float = 6.0
+var cruise_left: float = 0.0
 ## A Sentinel's home: the landmark it watches, or the sculpture it took on (that comes first). With
 ## neither, it watches [member home_point].
 var home_landmark: Node3D
@@ -192,6 +204,10 @@ var _away_left: float = 0.0
 var _away_spot: Vector3
 ## Where the Zurd was driven off, for retreating when there's no ship to flee from.
 var _retreat_origin: Vector3
+## How much it climbs (or, below 0, dives) as it flees.
+var _retreat_tilt: float = 0.0
+var _has_cruise: bool = false
+var _cruise_ground_left: float = 0.0
 ## A launched object thrown to it, which it eats before anything else.
 var _caught: Node3D = null
 var _hostile_material: StandardMaterial3D
@@ -280,7 +296,18 @@ func on_launch_seen() -> void:
 	anger.on_launch_seen(_mess_in_view)
 
 
-## Where a Shadow's spot is now: its bearing from the ship's heading, at its distance and height.
+## Starts a Shadow or Pursuit Zurd's own height at [param height], with its own climbing speed.
+func start_cruise(height: float) -> void:
+	_has_cruise = true
+	cruise_y = height
+	cruise_goal = height
+	cruise_left = randf_range(role.height_interval.x, role.height_interval.y)
+	cruise_speed = randf_range(role.height_speed.x, role.height_speed.y)
+	_cruise_ground_left = 0.0
+
+
+## Where a Shadow's spot is now: its bearing from the ship's heading, at its distance, at the Zurd's
+## own height.
 func get_ship_spot() -> Vector3:
 	var ship := _get_ship()
 	if ship == null:
@@ -290,7 +317,9 @@ func get_ship_spot() -> Vector3:
 	if forward.length_squared() < 0.0001:
 		forward = Vector3.FORWARD
 	forward = forward.normalized().rotated(Vector3.UP, ship_bearing)
-	return ship.global_position + forward * ship_distance + Vector3.UP * ship_height
+	var spot := ship.global_position + forward * ship_distance
+	spot.y = cruise_y if _has_cruise else ship.global_position.y + ship_height
+	return spot
 
 
 ## What a Sentinel watches now: its sculpture's middle, else its landmark, else its home point.
@@ -440,6 +469,7 @@ func start_leaving() -> void:
 	_set_state(false)
 	anger.calm_down()
 	_end_cloud_chase()
+	_roll_retreat_tilt()
 	_leaving = true
 
 
@@ -611,11 +641,12 @@ func _find_hostile_target(is_free: Callable) -> Node3D:
 func _process_home(delta: float) -> void:
 	var home := role.home if role else ZurdRole.Home.PACK
 	var travel := (role.travel_speed if role else 0.0) * get_speed_factor()
+	if home == ZurdRole.Home.SHIP or home == ZurdRole.Home.PURSUIT:
+		_update_cruise(delta)
 	match home:
 		ZurdRole.Home.SHIP:
 			var spot := get_ship_spot()
-			var ship := _get_ship() as CharacterBody3D
-			var carry := ship.velocity if ship else Vector3.ZERO
+			var carry := _get_ship_flat_velocity()
 			if _swooping and global_position.distance_to(spot) > role.home_radius:
 				movement_component.process_fly_to(self, spot, swoop_speed * get_speed_factor(), delta, carry)
 				return
@@ -642,9 +673,36 @@ func _process_pursuit(delta: float, travel: float) -> void:
 	if global_position.distance_to(spot) > role.home_radius * 2.0:
 		movement_component.process_fly_to(self, spot, travel, delta)
 		return
+	movement_component.process_wander(self, spot, role.home_radius, delta, travel, _get_ship_flat_velocity())
+
+
+## The ship's velocity across the map, without its rising or sinking.
+func _get_ship_flat_velocity() -> Vector3:
 	var ship := _get_ship() as CharacterBody3D
-	var carry := ship.velocity if ship else Vector3.ZERO
-	movement_component.process_wander(self, spot, role.home_radius, delta, travel, carry)
+	return Vector3(ship.velocity.x, 0.0, ship.velocity.z) if ship else Vector3.ZERO
+
+
+## Moves its own height toward the one it picked. It picks a new one near the ship's every so often,
+## or early when the ship has moved too far from it, and never one below its ground clearance.
+func _update_cruise(delta: float) -> void:
+	var ship := _get_ship()
+	if ship == null or role == null:
+		return
+	if not _has_cruise:
+		start_cruise(global_position.y)
+	var ship_y := ship.global_position.y
+	cruise_left -= delta
+	if cruise_left <= 0.0 or absf(cruise_goal - ship_y) > role.height_limit:
+		cruise_left = randf_range(role.height_interval.x, role.height_interval.y)
+		cruise_goal = ship_y + randf_range(-role.height_range, role.height_range)
+		_cruise_ground_left = 0.0
+	cruise_y = move_toward(cruise_y, cruise_goal, cruise_speed * delta)
+	_cruise_ground_left -= delta
+	if _cruise_ground_left <= 0.0:
+		_cruise_ground_left = CRUISE_GROUND_CHECK
+		var lowest := movement_component.get_lowest_height(self, get_ship_spot())
+		cruise_y = maxf(cruise_y, lowest)
+		cruise_goal = maxf(cruise_goal, lowest)
 
 
 ## Flies away from the ship and despawns once far enough and out of the players' view, or very far
@@ -656,7 +714,7 @@ func _process_leaving(delta: float) -> void:
 	if ship == null or distance >= leave_distance * 3.0 or (distance >= leave_distance and not _is_in_view()):
 		queue_free()
 		return
-	movement_component.process_retreat(self, away_from, delta)
+	movement_component.process_retreat(self, away_from, delta, _retreat_tilt)
 
 
 ## A Shadow counts how long it has been out of the camera's view; past [member view_lost_time] it
@@ -768,6 +826,7 @@ func _drive_off(push: Vector3 = Vector3.ZERO) -> void:
 	_caught = null
 	_end_cloud_chase()
 	_throw_left = drive_off_throw_time
+	_roll_retreat_tilt()
 	_knock_back(push)
 	if is_pursuit():
 		# A reinforcement doesn't come back: a later wave may replace it.
@@ -785,7 +844,12 @@ func _process_retreat(delta: float) -> void:
 		_away_left = away_time
 		_away_spot = global_position
 		return
-	movement_component.process_retreat(self, away_from, delta)
+	movement_component.process_retreat(self, away_from, delta, _retreat_tilt)
+
+
+## Decides whether it climbs or dives as it flees, and how steeply.
+func _roll_retreat_tilt() -> void:
+	_retreat_tilt = randf_range(retreat_climb.x, retreat_climb.y) * (1.0 if randf() < 0.5 else -1.0)
 
 
 func _forget_freed(memory: Dictionary) -> void:

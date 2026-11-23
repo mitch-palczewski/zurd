@@ -214,15 +214,17 @@ func process_stunned(actor: CharacterBody3D, delta: float) -> void:
 	_process_bobbing(actor, delta)
 
 
-## Flies directly away from [param away_from] on the ground plane, at the retreat speed.
-func process_retreat(actor: CharacterBody3D, away_from: Vector3, delta: float) -> void:
+## Flies directly away from [param away_from] across the map at the retreat speed, climbing by
+## [param tilt] (diving when negative; 1 is 45 degrees). It still keeps clear of the ground.
+func process_retreat(actor: CharacterBody3D, away_from: Vector3, delta: float, tilt: float = 0.0) -> void:
 	_has_wander_target = false
 	var away := actor.global_position - away_from
 	away.y = 0.0
 	if away.length_squared() < 0.0001:
 		away = -actor.global_basis.z
 		away.y = 0.0
-	_steer_and_move(actor, away.normalized(), retreat_speed, hunting_turn_speed, delta)
+	var direction := away.normalized() + Vector3.UP * tilt
+	_steer_and_move(actor, direction.normalized(), retreat_speed, hunting_turn_speed, delta)
 	_process_bobbing(actor, delta)
 
 
@@ -295,6 +297,11 @@ func _keep_ground_clearance(actor: CharacterBody3D, direction: Vector3, delta: f
 	var climbing := direction
 	climbing.y = maxf(climbing.y, clampf(1.0 - height / ground_clearance, 0.0, 1.0))
 	return climbing.normalized()
+
+
+## The lowest height this Zurd may fly at over [param point]: the ground plus its clearance.
+func get_lowest_height(actor: CharacterBody3D, point: Vector3) -> float:
+	return _get_ground_height(actor, point) + ground_clearance
 
 
 ## The height of the ground (the avoidance layers) under [param point], or -INF where there's none.

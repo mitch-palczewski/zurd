@@ -108,9 +108,10 @@ func test_pursuit_zurd_goes_for_food_by_the_ship_then_stays_close() -> void:
 	check(hunting and pursuer.is_hostile, "it hunts the loose object by the ship")
 	check(await wait_until_freed(food, 30.0), "and eats it")
 	var reach := pursuer.ship_distance + pursuer.role.home_radius * 2.5
+	var flat_distance := func() -> float: return Vector2(pursuer.global_position.x - ship.global_position.x, pursuer.global_position.z - ship.global_position.z).length()
 	var close := await wait_until(func() -> bool: return pursuer.global_position.distance_to(pursuer.get_ship_spot()) <= pursuer.role.home_radius * 2.5, 15.0)
 	check(close, "with nothing to eat it flies to its spot by the ship")
-	check(pursuer.global_position.distance_to(ship.global_position) <= reach + absf(pursuer.ship_height), "close to the ship")
+	check(flat_distance.call() <= reach, "close to the ship across the map")
 
 
 func test_a_driven_off_pursuit_zurd_is_gone_for_good() -> void:

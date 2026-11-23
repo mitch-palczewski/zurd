@@ -62,6 +62,16 @@ enum Home {
 ## stay in the players' view.
 @export_range(0.0, 90.0, 1.0) var view_arc: float = 50.0
 
+@export_group("Own Height")
+## A Shadow or Pursuit Zurd picks its own height within this many metres of the ship's.
+@export var height_range: float = 70.0
+## Once the height it's heading for is this far from the ship's, it picks a new one early.
+@export var height_limit: float = 120.0
+## Seconds between picking heights (min, max).
+@export var height_interval: Vector2 = Vector2(6.0, 14.0)
+## How fast it changes height (metres per second; min, max, rolled per Zurd).
+@export var height_speed: Vector2 = Vector2(4.0, 10.0)
+
 @export_group("Temperament")
 ## Each trait is rolled between min and max (ZurdTemperament).
 @export var temper: Vector2 = Vector2(0.6, 1.4)

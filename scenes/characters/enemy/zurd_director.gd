@@ -29,8 +29,13 @@ const PACK_ROAM_TIME := 90.0
 class GrazerPack:
 	## Its middle (world), kept above the ground.
 	var center: Vector3
-	## The height it roams at; it rises or sinks to food it smells.
+	## The height it roams at, which drifts around its starting height; it rises or sinks to food it
+	## smells.
 	var height: float
+	var base_height: float
+	## The height it's drifting to, and the seconds until it picks another.
+	var height_goal: float
+	var height_left: float = 0.0
 	## Where it's heading: the loose object it smells, else a spot it roams to.
 	var goal: Vector3
 	var has_goal: bool = false
@@ -73,6 +78,12 @@ class GrazerPack:
 @export var pack_speed: float = 8.0
 ## Packs keep about this far apart, so the map stays covered.
 @export var pack_spacing: float = 400.0
+## A roaming pack drifts up and down this far around its starting height.
+@export var pack_height_drift: float = 45.0
+## Speed of that drift (metres per second).
+@export var pack_height_speed: float = 3.0
+## Seconds between picking a new height to drift to (min, max).
+@export var pack_height_interval: Vector2 = Vector2(8.0, 20.0)
 
 @export_group("Sculptures")
 ## Parts a sculpture may have before growing it angers the Sentinel watching it, and before a
@@ -359,6 +370,7 @@ func spawn_zurd(at: Vector3, role: ZurdRole = null) -> Zurd:
 			var ship_distance := zurd.role.ship_distance
 			zurd.ship_distance = lerpf(ship_distance.y, ship_distance.x, zurd.temperament.boldness)
 			zurd.ship_height = _rng.randf_range(zurd.role.ship_height.x, zurd.role.ship_height.y)
+			zurd.start_cruise(at.y + zurd.ship_height)
 			if zurd.role.home == ZurdRole.Home.SHIP:
 				_assign_shadow_bearings()
 		ZurdRole.Home.WATCH:
@@ -440,12 +452,14 @@ func is_claimed_by_other(target: Node3D, zurd: Zurd) -> bool:
 	return holder != null and holder != zurd and _still_holds(holder, target)
 
 
-## Starts a pack of Grazers whose middle is at [param center]; it keeps that height. Returns the
-## pack's index.
+## Starts a pack of Grazers whose middle is at [param center]; it drifts around that height. Returns
+## the pack's index.
 func add_pack(center: Vector3) -> int:
 	var pack := GrazerPack.new()
 	pack.center = center
 	pack.height = center.y
+	pack.base_height = center.y
+	pack.height_goal = center.y
 	_packs.append(pack)
 	return _packs.size() - 1
 
@@ -589,9 +603,14 @@ func _update_packs(delta: float) -> void:
 		var loose := get_loose_objects()
 		for pack in _packs:
 			_sniff(pack, loose)
-			pack.center.y = maxf(pack.center.y, _get_ground_height(pack.center) + spawn_ground_clearance)
+			var lowest := _get_ground_height(pack.center) + spawn_ground_clearance
+			pack.center.y = maxf(pack.center.y, lowest)
+			pack.height = maxf(pack.height, lowest)
+			pack.height_goal = maxf(pack.height_goal, lowest)
 	for pack in _packs:
 		pack.roam_left -= delta
+		if not pack.smells_food and pack_speed > 0.0:
+			_drift_height(pack, delta)
 		var to_goal := pack.goal - pack.center
 		var move := Vector3.ZERO
 		if to_goal.length() > maxf(pack_speed * delta, 1.0):
@@ -611,6 +630,18 @@ func _update_packs(delta: float) -> void:
 	for zurd in get_zurds_with_role(grazer_role):
 		if zurd.pack_index >= 0 and zurd.pack_index < _packs.size():
 			zurd.pack_center = _packs[zurd.pack_index].center
+
+
+## Drifts a roaming [param pack] up or down toward a height it picks every so often. Its roam spot
+## follows, so only this moves it vertically.
+func _drift_height(pack: GrazerPack, delta: float) -> void:
+	pack.height_left -= delta
+	if pack.height_left <= 0.0:
+		pack.height_left = _rng.randf_range(pack_height_interval.x, pack_height_interval.y)
+		pack.height_goal = pack.base_height + _rng.randf_range(-pack_height_drift, pack_height_drift)
+	pack.height = move_toward(pack.height, pack.height_goal, pack_height_speed * delta)
+	pack.center.y = move_toward(pack.center.y, pack.height, pack_height_speed * 2.0 * delta)
+	pack.goal.y = pack.center.y
 
 
 ## Picks where [param pack] heads: the nearest of the [param loose] objects within its scent that no
@@ -799,6 +830,7 @@ func _spawn_cast() -> void:
 		var spot := shadow.get_ship_spot()
 		spot.y = maxf(spot.y, _get_ground_height(spot) + spawn_ground_clearance)
 		shadow.global_position = spot
+		shadow.start_cruise(spot.y)
 
 
 func _get_ship() -> Node3D:
