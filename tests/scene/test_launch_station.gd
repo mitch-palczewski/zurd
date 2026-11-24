@@ -185,6 +185,8 @@ func _pad_trigger(device: int, axis: JoyAxis, value: float) -> InputEventJoypadM
 
 func test_launches_have_no_cooldown_and_share_one_stamina_bar() -> void:
 	var stamina := ship.stamina
+	# Long enough a pause that nothing refills during the test's own presses.
+	stamina.recharge_delay = 100.0
 	var full := stamina.value
 	await tap(station.fire_action)
 	await tap(station.fire_action)

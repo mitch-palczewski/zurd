@@ -109,3 +109,14 @@ After the first playtest, stamina drained too quickly and the bar should visibly
 - A launch now costs 5, so a full bar is 20 launches, enough for one 20-part cloud if all of them land.
 - The shown bar and number tick down to the real value at 40 per second instead of jumping. Launching
   always goes by the real value. The refill is unchanged.
+
+## Follow-up 3 (requested 2026-11-23)
+
+Stamina should refill faster and gradually, with no cooldown of any kind.
+
+- The refill starts immediately, with no pause after a launch (`recharge_delay` 0).
+- It refills at 15 per second, so empty to full takes about 7 s and steady launching is free up to 3 per
+  second.
+- Running out no longer locks launching (`recover_at` 0). The ship can fire again as soon as the bar
+  holds one launch's cost, about 0.33 s after empty.
+- The launch cost stays at 5.

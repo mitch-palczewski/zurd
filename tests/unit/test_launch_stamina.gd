@@ -33,7 +33,9 @@ func test_a_full_bar_pays_for_its_launches_then_stops() -> void:
 
 
 func test_recharge_waits_then_refills_to_the_maximum() -> void:
-	stamina.spend()
+	stamina.recharge_delay = 1.0
+	for i in 4:
+		stamina.spend()
 	var after_launch := stamina.value
 	stamina.update(stamina.recharge_delay * 0.9)
 	check_equal(stamina.value, after_launch, "it doesn't refill during the pause")
@@ -44,13 +46,27 @@ func test_recharge_waits_then_refills_to_the_maximum() -> void:
 
 
 func test_a_long_step_counts_only_the_time_past_the_pause() -> void:
+	stamina.recharge_delay = 1.0
 	stamina.spend()
 	var after_launch := stamina.value
 	stamina.update(stamina.recharge_delay + 0.25)
 	check_near(stamina.value, after_launch + stamina.recharge_rate * 0.25, 0.001, "the pause is taken out of the step")
 
 
+func test_by_default_it_refills_at_once_with_no_lockout() -> void:
+	while stamina.spend():
+		pass
+	var empty := stamina.value
+	stamina.update(0.1)
+	check_near(stamina.value, empty + stamina.recharge_rate * 0.1, 0.001, "it refills straight after a launch")
+	stamina.update(stamina.launch_cost / stamina.recharge_rate)
+	check(not stamina.is_exhausted, "running out doesn't lock launching")
+	check(stamina.spend(), "it launches as soon as it can pay")
+
+
 func test_exhaustion_lasts_until_the_recovery_level() -> void:
+	stamina.recharge_delay = 1.0
+	stamina.recover_at = 30.0
 	while stamina.spend():
 		pass
 	stamina.update(stamina.recharge_delay)
@@ -81,6 +97,7 @@ func test_the_shown_bar_follows_a_refill() -> void:
 
 
 func test_a_blocked_press_does_not_delay_the_recharge() -> void:
+	stamina.recharge_delay = 1.0
 	while stamina.spend():
 		pass
 	stamina.update(stamina.recharge_delay * 0.9)

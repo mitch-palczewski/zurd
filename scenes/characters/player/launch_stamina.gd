@@ -9,11 +9,12 @@ extends Node
 ## What one launch costs.
 @export var launch_cost: float = 5.0
 ## Seconds after a launch before it starts to refill.
-@export var recharge_delay: float = 1.0
+@export var recharge_delay: float = 0.0
 ## How fast it refills, per second.
-@export var recharge_rate: float = 10.0
-## Once exhausted, the ship can launch again at this much stamina.
-@export var recover_at: float = 30.0
+@export var recharge_rate: float = 15.0
+## Once exhausted, the ship can launch again at this much stamina. At 0 there is no lockout: it can
+## launch as soon as the bar has refilled enough to pay for one.
+@export var recover_at: float = 0.0
 ## How fast the shown bar ticks down to the real value, per second.
 @export var display_drain_rate: float = 40.0
 
