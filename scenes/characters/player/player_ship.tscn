@@ -53,9 +53,12 @@ size = 0.2
 
 [node name="FlightController" type="Node" parent="." unique_id=87340966]
 script = ExtResource("2_h8aw4")
-max_forward_speed = 55.0
+max_forward_speed = 70.0
 max_reverse_speed = 40.0
-acceleration = 23.0
+acceleration = 58.0
+coast_to_hover_time = 0.9
+input_ramp_time = 0.12
+max_turn_rate_degrees = 75.0
 rise_speed = 40.0
 lowest_altitude = -10000.0
 altitude_ceiling = 10000.0
