@@ -139,3 +139,8 @@ signal zurd_driven_off(zurd: Node3D)
 ## Fired when the world's Threat Level (0 to 5) changes.
 @warning_ignore("unused_signal")
 signal threat_level_changed(level: int)
+
+## Fired when a new cloud's blast throws every Zurd away from the ship (plan 2026-11-23-cloud-blast).
+## [param origin]: where the blast started (the ship).
+@warning_ignore("unused_signal")
+signal cloud_blast(origin: Vector3)

@@ -117,6 +117,17 @@ class GrazerPack:
 ## How far from the ship a leaving Pursuit Zurd must be, out of view, before it despawns.
 @export var pursuit_leave_distance: float = 400.0
 
+@export_group("Cloud Blast")
+## A new cloud blasts every Zurd away from the ship and resets the Threat Level (plan
+## 2026-11-23-cloud-blast). Off, Zurds that see a new cloud chase it instead.
+@export var cloud_blast_enabled: bool = true
+## Speed the blast throws Zurds at.
+@export var blast_speed: float = 150.0
+## A thrown Zurd still in view despawns this far from the ship.
+@export var blast_despawn_distance: float = 900.0
+## Seconds with no Zurds after a blast. A world that spawns its cast at start then spawns a fresh one.
+@export var blast_calm_time: float = 30.0
+
 @export_group("Testing")
 ## Shows the testing HUD (the Zurds nearest the ship and their anger) and an anger bar over each Zurd,
 ## for playtests.
@@ -139,6 +150,8 @@ var threat: ZurdThreat
 var _reported_threat: int = 0
 var _wave_left: float = 0.0
 var _spawn_check_shape: SphereShape3D
+## Seconds left of the calm after a cloud's blast.
+var _calm_left: float = 0.0
 
 
 func _ready() -> void:
@@ -159,12 +172,68 @@ func _physics_process(delta: float) -> void:
 	_drop_stale_claims()
 	_check_sculptures()
 	_update_packs(delta)
+	if _calm_left > 0.0:
+		_calm_left -= delta
+		if _calm_left <= 0.0:
+			_end_calm()
+		return
 	_sentinel_timer -= delta
 	if _sentinel_timer <= 0.0:
 		_sentinel_timer = SENTINEL_CHECK_INTERVAL
 		update_sentinels()
 	if threat:
 		_update_threat(delta)
+
+
+## A new cloud's blast (plan 2026-11-23-cloud-blast): every Zurd is thrown away from the ship and
+## despawns out of view, the Threat Level drops to 0, and no Zurds come for [member blast_calm_time].
+## Loose objects and sculptures are left alone. A blast during the calm restarts it.
+func cloud_blast() -> void:
+	var ship := _get_ship()
+	var from := ship.global_position if ship else Vector3.ZERO
+	for zurd in get_zurds():
+		zurd.expel(from, blast_speed, blast_despawn_distance)
+	_claims.clear()
+	if threat:
+		threat.reset()
+		_wave_left = pursuit_first_wave_delay
+		if _reported_threat != 0:
+			_reported_threat = 0
+			EventBus.threat_level_changed.emit(0)
+	_calm_left = maxf(blast_calm_time, 0.001)
+	EventBus.cloud_blast.emit(from)
+
+
+## True during the calm after a cloud's blast.
+func is_calm() -> bool:
+	return _calm_left > 0.0
+
+
+## Seconds left of the calm after a cloud's blast.
+func get_calm_left() -> float:
+	return maxf(_calm_left, 0.0)
+
+
+## The calm is over: a world that spawns its cast at start gets a fresh one, every Zurd of it out of
+## the camera's view (one that would start in view starts near the ship, out of view, and flies home).
+func _end_calm() -> void:
+	_calm_left = 0.0
+	if not spawn_at_start:
+		return
+	_packs.clear()
+	_spawn_cast()
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	for zurd in get_zurds():
+		if not _is_near_view(camera, zurd.global_position):
+			continue
+		var at := find_pursuit_spawn()
+		if not at.is_finite():
+			continue
+		zurd.global_position = at
+		if zurd.role.home == ZurdRole.Home.SHIP:
+			zurd.start_cruise(at.y)
 
 
 ## Starts the Threat Level: provocations raise it from now on, and it sends Pursuit Zurds.
@@ -378,11 +447,12 @@ func spawn_zurd(at: Vector3, role: ZurdRole = null) -> Zurd:
 	return zurd
 
 
+## The Zurds it directs: every Zurd but those a cloud's blast has thrown, which are on their way out.
 func get_zurds() -> Array[Zurd]:
 	var zurds: Array[Zurd] = []
 	for node in get_tree().get_nodes_in_group(Zurd.GROUP):
 		var zurd := node as Zurd
-		if zurd and not zurd.is_queued_for_deletion():
+		if zurd and not zurd.is_queued_for_deletion() and not zurd.is_expelled():
 			zurds.append(zurd)
 	return zurds
 
@@ -549,6 +619,9 @@ func _on_object_launched(_obj: RigidBody3D) -> void:
 ## A new cloud (Zurd Core Design Doc §12.5): every Zurd that can see it gives chase, except those
 ## driven off.
 func _on_cloud_formed(mass: SculptureMass) -> void:
+	if cloud_blast_enabled:
+		cloud_blast()
+		return
 	var body := mass.get_cloud_body()
 	if body == null:
 		return

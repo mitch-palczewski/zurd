@@ -184,6 +184,9 @@ var leave_distance: float = 400.0
 var _target: Node3D = null
 ## True while a Pursuit Zurd flies away to despawn.
 var _leaving: bool = false
+## True once a cloud's blast has thrown it: it flies off and despawns (plan 2026-11-23-cloud-blast).
+var _expelled: bool = false
+var _expel_despawn_distance: float = 900.0
 ## Game time, for appetite decisions.
 var _time: float = 0.0
 ## A Passive Zurd's decisions about objects it has seen: object -> [eat it?, decided until]. Untyped
@@ -367,6 +370,9 @@ func _physics_process(delta: float) -> void:
 	_update_anger_bar(delta)
 	_update_view(delta)
 
+	if _expelled:
+		_process_expelled(delta)
+		return
 	if _throw_left > 0.0:
 		_throw_left -= delta
 		_tumble(delta)
@@ -445,9 +451,50 @@ func is_stunned() -> bool:
 	return _stun_left > 0.0
 
 
-## True from the drive-off swat until the Zurd has stayed away for its away time.
+## True from the drive-off swat until the Zurd has stayed away for its away time, and for a Zurd a
+## cloud's blast has thrown.
 func is_driven_off() -> bool:
-	return _leaving or _retreating or _away_left > 0.0
+	return _expelled or _leaving or _retreating or _away_left > 0.0
+
+
+## True once a cloud's blast has thrown it.
+func is_expelled() -> bool:
+	return _expelled
+
+
+## A cloud's blast (plan 2026-11-23-cloud-blast): it drops everything, calms, and is thrown tumbling
+## straight away from [param from] at [param speed], passing through anything in its way. It despawns
+## as soon as it is out of the camera's view, or at [param despawn_distance] from the ship even in
+## view.
+func expel(from: Vector3, speed: float, despawn_distance: float) -> void:
+	if _expelled:
+		return
+	_drop_target()
+	_caught = null
+	_set_state(false)
+	anger.calm_down()
+	_end_cloud_chase()
+	_leaving = false
+	_retreating = false
+	_away_left = 0.0
+	_stun_left = 0.0
+	_throw_left = 0.0
+	_swooping = false
+	_expelled = true
+	_expel_despawn_distance = despawn_distance
+	_retreat_origin = from
+	var away := global_position - from
+	if away.length_squared() < 0.01:
+		away = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+	var direction := (away.normalized() + Vector3.UP * 0.2).normalized()
+	velocity = direction * speed
+	var axis := direction.cross(Vector3.UP)
+	_tumble_axis = axis.normalized() if axis.length_squared() > 0.0001 else Vector3.RIGHT
+	_tumble_rate = swat_tumble_speed
+	collision_layer = 0
+	collision_mask = 0
+	if hit_area:
+		hit_area.set_deferred(&"monitoring", false)
 
 
 ## True for a reinforcement sent by the Threat Level.
@@ -715,6 +762,17 @@ func _process_leaving(delta: float) -> void:
 		queue_free()
 		return
 	movement_component.process_retreat(self, away_from, delta, _retreat_tilt)
+
+
+## Flies on along its throw, tumbling, and despawns once out of the players' view or far from the
+## ship even in view.
+func _process_expelled(delta: float) -> void:
+	global_position += velocity * delta
+	global_rotate(_tumble_axis, _tumble_rate * delta)
+	var ship := _get_ship()
+	var from := ship.global_position if ship else _retreat_origin
+	if not _is_in_view() or global_position.distance_to(from) >= _expel_despawn_distance:
+		queue_free()
 
 
 ## A Shadow counts how long it has been out of the camera's view; past [member view_lost_time] it

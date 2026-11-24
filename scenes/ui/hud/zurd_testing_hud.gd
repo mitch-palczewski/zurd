@@ -56,6 +56,8 @@ func _process(_delta: float) -> void:
 		"settled sculptures  %d   (with a sentinel: %d)" % [settled.size(), watched],
 		"",
 	])
+	if _director.is_calm():
+		lines.insert(3, "calm after cloud blast  %d s" % ceili(_director.get_calm_left()))
 	for zurd in near:
 		var distance := zurd.global_position.distance_to(ship.global_position) if ship else 0.0
 		lines.append("%s  %s  %s %.2f  %d m" % [zurd.get_role_name(), _state(zurd), _bar(zurd.anger.value), zurd.anger.value, roundi(distance)])

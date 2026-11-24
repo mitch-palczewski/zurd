@@ -1,0 +1,158 @@
+extends "res://tests/test_case.gd"
+
+## A new cloud's blast (plan 2026-11-23-cloud-blast): every Zurd is thrown away from the ship and
+## despawns out of view, the Threat Level drops to 0, nothing else is cleared, and no Zurds come during
+## the calm that follows; then a fresh cast arrives out of view. The world has no terrain. The ship
+## hovers at 100 m.
+
+const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
+const OTHER := "res://scenes/objects/rigid/GEO_Stock_06_rigid.tscn"
+const THIRD := "res://scenes/objects/rigid/GEO_Stock_05_rigid.tscn"
+
+var world: Node3D
+var director: ZurdDirector
+var ship: PlayerShip
+var camera: Camera3D
+
+
+func before_each() -> void:
+	world = await load_world(false)
+	director = get_zurd_director(world)
+	ship = get_ship(world)
+	ship.global_position = Vector3(0.0, 100.0, 0.0)
+	await wait_physics(2)
+	camera = get_viewport().get_camera_3d()
+
+
+func test_a_new_cloud_throws_every_zurd_away_from_the_ship() -> void:
+	var manager := get_mass_manager(world)
+	manager.cloud_threshold_count = 3
+	var blasts := watch(EventBus.cloud_blast)
+	var zurds: Array[Zurd] = []
+	for role in [director.grazer_role, director.sentinel_role, director.shadow_role]:
+		zurds.append(director.spawn_zurd(_ahead(80.0) + Vector3(randf_range(-20.0, 20.0), 0.0, 0.0), role))
+	zurds[0].anger.value = 1.0
+	await wait_physics(3)
+	var mass := await _make_sculpture(_ahead(40.0) + Vector3(0.0, -30.0, 0.0))
+	_add_to(mass, THIRD)
+	await wait_physics(2)
+	check(mass.is_cloud, "set-up: the sculpture became a cloud")
+	check_equal(blasts.size(), 1, "the cloud sets off one blast")
+	check(director.get_zurds().is_empty(), "no Zurd is directed any more")
+	var away := true
+	var calm := true
+	for zurd in zurds:
+		if not is_instance_valid(zurd):
+			continue
+		away = away and zurd.is_expelled() and zurd.velocity.dot(zurd.global_position - ship.global_position) > 0.0
+		calm = calm and not zurd.is_hostile and zurd.get_target() == null
+	check(away, "every Zurd, of every role, is thrown away from the ship")
+	check(calm, "calm, with no target")
+	check(director.is_calm(), "the calm begins")
+
+
+func test_a_thrown_zurd_despawns_once_out_of_view() -> void:
+	var behind := director.spawn_zurd(_behind(80.0))
+	await wait_physics(1)
+	check(not camera.is_position_in_frustum(behind.global_position), "set-up: it starts out of view")
+	director.cloud_blast()
+	await wait_physics(2)
+	check(not is_instance_valid(behind), "a thrown Zurd out of view despawns at once")
+
+
+func test_a_thrown_zurd_in_view_despawns_far_away() -> void:
+	var ahead := director.spawn_zurd(_ahead(80.0))
+	await wait_physics(1)
+	check(camera.is_position_in_frustum(ahead.global_position), "set-up: it starts in view")
+	director.cloud_blast()
+	await wait_seconds(0.3)
+	check(is_instance_valid(ahead), "in view, it is still flying away")
+	var id := ahead.get_instance_id()
+	var gone := await wait_until(func() -> bool: return not is_instance_id_valid(id),
+			director.blast_despawn_distance / director.blast_speed + 1.0)
+	check(gone, "it despawns once out of view or far away")
+
+
+func test_the_blast_resets_the_threat_and_nothing_else() -> void:
+	director.start_threat()
+	director.threat.add(70.0)
+	await wait_physics(2)
+	var levels := watch(EventBus.threat_level_changed)
+	var loose := spawn_object(SLAB, _ahead(60.0) + Vector3(30.0, 0.0, 0.0))
+	var mass := await _make_sculpture(_ahead(60.0) + Vector3(-30.0, 0.0, 0.0))
+	var stamina_before := ship.stamina.value
+	director.cloud_blast()
+	await wait_physics(2)
+	check_equal(director.get_threat_level(), 0, "the Threat Level drops to 0")
+	check_equal(director.get_threat_score(), 0.0, "and its score")
+	check(levels.size() >= 1 and levels[-1][0] == 0, "threat_level_changed reports it")
+	check(is_instance_valid(loose) and is_instance_valid(mass) and not mass.pieces.is_empty(), "loose objects and sculptures stay")
+	check_near(ship.stamina.value, stamina_before, 1.0, "and stamina is left alone")
+
+
+func test_no_zurds_come_during_the_calm() -> void:
+	director.pursuit_first_wave_delay = 0.1
+	director.blast_calm_time = 1.0
+	director.start_threat()
+	director.cloud_blast()
+	director.threat.add(70.0)
+	await wait_seconds(0.8)
+	check(director.get_zurds().is_empty(), "no Pursuit wave during the calm")
+	var came := await wait_until(func() -> bool: return not director.get_zurds().is_empty(), 3.0)
+	check(came, "after the calm, the Threat sends Pursuit Zurds again")
+
+
+func test_a_second_blast_restarts_the_calm() -> void:
+	director.blast_calm_time = 1.0
+	director.cloud_blast()
+	await wait_seconds(0.7)
+	director.cloud_blast()
+	await wait_seconds(0.7)
+	check(director.is_calm(), "the calm runs from the latest blast")
+
+
+func test_a_fresh_cast_arrives_after_the_calm_out_of_view() -> void:
+	director.spawn_at_start = true
+	director.grazer_count = 4
+	director.pack_count = 2
+	director.sentinel_count = 1
+	director.shadow_count = 2
+	director.blast_calm_time = 0.5
+	for round_index in 2:
+		director.cloud_blast()
+		var arrived := await wait_until(func() -> bool: return not director.is_calm(), 2.0)
+		check(arrived, "the calm ends")
+		await wait_physics(1)
+	var zurds := director.get_zurds()
+	check_equal(zurds.size(), 4 + 1 + 2, "a full cast arrives, once per calm")
+	check_equal(director.get_pack_count(), 2, "with its own packs, not added to the old ones")
+	var hidden := true
+	for zurd in zurds:
+		hidden = hidden and not camera.is_position_in_frustum(zurd.global_position)
+	check(hidden, "every new Zurd starts out of view")
+
+
+func _ahead(distance: float) -> Vector3:
+	return camera.global_position - camera.global_basis.z * distance
+
+
+func _behind(distance: float) -> Vector3:
+	return camera.global_position + camera.global_basis.z * distance
+
+
+func _make_sculpture(at: Vector3) -> SculptureMass:
+	var fused := watch(EventBus.object_fused)
+	var first := spawn_object(SLAB, at)
+	var second := spawn_beside(OTHER, first, Vector3.DOWN)
+	_hit(first, second)
+	await wait_physics(2)
+	return fused[-1][0]
+
+
+func _add_to(mass: SculptureMass, path: String) -> void:
+	_hit(spawn_beside(path, mass, Vector3.UP), mass)
+
+
+func _hit(body: RigidBody3D, other: Node) -> void:
+	for i in get_mass_manager(world).hits_to_fuse:
+		body.body_entered.emit(other)

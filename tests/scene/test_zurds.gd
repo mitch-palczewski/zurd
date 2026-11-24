@@ -475,6 +475,7 @@ func test_a_new_sentinel_comes_when_all_are_busy_up_to_the_cap() -> void:
 
 func test_sentinels_leave_a_sculpture_that_becomes_a_cloud() -> void:
 	await _setup()
+	director.cloud_blast_enabled = false
 	director.settle_time = 0.0
 	var manager := get_mass_manager(world)
 	manager.cloud_threshold_count = 3
@@ -644,6 +645,7 @@ func test_bigger_zurds_are_slower_and_take_more_swats() -> void:
 
 func test_zurds_that_see_a_new_cloud_chase_it_then_go_home() -> void:
 	await _setup()
+	director.cloud_blast_enabled = false
 	get_mass_manager(world).cloud_threshold_count = 3
 	var sculpture := await _make_sculpture(AREA, 2)
 	var chaser := director.spawn_zurd(AREA + Vector3(60.0, 0.0, 0.0))

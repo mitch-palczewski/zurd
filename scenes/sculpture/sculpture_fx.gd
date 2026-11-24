@@ -39,6 +39,13 @@ const PUNCH_TWEEN_META := &"fx_punch_tween"
 ## Time to settle from the puff to the cloud size.
 @export var cloud_settle_time: float = 1.2
 
+@export_group("Cloud Blast")
+## The placeholder shockwave of a cloud's blast (plan 2026-11-23-cloud-blast): a white shell that
+## grows from the ship to this radius over [member blast_time], fading out.
+@export var blast_radius: float = 600.0
+@export var blast_time: float = 1.5
+@export var blast_color: Color = Color(1.0, 1.0, 1.0, 0.45)
+
 
 func _ready() -> void:
 	EventBus.object_hit.connect(_on_object_hit)
@@ -48,6 +55,32 @@ func _ready() -> void:
 	EventBus.objects_combined.connect(_on_objects_combined)
 	EventBus.object_resized.connect(_on_object_resized)
 	EventBus.cloud_formed.connect(_on_cloud_formed)
+	EventBus.cloud_blast.connect(_on_cloud_blast)
+
+
+## A white shell grows from [param origin] and fades: the placeholder look of a cloud's blast. Seen
+## from inside at first, so it whitens the view for a moment.
+func _on_cloud_blast(origin: Vector3) -> void:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.albedo_color = blast_color
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	var shell := MeshInstance3D.new()
+	shell.name = "CloudBlast"
+	shell.mesh = sphere
+	shell.material_override = material
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shell)
+	shell.global_position = origin
+	shell.scale = Vector3.ONE * 2.0
+	var tween := shell.create_tween().set_parallel()
+	tween.tween_property(shell, "scale", Vector3.ONE * maxf(blast_radius, 2.0), maxf(blast_time, 0.01)).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tween.tween_property(material, "albedo_color:a", 0.0, maxf(blast_time, 0.01)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.chain().tween_callback(shell.queue_free)
 
 
 func _on_object_hit(obj: RigidBody3D, _other: Node3D) -> void:

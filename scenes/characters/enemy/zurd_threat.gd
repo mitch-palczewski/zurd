@@ -50,6 +50,14 @@ func add(amount: float) -> void:
 		_below = 0.0
 
 
+## Back to no threat at all, at once (a cloud's blast).
+func reset() -> void:
+	score = 0.0
+	level = 0
+	_quiet = 0.0
+	_below = 0.0
+
+
 ## Advances [param delta] seconds: the score drains after the quiet time, and the level follows it
 ## down once it has been below the level for [member drop_hold].
 func update(delta: float) -> void:
