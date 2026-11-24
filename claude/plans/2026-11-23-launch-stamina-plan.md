@@ -126,3 +126,13 @@ Stamina should refill faster and gradually, with no cooldown of any kind.
 Running out is now punished. When a launch leaves less than one launch's cost, the ship can't launch for
 5 s (`exhaust_time`, replacing `recover_at`). The bar keeps refilling during those 5 s, so it comes back
 at about 75. Launching without running out has no lockout.
+
+## Follow-up 5 (requested 2026-11-23)
+
+The bar is reversed: it is a meter that builds up, replacing the earlier sections' full bar.
+
+- It starts at 0/100 and each launch adds 10, so 10 launches in a row fill it.
+- It falls steadily at 15 per second with no pause, so launching up to 1.5 objects per second never
+  fills it.
+- A launch that reaches 100 locks launching for 5 s (`exhaust_time`). The meter keeps falling meanwhile,
+  so it comes back at about 25.

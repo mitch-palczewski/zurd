@@ -1,72 +1,83 @@
 extends "res://tests/test_case.gd"
 
-## The launch stamina's rules (plan 2026-11-23-launch-stamina): spending, the recharge after a pause,
-## and being exhausted until the bar recovers.
+## The launch stamina's rules (plan 2026-11-23-launch-stamina): a meter that starts at 0, fills with each
+## launch, falls steadily, and exhausts the ship for a set time when it reaches the maximum.
 
 var stamina: LaunchStamina
 
 
 func before_each() -> void:
 	stamina = LaunchStamina.new()
-	stamina.value = stamina.max_stamina
 
 
 func after_each() -> void:
 	stamina.free()
 
 
-func test_a_launch_spends_its_cost() -> void:
-	check(stamina.spend(), "a full bar can pay")
-	check_equal(stamina.value, stamina.max_stamina - stamina.launch_cost, "it takes the launch's cost")
+func test_it_starts_at_zero() -> void:
+	check_equal(stamina.value, 0.0, "the meter starts empty")
+	check_equal(stamina.display_value, 0.0, "and shows empty")
+
+
+func test_a_launch_adds_its_cost() -> void:
+	check(stamina.spend(), "an empty meter can launch")
+	check_equal(stamina.value, stamina.launch_cost, "it adds the launch's cost")
 	check(not stamina.is_exhausted, "and isn't exhausted")
 
 
-func test_a_full_bar_pays_for_its_launches_then_stops() -> void:
-	var paid := 0
+func test_filling_the_meter_exhausts_the_ship() -> void:
+	var launches := 0
 	while stamina.spend():
-		paid += 1
-	check_equal(paid, floori(stamina.max_stamina / stamina.launch_cost), "a full bar pays for this many launches")
+		launches += 1
+	check_equal(launches, ceili(stamina.max_stamina / stamina.launch_cost), "this many launches fill it")
+	check_equal(stamina.value, stamina.max_stamina, "it stops at the maximum")
 	check(stamina.is_exhausted, "then it's exhausted")
-	var left := stamina.value
-	check(not stamina.spend(), "a further launch can't be paid")
-	check_equal(stamina.value, left, "and takes nothing")
+	check(not stamina.spend(), "a further launch is blocked")
+	check_equal(stamina.value, stamina.max_stamina, "and adds nothing")
 
 
-func test_recharge_waits_then_refills_to_the_maximum() -> void:
-	stamina.recharge_delay = 1.0
+func test_a_launch_just_under_the_maximum_still_fires() -> void:
+	stamina.value = stamina.max_stamina - 1.0
+	check(stamina.spend(), "it fires")
+	check_equal(stamina.value, stamina.max_stamina, "and stops at the maximum")
+	check(stamina.is_exhausted, "which exhausts the ship")
+
+
+func test_recovery_waits_then_falls_to_zero() -> void:
+	stamina.recover_delay = 1.0
 	for i in 4:
 		stamina.spend()
 	var after_launch := stamina.value
-	stamina.update(stamina.recharge_delay * 0.9)
-	check_equal(stamina.value, after_launch, "it doesn't refill during the pause")
-	stamina.update(stamina.recharge_delay * 0.1 + 0.5)
-	check_near(stamina.value, after_launch + stamina.recharge_rate * 0.5, 0.001, "then refills at its rate")
+	stamina.update(stamina.recover_delay * 0.9)
+	check_equal(stamina.value, after_launch, "it doesn't fall during the pause")
+	stamina.update(stamina.recover_delay * 0.1 + 0.5)
+	check_near(stamina.value, after_launch - stamina.recover_rate * 0.5, 0.001, "then falls at its rate")
 	stamina.update(1000.0)
-	check_equal(stamina.value, stamina.max_stamina, "and stops at the maximum")
+	check_equal(stamina.value, 0.0, "and stops at zero")
 
 
 func test_a_long_step_counts_only_the_time_past_the_pause() -> void:
-	stamina.recharge_delay = 1.0
-	stamina.spend()
+	stamina.recover_delay = 1.0
+	for i in 4:
+		stamina.spend()
 	var after_launch := stamina.value
-	stamina.update(stamina.recharge_delay + 0.25)
-	check_near(stamina.value, after_launch + stamina.recharge_rate * 0.25, 0.001, "the pause is taken out of the step")
+	stamina.update(stamina.recover_delay + 0.25)
+	check_near(stamina.value, after_launch - stamina.recover_rate * 0.25, 0.001, "the pause is taken out of the step")
 
 
-func test_it_refills_at_once_even_while_exhausted() -> void:
+func test_it_falls_at_once_even_while_exhausted() -> void:
 	while stamina.spend():
 		pass
-	var empty := stamina.value
 	stamina.update(0.1)
-	check_near(stamina.value, empty + stamina.recharge_rate * 0.1, 0.001, "it refills straight after a launch")
+	check_near(stamina.value, stamina.max_stamina - stamina.recover_rate * 0.1, 0.001, "it falls straight away")
 	check(stamina.is_exhausted, "and is still exhausted")
 
 
-func test_running_out_locks_launching_for_its_time() -> void:
+func test_exhaustion_lasts_for_its_time() -> void:
 	while stamina.spend():
 		pass
 	stamina.update(stamina.exhaust_time * 0.9)
-	check(stamina.value >= stamina.launch_cost, "set-up: it has enough for one launch")
+	check(stamina.value < stamina.max_stamina, "set-up: the meter has fallen")
 	check(stamina.is_exhausted, "still exhausted before the time is up")
 	check(not stamina.spend(), "so it can't launch")
 	stamina.update(stamina.exhaust_time * 0.1 + 0.01)
@@ -74,34 +85,37 @@ func test_running_out_locks_launching_for_its_time() -> void:
 	check(stamina.spend(), "and it can launch again")
 
 
-func test_launching_without_running_out_has_no_lockout() -> void:
-	for i in floori(stamina.max_stamina / stamina.launch_cost) - 1:
-		check(stamina.spend(), "each launch is paid")
-	check(not stamina.is_exhausted, "one launch left is not exhausted")
+func test_launching_below_the_maximum_has_no_lockout() -> void:
+	for i in ceili(stamina.max_stamina / stamina.launch_cost) - 1:
+		check(stamina.spend(), "each launch fires")
+	check(not stamina.is_exhausted, "one launch short of full is not exhausted")
 
 
-func test_the_shown_bar_ticks_down_to_the_real_value() -> void:
-	stamina.display_value = stamina.max_stamina
+func test_the_shown_bar_ticks_up_to_the_real_value() -> void:
 	stamina.spend()
-	check_equal(stamina.display_value, stamina.max_stamina, "a launch doesn't jump the shown bar")
-	var step := stamina.launch_cost / stamina.display_drain_rate * 0.5
+	check_equal(stamina.display_value, 0.0, "a launch doesn't jump the shown bar")
+	var step := stamina.launch_cost / stamina.display_rise_rate * 0.5
+	stamina.recover_delay = 100.0
+	stamina.spend()
 	stamina.update(step)
-	check(stamina.display_value < stamina.max_stamina and stamina.display_value > stamina.value, "it ticks down")
-	stamina.update(step * 1.5)
+	check(stamina.display_value > 0.0 and stamina.display_value < stamina.value, "it ticks up")
+	stamina.update(step * 4.0)
 	check_equal(stamina.display_value, stamina.value, "and stops at the real value")
 
 
-func test_the_shown_bar_follows_a_refill() -> void:
-	stamina.spend()
-	stamina.update(stamina.recharge_delay + 1.0)
-	check_equal(stamina.display_value, stamina.value, "it rises with the refill")
+func test_the_shown_bar_follows_the_meter_down() -> void:
+	for i in 4:
+		stamina.spend()
+	stamina.update(1.0)
+	stamina.update(1.0)
+	check_equal(stamina.display_value, stamina.value, "it falls with the meter")
 
 
-func test_a_blocked_press_does_not_delay_the_recharge() -> void:
-	stamina.recharge_delay = 1.0
+func test_a_blocked_press_does_not_delay_the_recovery() -> void:
+	stamina.recover_delay = 1.0
 	while stamina.spend():
 		pass
-	stamina.update(stamina.recharge_delay * 0.9)
+	stamina.update(stamina.recover_delay * 0.9)
 	stamina.spend()
-	stamina.update(stamina.recharge_delay * 0.1 + 1.0)
-	check(stamina.value > 0.0, "the pause runs on from the last real launch")
+	stamina.update(stamina.recover_delay * 0.1 + 1.0)
+	check(stamina.value < stamina.max_stamina, "the pause runs on from the last real launch")

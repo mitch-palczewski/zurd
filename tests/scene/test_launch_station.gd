@@ -186,14 +186,14 @@ func _pad_trigger(device: int, axis: JoyAxis, value: float) -> InputEventJoypadM
 func test_launches_have_no_cooldown_and_share_one_stamina_bar() -> void:
 	var stamina := ship.stamina
 	# Long enough a pause that nothing refills during the test's own presses.
-	stamina.recharge_delay = 100.0
-	var full := stamina.value
+	stamina.recover_delay = 100.0
+	var start := stamina.value
 	await tap(station.fire_action)
 	await tap(station.fire_action)
 	check_equal(launched.size(), 2, "a second press right away launches too")
 	await tap(pilot.fire_action)
 	check_equal(launched.size(), 3, "and so does the other button")
-	check_near(stamina.value, full - stamina.launch_cost * 3.0, 0.5, "all three are paid from one bar")
+	check_near(stamina.value, start + stamina.launch_cost * 3.0, 0.5, "all three fill one bar")
 	await tap(station.next_action)
 	check_equal(station.selected_index, 0, "selecting works right after a launch")
 
@@ -201,15 +201,15 @@ func test_launches_have_no_cooldown_and_share_one_stamina_bar() -> void:
 func test_an_exhausted_ship_cannot_launch() -> void:
 	var stamina := ship.stamina
 	# Long enough a pause that nothing refills during the test's own presses.
-	stamina.recharge_delay = 100.0
-	var affordable := floori(stamina.value / stamina.launch_cost)
-	for i in affordable:
+	stamina.recover_delay = 100.0
+	var to_fill := ceili((stamina.max_stamina - stamina.value) / stamina.launch_cost)
+	for i in to_fill:
 		await tap(pilot.fire_action if i % 2 == 0 else station.fire_action)
-	check_equal(launched.size(), affordable, "a full bar pays for its launches")
+	check_equal(launched.size(), to_fill, "launches fire until the bar is full")
 	check(stamina.is_exhausted, "then the ship is exhausted")
 	await tap(pilot.fire_action)
 	await tap(station.fire_action)
-	check_equal(launched.size(), affordable, "and neither button fires")
+	check_equal(launched.size(), to_fill, "and neither button fires")
 
 
 func test_swatting_costs_no_stamina() -> void:
