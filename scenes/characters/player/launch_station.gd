@@ -2,8 +2,8 @@ class_name LaunchStation
 extends Node
 
 ## One launch button or launch station (Ship-Controls Design Doc §5.3, Launch-Station Design Doc §3).
-## It fires through the ship's shared [LaunchObjectComponent] from its own side and keeps its own
-## cooldown. A station with previous / next actions holds the ship's selection, shown at all times on
+## It fires through the ship's shared [LaunchObjectComponent] from its own side, paying for each launch
+## from the ship's [LaunchStamina]. A station with previous / next actions holds the ship's selection, shown at all times on
 ## its [LaunchPreview]: the Random slot, then every catalog object. A selection stays until someone
 ## changes it. A button with a [member selection_station] fires that station's selection, so what's
 ## shown is always what launches.
@@ -14,6 +14,8 @@ const RANDOM_INDEX := -1
 ## Names this station in [signal EventBus.launch_selection_changed].
 @export var station_id: StringName = &"pilot"
 @export var launcher: LaunchObjectComponent
+## The bar each launch is paid from. Empty: launches are free.
+@export var stamina: LaunchStamina
 ## Sideways offset of this station's launch point and pedestal from the middle of the ship, matching
 ## the side the station stands on in the room. Positive is right.
 @export var side_offset: float = 0.0
@@ -29,7 +31,6 @@ const RANDOM_INDEX := -1
 @export var next_action: StringName = &""
 
 @export_group("Timing")
-@export var cooldown_time: float = 0.5
 ## Seconds a selection button must be held to jump back to the Random slot.
 @export var hold_to_random_time: float = 1.5
 
@@ -37,7 +38,6 @@ const RANDOM_INDEX := -1
 ## ([method LaunchObjectComponent.get_object_scene]).
 var selected_index: int = RANDOM_INDEX
 
-var _cooldown_timer: float = 0.0
 ## How long a selection button has been held, and whether this hold already went back to Random.
 var _hold_time: float = 0.0
 var _hold_used: bool = false
@@ -55,9 +55,6 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _cooldown_timer > 0.0:
-		_cooldown_timer -= delta
-
 	if not launcher:
 		return
 
@@ -71,9 +68,8 @@ func _process(delta: float) -> void:
 		else:
 			_update_hold(delta)
 
-	if _is_just_pressed(fire_action) and _cooldown_timer <= 0.0:
+	if _is_just_pressed(fire_action) and (stamina == null or stamina.spend()):
 		launcher.launch_object(get_launch_scene(), side_offset)
-		_cooldown_timer = cooldown_time
 
 
 ## True when this station holds a selection of its own.

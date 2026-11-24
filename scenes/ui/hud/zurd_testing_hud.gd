@@ -49,6 +49,7 @@ func _process(_delta: float) -> void:
 			_bar(_director.get_threat_level() / float(ZurdThreat.MAX_LEVEL)),
 			_director.get_threat_level(), ZurdThreat.MAX_LEVEL, roundi(_director.get_threat_score()),
 			_director.get_pursuit_zurds().size(), _director.get_pursuit_cap()],
+		_stamina_line(ship as PlayerShip),
 		"nearby anger  %s %.2f" % [_bar(nearby), nearby],
 		"hostile  %d of %d   (driven off: %d)" % [hostile, zurds.size(), away],
 		"   ".join(role_counts),
@@ -59,6 +60,15 @@ func _process(_delta: float) -> void:
 		var distance := zurd.global_position.distance_to(ship.global_position) if ship else 0.0
 		lines.append("%s  %s  %s %.2f  %d m" % [zurd.get_role_name(), _state(zurd), _bar(zurd.anger.value), zurd.anger.value, roundi(distance)])
 	_readout.text = "\n".join(lines)
+
+
+func _stamina_line(ship: PlayerShip) -> String:
+	if ship == null or ship.stamina == null:
+		return "stamina  -"
+	var stamina := ship.stamina
+	return "stamina  %s %d/%d%s" % [
+		_bar(stamina.value / stamina.max_stamina), floori(stamina.value), roundi(stamina.max_stamina),
+		"   EXHAUSTED" if stamina.is_exhausted else ""]
 
 
 func _bar(value: float) -> String:

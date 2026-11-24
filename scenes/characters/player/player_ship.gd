@@ -7,6 +7,7 @@ const GROUP := &"player_ship"
 @onready var flight_controller: PlayerFlightController = $FlightController
 @onready var cockpit: Node3D = $Cockpit
 @onready var camera: Camera3D = $Cockpit/Camera3D
+@onready var stamina: LaunchStamina = $LaunchStamina
 
 
 func _ready() -> void:

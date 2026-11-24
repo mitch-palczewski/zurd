@@ -2,7 +2,7 @@ extends "res://tests/test_case.gd"
 
 ## Launching (Ship-Controls Design Doc §5.3, §5.5, Launch-Station Design Doc): launch points, launch
 ## speed and stop distance, what launched objects carry, the launch station's selection and preview
-## timing, cooldowns, and station activity. The world has no terrain and the ship hovers high, so
+## timing, launch stamina, and station activity. The world has no terrain and the ship hovers high, so
 ## launched objects fly free.
 
 var world: Node3D
@@ -183,17 +183,39 @@ func _pad_trigger(device: int, axis: JoyAxis, value: float) -> InputEventJoypadM
 	return event
 
 
-func test_cooldowns() -> void:
+func test_launches_have_no_cooldown_and_share_one_stamina_bar() -> void:
+	var stamina := ship.stamina
+	var full := stamina.value
 	await tap(station.fire_action)
 	await tap(station.fire_action)
-	check_equal(launched.size(), 1, "a second press within cooldown_time launches nothing")
+	check_equal(launched.size(), 2, "a second press right away launches too")
 	await tap(pilot.fire_action)
-	check_equal(launched.size(), 2, "the pilot's button has its own cooldown")
+	check_equal(launched.size(), 3, "and so does the other button")
+	check_near(stamina.value, full - stamina.launch_cost * 3.0, 0.5, "all three are paid from one bar")
 	await tap(station.next_action)
 	check_equal(station.selected_index, 0, "selecting works right after a launch")
-	await wait_seconds(station.cooldown_time)
+
+
+func test_an_exhausted_ship_cannot_launch() -> void:
+	var stamina := ship.stamina
+	# Long enough a pause that nothing refills during the test's own presses.
+	stamina.recharge_delay = 100.0
+	var affordable := floori(stamina.value / stamina.launch_cost)
+	for i in affordable:
+		await tap(pilot.fire_action if i % 2 == 0 else station.fire_action)
+	check_equal(launched.size(), affordable, "a full bar pays for its launches")
+	check(stamina.is_exhausted, "then the ship is exhausted")
+	await tap(pilot.fire_action)
 	await tap(station.fire_action)
-	check_equal(launched.size(), 3, "after cooldown_time it launches again")
+	check_equal(launched.size(), affordable, "and neither button fires")
+
+
+func test_swatting_costs_no_stamina() -> void:
+	var stamina := ship.stamina
+	var full := stamina.value
+	await tap(&"ship_swat_ahead")
+	await tap(&"ship_swat")
+	check_equal(stamina.value, full, "a swat leaves the bar alone")
 
 
 func test_stations_go_active_and_empty() -> void:
