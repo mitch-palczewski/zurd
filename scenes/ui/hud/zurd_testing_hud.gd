@@ -67,7 +67,7 @@ func _stamina_line(ship: PlayerShip) -> String:
 		return "stamina  -"
 	var stamina := ship.stamina
 	return "stamina  %s %d/%d%s" % [
-		_bar(stamina.value / stamina.max_stamina), floori(stamina.value), roundi(stamina.max_stamina),
+		_bar(stamina.display_value / stamina.max_stamina), floori(stamina.display_value), roundi(stamina.max_stamina),
 		"   EXHAUSTED" if stamina.is_exhausted else ""]
 
 

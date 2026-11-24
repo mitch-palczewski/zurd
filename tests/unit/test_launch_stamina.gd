@@ -63,6 +63,23 @@ func test_exhaustion_lasts_until_the_recovery_level() -> void:
 	check(stamina.spend(), "and it can launch again")
 
 
+func test_the_shown_bar_ticks_down_to_the_real_value() -> void:
+	stamina.display_value = stamina.max_stamina
+	stamina.spend()
+	check_equal(stamina.display_value, stamina.max_stamina, "a launch doesn't jump the shown bar")
+	var step := stamina.launch_cost / stamina.display_drain_rate * 0.5
+	stamina.update(step)
+	check(stamina.display_value < stamina.max_stamina and stamina.display_value > stamina.value, "it ticks down")
+	stamina.update(step * 1.5)
+	check_equal(stamina.display_value, stamina.value, "and stops at the real value")
+
+
+func test_the_shown_bar_follows_a_refill() -> void:
+	stamina.spend()
+	stamina.update(stamina.recharge_delay + 1.0)
+	check_equal(stamina.display_value, stamina.value, "it rises with the refill")
+
+
 func test_a_blocked_press_does_not_delay_the_recharge() -> void:
 	while stamina.spend():
 		pass

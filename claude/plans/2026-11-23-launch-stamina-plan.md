@@ -101,3 +101,11 @@ The muzzle-fusing risk is real at fast press rates.
 A launched object can't stick to anything for its first 0.5 s (`MassManager.launch_no_stick_time`). It
 still bounces. When the time ends, anything it is still touching counts as a hit, because contacts are
 only reported when they begin.
+
+## Follow-up 2 (approved 2026-11-23)
+
+After the first playtest, stamina drained too quickly and the bar should visibly tick down.
+
+- A launch now costs 5, so a full bar is 20 launches, enough for one 20-part cloud if all of them land.
+- The shown bar and number tick down to the real value at 40 per second instead of jumping. Launching
+  always goes by the real value. The refill is unchanged.
