@@ -53,30 +53,31 @@ func test_a_long_step_counts_only_the_time_past_the_pause() -> void:
 	check_near(stamina.value, after_launch + stamina.recharge_rate * 0.25, 0.001, "the pause is taken out of the step")
 
 
-func test_by_default_it_refills_at_once_with_no_lockout() -> void:
+func test_it_refills_at_once_even_while_exhausted() -> void:
 	while stamina.spend():
 		pass
 	var empty := stamina.value
 	stamina.update(0.1)
 	check_near(stamina.value, empty + stamina.recharge_rate * 0.1, 0.001, "it refills straight after a launch")
-	stamina.update(stamina.launch_cost / stamina.recharge_rate)
-	check(not stamina.is_exhausted, "running out doesn't lock launching")
-	check(stamina.spend(), "it launches as soon as it can pay")
+	check(stamina.is_exhausted, "and is still exhausted")
 
 
-func test_exhaustion_lasts_until_the_recovery_level() -> void:
-	stamina.recharge_delay = 1.0
-	stamina.recover_at = 30.0
+func test_running_out_locks_launching_for_its_time() -> void:
 	while stamina.spend():
 		pass
-	stamina.update(stamina.recharge_delay)
-	stamina.update((stamina.recover_at - stamina.launch_cost) / stamina.recharge_rate)
+	stamina.update(stamina.exhaust_time * 0.9)
 	check(stamina.value >= stamina.launch_cost, "set-up: it has enough for one launch")
-	check(stamina.is_exhausted, "still exhausted below the recovery level")
+	check(stamina.is_exhausted, "still exhausted before the time is up")
 	check(not stamina.spend(), "so it can't launch")
-	stamina.update(stamina.launch_cost / stamina.recharge_rate + 0.01)
-	check(not stamina.is_exhausted, "at the recovery level it's over")
+	stamina.update(stamina.exhaust_time * 0.1 + 0.01)
+	check(not stamina.is_exhausted, "when the time is up it's over")
 	check(stamina.spend(), "and it can launch again")
+
+
+func test_launching_without_running_out_has_no_lockout() -> void:
+	for i in floori(stamina.max_stamina / stamina.launch_cost) - 1:
+		check(stamina.spend(), "each launch is paid")
+	check(not stamina.is_exhausted, "one launch left is not exhausted")
 
 
 func test_the_shown_bar_ticks_down_to_the_real_value() -> void:

@@ -120,3 +120,9 @@ Stamina should refill faster and gradually, with no cooldown of any kind.
 - Running out no longer locks launching (`recover_at` 0). The ship can fire again as soon as the bar
   holds one launch's cost, about 0.33 s after empty.
 - The launch cost stays at 5.
+
+## Follow-up 4 (requested 2026-11-23)
+
+Running out is now punished. When a launch leaves less than one launch's cost, the ship can't launch for
+5 s (`exhaust_time`, replacing `recover_at`). The bar keeps refilling during those 5 s, so it comes back
+at about 75. Launching without running out has no lockout.
