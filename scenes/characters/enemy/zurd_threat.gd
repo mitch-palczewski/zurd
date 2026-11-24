@@ -19,7 +19,7 @@ var wave_sizes: Array[int] = [0, 1, 1, 1, 2, 2]
 
 var max_score: float = 150.0
 ## Added when a Zurd sees the ship launch (once per launch).
-var launch_score: float = 1.0
+var launch_score: float = 1.5
 ## Added when a Zurd other than a Pursuit Zurd turns Hostile.
 var hostile_score: float = 5.0
 ## Added when a swat or ram stuns a Zurd.

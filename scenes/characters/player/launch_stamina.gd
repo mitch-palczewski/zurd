@@ -8,7 +8,7 @@ extends Node
 
 @export var max_stamina: float = 100.0
 ## How much one launch adds.
-@export var launch_cost: float = 10.0
+@export var launch_cost: float = 13.0
 ## Seconds after a launch before the meter starts to fall.
 @export var recover_delay: float = 0.0
 ## How fast the meter falls, per second.

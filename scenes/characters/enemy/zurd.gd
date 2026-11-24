@@ -41,7 +41,7 @@ const CRUISE_GROUND_CHECK := 0.5
 
 @export_group("Anger")
 ## Anger at which it turns Hostile.
-@export_range(0.0, 1.0) var hostile_threshold: float = 0.6
+@export_range(0.0, 1.0) var hostile_threshold: float = 0.5
 ## A Hostile Zurd calms only once its anger is below this.
 @export_range(0.0, 1.0) var calm_threshold: float = 0.3
 ## Seconds without anything holding or raising its anger before it starts to fall.
@@ -53,7 +53,7 @@ const CRUISE_GROUND_CHECK := 0.5
 
 @export_group("Passive")
 ## Seconds a Passive Zurd takes to eat a bite (a Hostile one takes the mouth's eat_duration).
-@export var passive_eat_time: float = 4.0
+@export var passive_eat_time: float = 3.0
 ## How long a Passive Zurd keeps its decision to eat an object or leave it, before deciding again.
 @export var appetite_recheck: float = 20.0
 
