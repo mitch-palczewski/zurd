@@ -94,4 +94,10 @@ are approximate per object.
 | 10 per second | 120 | 108 | 54 |
 | 6 per second | 120 | 106 | 20 |
 
-The muzzle-fusing risk is real at fast press rates. A fix is not part of this plan and awaits a decision.
+The muzzle-fusing risk is real at fast press rates.
+
+## Follow-up (approved 2026-11-23)
+
+A launched object can't stick to anything for its first 0.5 s (`MassManager.launch_no_stick_time`). It
+still bounces. When the time ends, anything it is still touching counts as a hit, because contacts are
+only reported when they begin.

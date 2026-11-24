@@ -37,6 +37,11 @@ const LOOSE_CONTACTS_REPORTED := 4
 ## affects later combines; bites always step back to the earlier sizes.
 @export var combine_size_mode: ObjectParts.SizeMode = ObjectParts.SizeMode.ADD_VOLUMES
 
+@export_group("Launching")
+## Seconds after launch before an object can stick to anything, so a fast burst spreads out instead of
+## fusing at the ship. It still bounces off things meanwhile. 0 = no delay.
+@export var launch_no_stick_time: float = 0.5
+
 @export_group("Breaking Off")
 ## Seconds after leaving a mass before an object's hits count again, so it drifts clear instead of
 ## fusing straight back. 0 = no delay.
@@ -63,14 +68,19 @@ var _requests: Array[Callable] = []
 ## What objects became earlier in the batch being processed: a loose body -> the piece it fused or
 ## combined into, or the loose body that absorbed it; a fused piece -> the piece that absorbed it.
 var _became_this_batch: Dictionary = {}
+## Objects just launched, which can't stick yet -> the physics frame they can. Untyped keys, because
+## an object may have been freed.
+var _launch_grace: Dictionary = {}
 
 
 func _ready() -> void:
 	ObjectTracker.object_registered.connect(_on_object_registered)
 	EventBus.eat_requested.connect(_on_eat_requested)
+	EventBus.object_launched.connect(_on_object_launched)
 
 
 func _physics_process(_delta: float) -> void:
+	_update_launch_grace()
 	if _requests.is_empty():
 		return
 	var batch := _requests
@@ -111,6 +121,9 @@ func _on_loose_body_shape_entered(_body_rid: RID, other: Node, other_shape_index
 func _on_loose_body_entered(other: Node, body: RigidBody3D) -> void:
 	if not _is_fuse_partner(other):
 		return
+	# Neither side sticks while either is fresh from the launcher.
+	if _launch_grace.has(body) or _launch_grace.has(other):
+		return
 	if Time.get_ticks_msec() < int(body.get_meta(FUSE_BLOCKED_UNTIL_META, 0)):
 		return
 	var hits := int(body.get_meta(HITS_META, 0)) + 1
@@ -133,6 +146,29 @@ func _on_mass_body_shape_entered(_body_rid: RID, other: Node, other_shape_index:
 
 func _on_eat_requested(actor: Node3D, obj: Node3D) -> void:
 	_requests.append(_process_eat.bind(obj, actor))
+
+
+func _on_object_launched(obj: RigidBody3D) -> void:
+	if obj == null or launch_no_stick_time <= 0.0:
+		return
+	var frames := ceili(launch_no_stick_time * Engine.physics_ticks_per_second)
+	_launch_grace[obj] = Engine.get_physics_frames() + frames
+
+
+## Ends the no-stick time of objects whose time is up. Contacts are only reported when they begin, so
+## whatever such an object is still touching counts as a hit now.
+func _update_launch_grace() -> void:
+	if _launch_grace.is_empty():
+		return
+	var frame := Engine.get_physics_frames()
+	for body: Variant in _launch_grace.keys():
+		if not is_instance_valid(body):
+			_launch_grace.erase(body)
+		elif frame >= int(_launch_grace[body]):
+			_launch_grace.erase(body)
+			if _is_loose(body):
+				for other in (body as RigidBody3D).get_colliding_bodies():
+					_on_loose_body_entered(other, body)
 
 
 ## Only other objects and masses count as hits (not the ship, Zurds or the environment).
