@@ -117,6 +117,19 @@ const CRUISE_GROUND_CHECK := 0.5
 ## How fast it spins while it bounces off (radians per second).
 @export var bounce_spin: float = 12.0
 
+@export_group("Cloud Blast")
+## After the blast's knock (a swat's throw and tumble, [member stun_time] long), the speed it drifts
+## away from the ship at, dazed (plan 2026-11-24-gentle-cloud-blast).
+@export var blast_drift_speed: float = 12.0
+## How fast it spins while it drifts (radians per second), around a slowly wandering axis.
+@export var blast_drift_spin: float = 2.0
+## Seconds (min, max) it stays once out of view before it despawns, so they leave one at a time.
+@export var blast_despawn_delay: Vector2 = Vector2(0.5, 3.0)
+## Seconds after the blast that one still in view starts to shrink away.
+@export var blast_in_view_time: float = 20.0
+## Seconds it takes to shrink away.
+@export var blast_shrink_time: float = 1.0
+
 @export_group("Pursuit")
 ## How fast a Pursuit Zurd with nothing to eat sweeps across the players' view (radians of its sweep
 ## per second).
@@ -184,9 +197,16 @@ var leave_distance: float = 400.0
 var _target: Node3D = null
 ## True while a Pursuit Zurd flies away to despawn.
 var _leaving: bool = false
-## True once a cloud's blast has thrown it: it flies off and despawns (plan 2026-11-23-cloud-blast).
+## True once a cloud's blast has knocked it: dazed, it drifts off and despawns (plan
+## 2026-11-24-gentle-cloud-blast).
 var _expelled: bool = false
-var _expel_despawn_distance: float = 900.0
+## Seconds since the blast, the knock left, the despawn countdown out of view (negative while
+## unset), and the shrink so far (negative until it starts).
+var _expel_time: float = 0.0
+var _expel_knock_left: float = 0.0
+var _expel_despawn_left: float = -1.0
+var _expel_shrink: float = -1.0
+var _expel_visual_scale: Vector3 = Vector3.ONE
 ## Game time, for appetite decisions.
 var _time: float = 0.0
 ## A Passive Zurd's decisions about objects it has seen: object -> [eat it?, decided until]. Untyped
@@ -462,11 +482,11 @@ func is_expelled() -> bool:
 	return _expelled
 
 
-## A cloud's blast (plan 2026-11-23-cloud-blast): it drops everything, calms, and is thrown tumbling
-## straight away from [param from] at [param speed], passing through anything in its way. It despawns
-## as soon as it is out of the camera's view, or at [param despawn_distance] from the ship even in
-## view.
-func expel(from: Vector3, speed: float, despawn_distance: float) -> void:
+## A cloud's blast (plan 2026-11-24-gentle-cloud-blast): it drops everything, calms, and is knocked
+## away from [param from] like a swat, tumbling. Then it drifts off, dazed and spinning, and despawns
+## a moment after it leaves the camera's view, or shrinks away if it is still in view after
+## [member blast_in_view_time].
+func expel(from: Vector3) -> void:
 	if _expelled:
 		return
 	_drop_target()
@@ -481,18 +501,15 @@ func expel(from: Vector3, speed: float, despawn_distance: float) -> void:
 	_throw_left = 0.0
 	_swooping = false
 	_expelled = true
-	_expel_despawn_distance = despawn_distance
+	_expel_time = 0.0
+	_expel_knock_left = stun_time
+	_expel_despawn_left = -1.0
+	_expel_shrink = -1.0
 	_retreat_origin = from
 	var away := global_position - from
 	if away.length_squared() < 0.01:
 		away = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
-	var direction := (away.normalized() + Vector3.UP * 0.2).normalized()
-	velocity = direction * speed
-	var axis := direction.cross(Vector3.UP)
-	_tumble_axis = axis.normalized() if axis.length_squared() > 0.0001 else Vector3.RIGHT
-	_tumble_rate = swat_tumble_speed
-	collision_layer = 0
-	collision_mask = 0
+	_knock_back(away.normalized() + Vector3.UP * 0.2)
 	if hit_area:
 		hit_area.set_deferred(&"monitoring", false)
 
@@ -764,15 +781,49 @@ func _process_leaving(delta: float) -> void:
 	movement_component.process_retreat(self, away_from, delta, _retreat_tilt)
 
 
-## Flies on along its throw, tumbling, and despawns once out of the players' view or far from the
-## ship even in view.
+## Knocked, then dazed: it tumbles to a stop like a swatted Zurd, then drifts away from the ship,
+## spinning lazily. Out of view it despawns after a random moment (back in view, the countdown starts
+## over); still in view after [member blast_in_view_time], it shrinks away.
 func _process_expelled(delta: float) -> void:
-	global_position += velocity * delta
-	global_rotate(_tumble_axis, _tumble_rate * delta)
-	var ship := _get_ship()
-	var from := ship.global_position if ship else _retreat_origin
-	if not _is_in_view() or global_position.distance_to(from) >= _expel_despawn_distance:
-		queue_free()
+	_expel_time += delta
+	if _expel_knock_left > 0.0:
+		_expel_knock_left -= delta
+		_tumble(delta)
+		movement_component.process_stunned(self, delta)
+	else:
+		var ship := _get_ship()
+		var from := ship.global_position if ship else _retreat_origin
+		var away := global_position - from
+		away.y = maxf(away.y, 0.0)
+		if away.length_squared() < 0.0001:
+			away = Vector3.UP
+		var drift := away.normalized() * blast_drift_speed * get_speed_factor()
+		velocity = velocity.lerp(drift, 1.0 - exp(-1.5 * delta))
+		move_and_slide()
+		# A lazy spin around an axis that wanders, so it reads as dazed.
+		_tumble_axis = _tumble_axis.rotated(Vector3.UP, 0.7 * delta).normalized()
+		global_rotate(_tumble_axis, blast_drift_spin * delta)
+	if _is_in_view():
+		_expel_despawn_left = -1.0
+	else:
+		if _expel_despawn_left < 0.0:
+			_expel_despawn_left = randf_range(blast_despawn_delay.x, blast_despawn_delay.y)
+		_expel_despawn_left -= delta
+		if _expel_despawn_left <= 0.0:
+			queue_free()
+			return
+	if _expel_shrink < 0.0 and _expel_time >= blast_in_view_time:
+		_expel_shrink = 0.0
+		var visual := movement_component.visual_root
+		_expel_visual_scale = visual.scale if visual else Vector3.ONE
+	if _expel_shrink >= 0.0:
+		_expel_shrink += delta
+		var left := 1.0 - _expel_shrink / maxf(blast_shrink_time, 0.01)
+		if left <= 0.0:
+			queue_free()
+			return
+		if movement_component.visual_root:
+			movement_component.visual_root.scale = _expel_visual_scale * left
 
 
 ## A Shadow counts how long it has been out of the camera's view; past [member view_lost_time] it

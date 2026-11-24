@@ -1,9 +1,9 @@
 extends "res://tests/test_case.gd"
 
-## A new cloud's blast (plan 2026-11-23-cloud-blast): every Zurd is thrown away from the ship and
-## despawns out of view, the Threat Level drops to 0, nothing else is cleared, and no Zurds come during
-## the calm that follows; then a fresh cast arrives out of view. The world has no terrain. The ship
-## hovers at 100 m.
+## A new cloud's blast (plans 2026-11-23-cloud-blast, 2026-11-24-gentle-cloud-blast): every Zurd near
+## the ship is knocked away like a swat, drifts off dazed and despawns gradually out of view, the
+## Threat Level drops to 0, nothing else is cleared, and no Zurds come during the calm that follows;
+## then the cast is topped up out of view. The world has no terrain. The ship hovers at 100 m.
 
 const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
 const OTHER := "res://scenes/objects/rigid/GEO_Stock_06_rigid.tscn"
@@ -51,26 +51,61 @@ func test_a_new_cloud_throws_every_zurd_away_from_the_ship() -> void:
 	check(director.is_calm(), "the calm begins")
 
 
-func test_a_thrown_zurd_despawns_once_out_of_view() -> void:
+func test_a_thrown_zurd_out_of_view_despawns_after_a_moment() -> void:
 	var behind := director.spawn_zurd(_behind(80.0))
 	await wait_physics(1)
 	check(not camera.is_position_in_frustum(behind.global_position), "set-up: it starts out of view")
 	director.cloud_blast()
 	await wait_physics(2)
-	check(not is_instance_valid(behind), "a thrown Zurd out of view despawns at once")
+	check(is_instance_valid(behind), "out of view, it doesn't vanish on the spot")
+	var id := behind.get_instance_id()
+	var gone := await wait_until(func() -> bool: return not is_instance_id_valid(id),
+			behind.blast_despawn_delay.y + 0.5)
+	check(gone, "it despawns within its delay")
 
 
-func test_a_thrown_zurd_in_view_despawns_far_away() -> void:
+func test_a_thrown_zurd_is_knocked_dazed_then_drifts_off() -> void:
 	var ahead := director.spawn_zurd(_ahead(80.0))
 	await wait_physics(1)
 	check(camera.is_position_in_frustum(ahead.global_position), "set-up: it starts in view")
+	var start := ahead.global_position
+	var basis_before := ahead.global_basis
 	director.cloud_blast()
-	await wait_seconds(0.3)
-	check(is_instance_valid(ahead), "in view, it is still flying away")
+	await wait_seconds(1.0)
+	check(is_instance_valid(ahead), "in view, it is still there a second later")
+	check(ahead.global_position.distance_to(ship.global_position) > start.distance_to(ship.global_position),
+			"knocked away from the ship")
+	check(not ahead.global_basis.is_equal_approx(basis_before), "tumbling")
+	await wait_seconds(ahead.stun_time + 1.5)
+	if not is_instance_valid(ahead):
+		check(false, "it is still there while drifting in view")
+		return
+	var away := (ahead.global_position - ship.global_position).normalized()
+	check(ahead.velocity.dot(away) > 0.0, "after the knock it drifts away from the ship")
+	check(ahead.velocity.length() < ahead.knockback_speed * 0.3, "slowly, not thrown")
+
+
+func test_a_thrown_zurd_still_in_view_shrinks_away_in_time() -> void:
+	var ahead := director.spawn_zurd(_ahead(80.0))
+	ahead.blast_in_view_time = 2.0
+	await wait_physics(1)
+	director.cloud_blast()
 	var id := ahead.get_instance_id()
+	await wait_seconds(1.5)
+	check(is_instance_id_valid(id), "set-up: still there before its in-view time")
 	var gone := await wait_until(func() -> bool: return not is_instance_id_valid(id),
-			director.blast_despawn_distance / director.blast_speed + 1.0)
-	check(gone, "it despawns once out of view or far away")
+			ahead.blast_in_view_time + ahead.blast_shrink_time + 0.5)
+	check(gone, "it shrinks away and despawns, even in view")
+
+
+func test_zurds_beyond_the_radius_are_left_alone() -> void:
+	var far := director.spawn_zurd(_ahead(director.blast_radius + 150.0))
+	var near := director.spawn_zurd(_ahead(80.0))
+	await wait_physics(1)
+	director.cloud_blast()
+	await wait_physics(2)
+	check(near.is_expelled(), "set-up: the near one is blasted")
+	check(not far.is_expelled() and director.get_zurds().has(far), "the far one is left alone")
 
 
 func test_the_blast_resets_the_threat_and_nothing_else() -> void:
@@ -111,25 +146,33 @@ func test_a_second_blast_restarts_the_calm() -> void:
 	check(director.is_calm(), "the calm runs from the latest blast")
 
 
-func test_a_fresh_cast_arrives_after_the_calm_out_of_view() -> void:
+func test_the_cast_is_topped_up_after_the_calm_out_of_view() -> void:
 	director.spawn_at_start = true
 	director.grazer_count = 4
 	director.pack_count = 2
 	director.sentinel_count = 1
 	director.shadow_count = 2
 	director.blast_calm_time = 0.5
+	var before: Array[Zurd] = []
 	for round_index in 2:
+		before = director.get_zurds()
 		director.cloud_blast()
+		var survivors := director.get_zurds()
 		var arrived := await wait_until(func() -> bool: return not director.is_calm(), 2.0)
 		check(arrived, "the calm ends")
 		await wait_physics(1)
-	var zurds := director.get_zurds()
-	check_equal(zurds.size(), 4 + 1 + 2, "a full cast arrives, once per calm")
-	check_equal(director.get_pack_count(), 2, "with its own packs, not added to the old ones")
-	var hidden := true
-	for zurd in zurds:
-		hidden = hidden and not camera.is_position_in_frustum(zurd.global_position)
-	check(hidden, "every new Zurd starts out of view")
+		var zurds := director.get_zurds()
+		check_equal(zurds.size(), 4 + 1 + 2, "the cast is back to its starting counts, not added to")
+		check_equal(director.get_pack_count(), 2, "in the same packs")
+		var kept := true
+		for zurd in survivors:
+			kept = kept and zurds.has(zurd)
+		check(kept, "Zurds the blast missed are still there")
+		var hidden := true
+		for zurd in zurds:
+			if not before.has(zurd):
+				hidden = hidden and not camera.is_position_in_frustum(zurd.global_position)
+		check(hidden, "every new Zurd starts out of view")
 
 
 func _ahead(distance: float) -> Vector3:

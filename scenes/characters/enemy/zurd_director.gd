@@ -118,14 +118,13 @@ class GrazerPack:
 @export var pursuit_leave_distance: float = 400.0
 
 @export_group("Cloud Blast")
-## A new cloud blasts every Zurd away from the ship and resets the Threat Level (plan
-## 2026-11-23-cloud-blast). Off, Zurds that see a new cloud chase it instead.
+## A new cloud knocks the Zurds near the ship away and resets the Threat Level (plans
+## 2026-11-23-cloud-blast, 2026-11-24-gentle-cloud-blast). Off, Zurds that see a new cloud chase it
+## instead.
 @export var cloud_blast_enabled: bool = true
-## Speed the blast throws Zurds at.
-@export var blast_speed: float = 150.0
-## A thrown Zurd still in view despawns this far from the ship.
-@export var blast_despawn_distance: float = 900.0
-## Seconds with no Zurds after a blast. A world that spawns its cast at start then spawns a fresh one.
+## Zurds within this distance of the ship are blasted; those farther away are left alone.
+@export var blast_radius: float = 300.0
+## Seconds with no new Zurds after a blast. A world that spawns its cast at start then tops it up.
 @export var blast_calm_time: float = 30.0
 
 @export_group("Testing")
@@ -185,15 +184,17 @@ func _physics_process(delta: float) -> void:
 		_update_threat(delta)
 
 
-## A new cloud's blast (plan 2026-11-23-cloud-blast): every Zurd is thrown away from the ship and
-## despawns out of view, the Threat Level drops to 0, and no Zurds come for [member blast_calm_time].
-## Loose objects and sculptures are left alone. A blast during the calm restarts it.
+## A new cloud's blast (plan 2026-11-24-gentle-cloud-blast): every Zurd within [member blast_radius]
+## of the ship is knocked away, dazed, and despawns gradually out of view; the Threat Level drops to
+## 0, and no new Zurds come for [member blast_calm_time]. Distant Zurds, loose objects and sculptures
+## are left alone. A blast during the calm restarts it.
 func cloud_blast() -> void:
 	var ship := _get_ship()
 	var from := ship.global_position if ship else Vector3.ZERO
 	for zurd in get_zurds():
-		zurd.expel(from, blast_speed, blast_despawn_distance)
-	_claims.clear()
+		if zurd.global_position.distance_to(from) <= blast_radius:
+			zurd.expel(from)
+	_drop_stale_claims()
 	if threat:
 		threat.reset()
 		_wave_left = pursuit_first_wave_delay
@@ -214,18 +215,18 @@ func get_calm_left() -> float:
 	return maxf(_calm_left, 0.0)
 
 
-## The calm is over: a world that spawns its cast at start gets a fresh one, every Zurd of it out of
-## the camera's view (one that would start in view starts near the ship, out of view, and flies home).
+## The calm is over: a world that spawns its cast at start has it topped back up to its starting
+## counts, every new Zurd out of the camera's view (one that would start in view starts near the
+## ship, out of view, and flies home).
 func _end_calm() -> void:
 	_calm_left = 0.0
 	if not spawn_at_start:
 		return
-	_packs.clear()
-	_spawn_cast()
+	var spawned := _spawn_cast()
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return
-	for zurd in get_zurds():
+	for zurd in spawned:
 		if not _is_near_view(camera, zurd.global_position):
 			continue
 		var at := find_pursuit_spawn()
@@ -850,14 +851,7 @@ func _make_grazer(zurd: Zurd) -> void:
 	if _packs.is_empty():
 		zurd.pack_center = zurd.global_position
 		return
-	var smallest := 0
-	var smallest_size := get_pack_members(0).size()
-	for i in range(1, _packs.size()):
-		var members := get_pack_members(i).size()
-		if members < smallest_size:
-			smallest = i
-			smallest_size = members
-	join_pack(zurd, smallest)
+	join_pack(zurd, _smallest_pack())
 
 
 ## Spreads the Shadows' spots over the players' view, in a stable order.
@@ -871,39 +865,69 @@ func _assign_shadow_bearings() -> void:
 		shadows[i].ship_bearing = bearings[i]
 
 
-## The world's starting cast: the Grazer packs spread over the disc, the Sentinels at the landmarks,
-## the Shadows at their spots by the ship.
-func _spawn_cast() -> void:
+## The world's cast, brought up to its starting counts (plan 2026-11-24-gentle-cloud-blast): at the
+## start that is the whole cast; after a blast's calm, only the Zurds the blast took. The Grazer packs
+## are spread over the disc (made once; new Grazers join the packs with the fewest), the Sentinels go
+## to landmarks without one, the Shadows to their spots by the ship. Returns the new Zurds.
+func _spawn_cast() -> Array[Zurd]:
 	var ship := _get_ship()
 	var start := ship.global_position if ship else Vector3.ZERO
-	if grazer_count > 0:
+	var spawned: Array[Zurd] = []
+	var grazers_missing := grazer_count - get_zurds_with_role(grazer_role).size()
+	if grazers_missing > 0 and _packs.is_empty():
 		for center in spread_over_disc(Vector3(grazing_center.x, start.y, grazing_center.y), grazing_radius, maxi(pack_count, 1)):
 			center.y += _rng.randf_range(-grazing_height_spread, grazing_height_spread)
 			center.y = maxf(center.y, _get_ground_height(center) + spawn_ground_clearance)
 			add_pack(center)
-	for i in grazer_count:
-		var index := i % _packs.size()
+	for i in maxi(grazers_missing, 0):
+		var index := _smallest_pack()
 		var angle := _rng.randf() * TAU
 		var at := _packs[index].center + Vector3(cos(angle), 0.0, sin(angle)) * pack_radius * sqrt(_rng.randf())
 		at.y = maxf(at.y, _get_ground_height(at) + spawn_ground_clearance)
 		var grazer := spawn_zurd(at, grazer_role)
 		if grazer:
 			join_pack(grazer, index)
+			spawned.append(grazer)
+	var sentinels := get_zurds_with_role(sentinel_role).filter(func(z: Zurd) -> bool: return not z.is_extra)
 	var landmarks := get_landmarks()
-	for i in sentinel_count:
+	var free_landmarks := landmarks.filter(func(landmark: Node3D) -> bool:
+		return not sentinels.any(func(z: Zurd) -> bool: return z.home_landmark == landmark))
+	for i in maxi(sentinel_count - sentinels.size(), 0):
 		var at := start + Vector3(_rng.randf_range(-200.0, 200.0), 30.0, _rng.randf_range(-200.0, 200.0))
-		if not landmarks.is_empty():
-			at = landmarks[i % landmarks.size()].global_position + Vector3(_rng.randf_range(-20.0, 20.0), 0.0, _rng.randf_range(-20.0, 20.0))
+		var pool: Array = landmarks
+		if not free_landmarks.is_empty():
+			pool = free_landmarks
+		if not pool.is_empty():
+			at = pool[i % pool.size()].global_position + Vector3(_rng.randf_range(-20.0, 20.0), 0.0, _rng.randf_range(-20.0, 20.0))
 		at.y = maxf(at.y, _get_ground_height(at) + spawn_ground_clearance)
-		spawn_zurd(at, sentinel_role)
-	for i in shadow_count:
-		spawn_zurd(start, shadow_role)
+		var sentinel := spawn_zurd(at, sentinel_role)
+		if sentinel:
+			spawned.append(sentinel)
+	var new_shadows: Array[Zurd] = []
+	for i in maxi(shadow_count - get_zurds_with_role(shadow_role).size(), 0):
+		var shadow := spawn_zurd(start, shadow_role)
+		if shadow:
+			new_shadows.append(shadow)
 	# Each starts at its spot, not on the ship (the bearings are known once all of them are in).
-	for shadow in get_zurds_with_role(shadow_role):
+	for shadow in new_shadows:
 		var spot := shadow.get_ship_spot()
 		spot.y = maxf(spot.y, _get_ground_height(spot) + spawn_ground_clearance)
 		shadow.global_position = spot
 		shadow.start_cruise(spot.y)
+	spawned.append_array(new_shadows)
+	return spawned
+
+
+## The index of the pack with the fewest Grazers (the first of equals).
+func _smallest_pack() -> int:
+	var smallest := 0
+	var smallest_size := get_pack_members(0).size()
+	for i in range(1, _packs.size()):
+		var members := get_pack_members(i).size()
+		if members < smallest_size:
+			smallest = i
+			smallest_size = members
+	return smallest
 
 
 func _get_ship() -> Node3D:
