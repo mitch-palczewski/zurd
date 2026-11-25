@@ -42,6 +42,9 @@ class GrazerPack:
 	var smells_food: bool = false
 	## Seconds before a roaming pack picks a new spot.
 	var roam_left: float = 0.0
+	## The neighbour pack: it roams around the ship instead of the disc, and catches up when left
+	## behind (plan 2026-11-24-never-alone-grazers).
+	var follows_ship: bool = false
 
 
 @export var zurd_scene: PackedScene
@@ -124,8 +127,25 @@ class GrazerPack:
 @export var cloud_blast_enabled: bool = true
 ## Zurds within this distance of the ship are blasted; those farther away are left alone.
 @export var blast_radius: float = 300.0
-## Seconds with no new Zurds after a blast. A world that spawns its cast at start then tops it up.
+## Seconds with no new threats after a blast. A world that spawns its cast at start then tops it up.
 @export var blast_calm_time: float = 30.0
+## Seconds after a blast before missing Grazers start to return, out of view, during the calm (plan
+## 2026-11-24-never-alone-grazers). Calm Grazers ride out the blast; the others leave.
+@export var grazer_return_delay: float = 5.0
+## Seconds between returning Grazers.
+@export var grazer_return_interval: float = 2.0
+## How far from the ship (min, max) a returning Grazer, or the neighbour pack catching up, appears.
+@export var grazer_return_distance: Vector2 = Vector2(200.0, 350.0)
+
+@export_group("Neighbour Pack")
+## One pack grazes around the ship wherever it goes, so the players are never alone (plan
+## 2026-11-24-never-alone-grazers): the pack nearest the ship when the cast spawns.
+@export var neighbour_pack_enabled: bool = true
+## How far from the ship (min, max) the neighbour pack picks its roam spots.
+@export var neighbour_range: Vector2 = Vector2(150.0, 400.0)
+## Left this far behind, with none of its members in view or busy, the neighbour pack moves to a
+## spot just out of view, [member grazer_return_distance] from the ship.
+@export var neighbour_catch_up_distance: float = 600.0
 
 @export_group("Testing")
 ## Shows the testing HUD (the Zurds nearest the ship and their anger) and an anger bar over each Zurd,
@@ -149,8 +169,9 @@ var threat: ZurdThreat
 var _reported_threat: int = 0
 var _wave_left: float = 0.0
 var _spawn_check_shape: SphereShape3D
-## Seconds left of the calm after a cloud's blast.
+## Seconds left of the calm after a cloud's blast, and until the next Grazer returns during it.
 var _calm_left: float = 0.0
+var _grazer_return_left: float = 0.0
 
 
 func _ready() -> void:
@@ -173,6 +194,7 @@ func _physics_process(delta: float) -> void:
 	_update_packs(delta)
 	if _calm_left > 0.0:
 		_calm_left -= delta
+		_return_grazers(delta)
 		if _calm_left <= 0.0:
 			_end_calm()
 		return
@@ -184,17 +206,24 @@ func _physics_process(delta: float) -> void:
 		_update_threat(delta)
 
 
-## A new cloud's blast (plan 2026-11-24-gentle-cloud-blast): every Zurd within [member blast_radius]
-## of the ship is knocked away, dazed, and despawns gradually out of view; the Threat Level drops to
-## 0, and no new Zurds come for [member blast_calm_time]. Distant Zurds, loose objects and sculptures
-## are left alone. A blast during the calm restarts it.
+## A new cloud's blast (plans 2026-11-24-gentle-cloud-blast, 2026-11-24-never-alone-grazers): every
+## Zurd within [member blast_radius] of the ship is knocked away, tumbling. Calm Grazers then go back
+## to grazing; the rest drift off and despawn gradually out of view. The Threat Level drops to 0, and
+## no new threats come for [member blast_calm_time], though missing Grazers start to return after
+## [member grazer_return_delay]. Distant Zurds, loose objects and sculptures are left alone. A blast
+## during the calm restarts it.
 func cloud_blast() -> void:
 	var ship := _get_ship()
 	var from := ship.global_position if ship else Vector3.ZERO
 	for zurd in get_zurds():
-		if zurd.global_position.distance_to(from) <= blast_radius:
+		if zurd.global_position.distance_to(from) > blast_radius:
+			continue
+		if zurd.role == grazer_role and not zurd.is_hostile:
+			zurd.knock_away(from)
+		else:
 			zurd.expel(from)
 	_drop_stale_claims()
+	_grazer_return_left = grazer_return_delay
 	if threat:
 		threat.reset()
 		_wave_left = pursuit_first_wave_delay
@@ -203,6 +232,30 @@ func cloud_blast() -> void:
 			EventBus.threat_level_changed.emit(0)
 	_calm_left = maxf(blast_calm_time, 0.001)
 	EventBus.cloud_blast.emit(from)
+
+
+## During the calm, from [member grazer_return_delay] after the blast, one missing Grazer every
+## [member grazer_return_interval] returns just out of view and joins the nearest pack.
+func _return_grazers(delta: float) -> void:
+	if not spawn_at_start or _packs.is_empty():
+		return
+	_grazer_return_left -= delta
+	if _grazer_return_left > 0.0:
+		return
+	_grazer_return_left = grazer_return_interval
+	if get_zurds_with_role(grazer_role).size() >= grazer_count:
+		return
+	var at := find_hidden_spawn(grazer_return_distance)
+	if not at.is_finite():
+		return
+	var grazer := spawn_zurd(at, grazer_role)
+	if grazer == null:
+		return
+	var nearest := 0
+	for i in range(1, _packs.size()):
+		if _flat_distance(_packs[i].center, at) < _flat_distance(_packs[nearest].center, at):
+			nearest = i
+	join_pack(grazer, nearest)
 
 
 ## True during the calm after a cloud's blast.
@@ -272,6 +325,12 @@ func get_pursuit_zurds() -> Array[Zurd]:
 ## A spot for a Pursuit Zurd: near the ship, outside the camera's view, above the ground and clear of
 ## scenery. [constant Vector3.INF] when none of the tries found one.
 func find_pursuit_spawn() -> Vector3:
+	return find_hidden_spawn(pursuit_spawn_distance)
+
+
+## A spot [param distance] (min, max) from the ship, outside the camera's view, above the ground and
+## clear of scenery. [constant Vector3.INF] when none of the tries found one.
+func find_hidden_spawn(distance_range: Vector2) -> Vector3:
 	var ship := _get_ship()
 	if ship == null:
 		return Vector3.INF
@@ -284,11 +343,11 @@ func find_pursuit_spawn() -> Vector3:
 		var angle := _rng.randf() * TAU
 		if attempt % 2 == 1:
 			angle = behind + _rng.randf_range(-PI / 3.0, PI / 3.0)
-		var distance := _rng.randf_range(pursuit_spawn_distance.x, pursuit_spawn_distance.y)
+		var distance := _rng.randf_range(distance_range.x, distance_range.y)
 		var at := from + Vector3(cos(angle) * distance, _rng.randf_range(pursuit_spawn_height.x, pursuit_spawn_height.y), sin(angle) * distance)
 		at.y = maxf(at.y, _get_ground_height(at) + spawn_ground_clearance)
 		# Lifted over something tall, it may have left the range.
-		if at.distance_to(from) > pursuit_spawn_distance.y + pursuit_spawn_height.y:
+		if at.distance_to(from) > distance_range.y + pursuit_spawn_height.y:
 			continue
 		if camera and _is_near_view(camera, at):
 			continue
@@ -548,6 +607,23 @@ func get_pack_count() -> int:
 	return _packs.size()
 
 
+## Makes pack [param index] the neighbour pack, which grazes around the ship wherever it goes; -1 for
+## none.
+func set_neighbour_pack(index: int) -> void:
+	for i in _packs.size():
+		_packs[i].follows_ship = i == index
+		if i == index:
+			_packs[i].has_goal = false
+
+
+## The index of the neighbour pack, or -1.
+func get_neighbour_pack() -> int:
+	for i in _packs.size():
+		if _packs[i].follows_ship:
+			return i
+	return -1
+
+
 ## The middle (world) of pack [param index].
 func get_pack_center(index: int) -> Vector3:
 	return _packs[index].center
@@ -675,7 +751,10 @@ func _update_packs(delta: float) -> void:
 	if _sniff_timer <= 0.0:
 		_sniff_timer = PACK_SNIFF_INTERVAL
 		var loose := get_loose_objects()
-		for pack in _packs:
+		for i in _packs.size():
+			var pack := _packs[i]
+			if pack.follows_ship:
+				_keep_neighbour_near(i)
 			_sniff(pack, loose)
 			var lowest := _get_ground_height(pack.center) + spawn_ground_clearance
 			pack.center.y = maxf(pack.center.y, lowest)
@@ -693,14 +772,17 @@ func _update_packs(delta: float) -> void:
 			# Reached the spot it roamed to: it picks another at the next sniff.
 			pack.has_goal = false
 		for other in _packs:
-			if other == pack:
+			# The neighbour pack goes where the ship goes: no spacing between it and the others.
+			if other == pack or other.follows_ship or pack.follows_ship:
 				continue
 			var offset := Vector3(pack.center.x - other.center.x, 0.0, pack.center.z - other.center.z)
 			var distance := offset.length()
 			if distance < pack_spacing:
 				var away := offset / distance if distance > 0.01 else Vector3.RIGHT.rotated(Vector3.UP, _rng.randf() * TAU)
 				move += away * (1.0 - distance / pack_spacing) * 4.0
-		pack.center = _onto_disc(pack.center + move.limit_length(1.0) * pack_speed * delta)
+		pack.center = pack.center + move.limit_length(1.0) * pack_speed * delta
+		if not pack.follows_ship:
+			pack.center = _onto_disc(pack.center)
 	for zurd in get_zurds_with_role(grazer_role):
 		if zurd.pack_index >= 0 and zurd.pack_index < _packs.size():
 			zurd.pack_center = _packs[zurd.pack_index].center
@@ -753,6 +835,9 @@ func _is_nearer_another_pack(pack: GrazerPack, point: Vector3, distance: float) 
 ## height, at least the spacing away from the other packs when one can be found (else the roomiest of
 ## a few tries).
 func _pick_roam_spot(pack: GrazerPack) -> Vector3:
+	var ship := _get_ship()
+	if pack.follows_ship and ship:
+		return _pick_neighbour_spot(pack, ship.global_position)
 	var level := Vector3(pack.center.x, pack.height, pack.center.z)
 	var best := level
 	var best_room := -INF
@@ -761,7 +846,7 @@ func _pick_roam_spot(pack: GrazerPack) -> Vector3:
 		var spot := _onto_disc(level + Vector3(cos(angle), 0.0, sin(angle)) * pack_scent * sqrt(_rng.randf()))
 		var room := INF
 		for other in _packs:
-			if other != pack:
+			if other != pack and not other.follows_ship:
 				room = minf(room, _flat_distance(other.center, spot))
 		if room >= pack_spacing:
 			return spot
@@ -769,6 +854,57 @@ func _pick_roam_spot(pack: GrazerPack) -> Vector3:
 			best_room = room
 			best = spot
 	return best
+
+
+## A roam spot for the neighbour [param pack]: within [member neighbour_range] of the ship at
+## [param ship_at], with the pack's drifting height now centred on the ship's (above the ground).
+func _pick_neighbour_spot(pack: GrazerPack, ship_at: Vector3) -> Vector3:
+	var angle := _rng.randf() * TAU
+	var distance := _rng.randf_range(neighbour_range.x, neighbour_range.y)
+	var spot := ship_at + Vector3(cos(angle), 0.0, sin(angle)) * distance
+	pack.base_height = maxf(ship_at.y, _get_ground_height(spot) + spawn_ground_clearance)
+	spot.y = pack.height
+	return spot
+
+
+## Keeps the neighbour pack [param index] near the ship: a roam spot the ship has left behind is
+## dropped, and left more than [member neighbour_catch_up_distance] behind, with none of its members
+## in view or busy, the pack moves to a spot just out of view and drifts in from there.
+func _keep_neighbour_near(index: int) -> void:
+	var ship := _get_ship()
+	if ship == null:
+		return
+	var pack := _packs[index]
+	var ship_at := ship.global_position
+	if pack.has_goal and not pack.smells_food and _flat_distance(pack.goal, ship_at) > neighbour_range.y:
+		pack.has_goal = false
+	if _flat_distance(pack.center, ship_at) <= neighbour_catch_up_distance:
+		return
+	var members := get_pack_members(index)
+	var camera := get_viewport().get_camera_3d()
+	for zurd in members:
+		if camera and _is_near_view(camera, zurd.global_position):
+			return
+		if zurd.is_hostile or zurd.is_stunned() or zurd.get_target() != null:
+			return
+	var at := find_hidden_spawn(grazer_return_distance)
+	if not at.is_finite():
+		return
+	pack.center = at
+	pack.height = at.y
+	pack.base_height = at.y
+	pack.height_goal = at.y
+	pack.has_goal = false
+	pack.smells_food = false
+	for zurd in members:
+		var angle := _rng.randf() * TAU
+		var spot := at + Vector3(cos(angle), 0.0, sin(angle)) * pack_radius * sqrt(_rng.randf())
+		spot.y = maxf(spot.y, _get_ground_height(spot) + spawn_ground_clearance)
+		if camera and _is_near_view(camera, spot):
+			spot = at
+		zurd.global_position = spot
+		zurd.velocity = Vector3.ZERO
+		zurd.pack_center = at
 
 
 ## [param point] moved onto the grazing disc, if it's off it.
@@ -879,6 +1015,12 @@ func _spawn_cast() -> Array[Zurd]:
 			center.y += _rng.randf_range(-grazing_height_spread, grazing_height_spread)
 			center.y = maxf(center.y, _get_ground_height(center) + spawn_ground_clearance)
 			add_pack(center)
+		if neighbour_pack_enabled:
+			var nearest := 0
+			for i in range(1, _packs.size()):
+				if _flat_distance(_packs[i].center, start) < _flat_distance(_packs[nearest].center, start):
+					nearest = i
+			set_neighbour_pack(nearest)
 	for i in maxi(grazers_missing, 0):
 		var index := _smallest_pack()
 		var angle := _rng.randf() * TAU

@@ -52,7 +52,7 @@ func test_a_new_cloud_throws_every_zurd_away_from_the_ship() -> void:
 
 
 func test_a_thrown_zurd_out_of_view_despawns_after_a_moment() -> void:
-	var behind := director.spawn_zurd(_behind(80.0))
+	var behind := director.spawn_zurd(_behind(80.0), director.sentinel_role)
 	await wait_physics(1)
 	check(not camera.is_position_in_frustum(behind.global_position), "set-up: it starts out of view")
 	director.cloud_blast()
@@ -65,7 +65,7 @@ func test_a_thrown_zurd_out_of_view_despawns_after_a_moment() -> void:
 
 
 func test_a_thrown_zurd_is_knocked_dazed_then_drifts_off() -> void:
-	var ahead := director.spawn_zurd(_ahead(80.0))
+	var ahead := director.spawn_zurd(_ahead(80.0), director.sentinel_role)
 	await wait_physics(1)
 	check(camera.is_position_in_frustum(ahead.global_position), "set-up: it starts in view")
 	var start := ahead.global_position
@@ -86,7 +86,7 @@ func test_a_thrown_zurd_is_knocked_dazed_then_drifts_off() -> void:
 
 
 func test_a_thrown_zurd_still_in_view_shrinks_away_in_time() -> void:
-	var ahead := director.spawn_zurd(_ahead(80.0))
+	var ahead := director.spawn_zurd(_ahead(80.0), director.sentinel_role)
 	ahead.blast_in_view_time = 2.0
 	await wait_physics(1)
 	director.cloud_blast()
@@ -100,12 +100,74 @@ func test_a_thrown_zurd_still_in_view_shrinks_away_in_time() -> void:
 
 func test_zurds_beyond_the_radius_are_left_alone() -> void:
 	var far := director.spawn_zurd(_ahead(director.blast_radius + 150.0))
-	var near := director.spawn_zurd(_ahead(80.0))
+	var near := director.spawn_zurd(_ahead(80.0), director.sentinel_role)
 	await wait_physics(1)
 	director.cloud_blast()
 	await wait_physics(2)
 	check(near.is_expelled(), "set-up: the near one is blasted")
-	check(not far.is_expelled() and director.get_zurds().has(far), "the far one is left alone")
+	check(not far.is_expelled() and not far.is_stunned() and director.get_zurds().has(far),
+			"the far one is left alone")
+
+
+func test_a_calm_grazer_rides_out_the_blast() -> void:
+	var grazer := director.spawn_zurd(_ahead(80.0), director.grazer_role)
+	await wait_physics(1)
+	var start := grazer.global_position
+	director.cloud_blast()
+	await wait_physics(2)
+	check(not grazer.is_expelled() and grazer.is_stunned(), "a calm Grazer is knocked and stunned, not thrown out")
+	await wait_seconds(grazer.stun_time + 0.5)
+	check(is_instance_valid(grazer) and director.get_zurds().has(grazer), "it stays")
+	check(not grazer.is_stunned() and not grazer.is_hostile, "and goes back to grazing, calm")
+	check(grazer.global_position.distance_to(ship.global_position) > start.distance_to(ship.global_position),
+			"after being knocked away from the ship")
+
+
+func test_a_hostile_grazer_is_thrown_out() -> void:
+	var grazer := director.spawn_zurd(_ahead(80.0), director.grazer_role)
+	grazer.anger.value = 1.0
+	await wait_until(func() -> bool: return grazer.is_hostile, 1.0)
+	check(grazer.is_hostile, "set-up: it is Hostile")
+	director.cloud_blast()
+	await wait_physics(2)
+	check(grazer.is_expelled(), "a Hostile Grazer leaves like the others")
+
+
+func test_missing_grazers_return_during_the_calm_out_of_view() -> void:
+	director.spawn_at_start = true
+	director.grazer_count = 4
+	director.pack_count = 2
+	director.sentinel_count = 0
+	director.shadow_count = 1
+	director.blast_calm_time = 0.1
+	director.cloud_blast()
+	await wait_until(func() -> bool: return not director.is_calm(), 1.0)
+	await wait_physics(1)
+	check_equal(director.get_zurds().size(), 5, "set-up: the cast is in")
+	var grazers := director.get_zurds_with_role(director.grazer_role)
+	grazers[0].expel(ship.global_position)
+	grazers[1].expel(ship.global_position)
+	director.get_zurds_with_role(director.shadow_role)[0].expel(ship.global_position)
+	director.blast_calm_time = 5.0
+	director.grazer_return_delay = 0.5
+	director.grazer_return_interval = 0.5
+	var before := director.get_zurds()
+	director.cloud_blast()
+	await wait_seconds(0.3)
+	check_equal(director.get_zurds_with_role(director.grazer_role).size(), 2, "none return before the delay")
+	await wait_seconds(0.45)
+	check_equal(director.get_zurds_with_role(director.grazer_role).size(), 3, "then one returns")
+	await wait_seconds(0.5)
+	check_equal(director.get_zurds_with_role(director.grazer_role).size(), 4, "then the next")
+	await wait_seconds(1.0)
+	check_equal(director.get_zurds_with_role(director.grazer_role).size(), 4, "and no more than the cast")
+	var hidden := true
+	for zurd in director.get_zurds():
+		if not before.has(zurd):
+			hidden = hidden and zurd.pack_index >= 0 and not camera.is_position_in_frustum(zurd.global_position)
+	check(hidden, "each returns out of view, in a pack")
+	check(director.is_calm() and director.get_zurds_with_role(director.shadow_role).is_empty(),
+			"the Shadow still waits for the calm to end")
 
 
 func test_the_blast_resets_the_threat_and_nothing_else() -> void:

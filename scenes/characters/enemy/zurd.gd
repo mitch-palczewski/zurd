@@ -514,6 +514,22 @@ func expel(from: Vector3) -> void:
 		hit_area.set_deferred(&"monitoring", false)
 
 
+## A cloud's blast on a calm Grazer (plan 2026-11-24-never-alone-grazers): it drops what it's doing
+## and is knocked away from [param from] and stunned like a swat, tumbling, then goes back to grazing.
+## It doesn't anger it, and it stays.
+func knock_away(from: Vector3) -> void:
+	if _expelled:
+		return
+	_drop_target()
+	_caught = null
+	_end_cloud_chase()
+	anger.calm_down()
+	var away := global_position - from
+	if away.length_squared() < 0.01:
+		away = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+	_stun(away.normalized() + Vector3.UP * 0.2)
+
+
 ## True for a reinforcement sent by the Threat Level.
 func is_pursuit() -> bool:
 	return role != null and role.home == ZurdRole.Home.PURSUIT
