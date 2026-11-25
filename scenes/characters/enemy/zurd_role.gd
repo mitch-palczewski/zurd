@@ -23,7 +23,8 @@ enum Home {
 
 @export var role_name: String = "Zurd"
 @export var home: Home = Home.PACK
-## Faint placeholder tint over the body while Passive, so the roles can be told apart in playtests.
+## A placeholder colour for the role. Not shown on the body any more: a Zurd's colour shows only what
+## it's doing (plan 2026-11-25-zurd-colour-only).
 @export var tint: Color = Color(1.0, 1.0, 1.0, 0.0)
 
 @export_group("Sight")

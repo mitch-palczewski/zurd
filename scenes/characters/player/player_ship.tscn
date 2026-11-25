@@ -73,8 +73,9 @@ player_ship = NodePath("..")
 
 [node name="SwatEmitter" parent="." unique_id=1704638152 instance=ExtResource("7_wg6em")]
 
-[node name="LaunchStamina" type="Node" parent="." unique_id=1873305126]
+[node name="LaunchStamina" type="Node" parent="." unique_id=1873305126 node_paths=PackedStringArray("lockout_mesh")]
 script = ExtResource("11_stamina")
+lockout_mesh = NodePath("../Cockpit/Interior/ShipBottom")
 
 [node name="Stations" type="Node" parent="." unique_id=1520389471]
 

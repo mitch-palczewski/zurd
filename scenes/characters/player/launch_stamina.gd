@@ -18,6 +18,16 @@ extends Node
 ## How fast the shown bar ticks up to the real value, per second.
 @export var display_rise_rate: float = 80.0
 
+@export_group("Lockout Glow")
+## While the ship can't launch, this mesh pulses slowly between its own colour and
+## [member lockout_color], back and forth, and is back to its own colour when launching returns (plan
+## 2026-11-25-zurd-colour-only).
+@export var lockout_mesh: MeshInstance3D
+@export var lockout_color: Color = Color(1.0, 0.08, 0.05)
+## Roughly how long one pulse (normal to red and back) takes. The lockout always holds a whole number
+## of pulses.
+@export var lockout_pulse_time: float = 1.25
+
 var value: float = 0.0
 ## What the bar shows: it ticks up to [member value] after a launch and follows it down as it falls.
 ## Launching always goes by [member value].
@@ -27,10 +37,41 @@ var is_exhausted: bool = false
 
 var _delay_left: float = 0.0
 var _exhaust_left: float = 0.0
+var _glow_material: StandardMaterial3D
+var _glow_base: Color = Color.WHITE
+
+
+func _ready() -> void:
+	if lockout_mesh == null:
+		return
+	var source := lockout_mesh.get_active_material(0) as StandardMaterial3D
+	_glow_material = source.duplicate() if source else StandardMaterial3D.new()
+	_glow_base = _glow_material.albedo_color
+	_glow_material.emission_enabled = true
+	_glow_material.emission = Color.BLACK
+	lockout_mesh.material_override = _glow_material
 
 
 func _process(delta: float) -> void:
 	update(delta)
+	_update_glow()
+
+
+## How red the lockout glow is now: 0 (its own colour) to 1 (fully red). 0 while launching is allowed.
+func get_lockout_pulse() -> float:
+	if not is_exhausted or exhaust_time <= 0.0:
+		return 0.0
+	var pulses := maxf(roundf(exhaust_time / maxf(lockout_pulse_time, 0.01)), 1.0)
+	var elapsed := clampf(exhaust_time - _exhaust_left, 0.0, exhaust_time)
+	return 0.5 - 0.5 * cos(TAU * pulses * elapsed / exhaust_time)
+
+
+func _update_glow() -> void:
+	if _glow_material == null:
+		return
+	var pulse := get_lockout_pulse()
+	_glow_material.albedo_color = _glow_base.lerp(lockout_color, pulse)
+	_glow_material.emission = lockout_color * pulse * 0.6
 
 
 ## True when the ship may launch now.

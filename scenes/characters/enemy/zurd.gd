@@ -140,8 +140,21 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var retreat_climb: Vector2 = Vector2(0.25, 0.6)
 
 @export_group("Look")
-## Placeholder tint while Hostile.
-@export var hostile_color: Color = Color(1.0, 0.1, 0.1, 0.45)
+## Its colour says what it's doing, nothing else (plan 2026-11-25-zurd-colour-only). Placeholder
+## overlays over the body. Hostile:
+@export var hostile_color: Color = Color(1.0, 0.1, 0.1, 0.5)
+## Calm, anger building: the first bit of anger, then just below the hostile point.
+@export var warming_color: Color = Color(1.0, 0.6, 0.1, 0.05)
+@export var warmed_color: Color = Color(1.0, 0.25, 0.1, 0.32)
+## Calm and going for food or eating it.
+@export var eating_color: Color = Color(0.7, 0.4, 1.0, 0.32)
+## Anger shows over eating once it's past this share of the hostile point.
+@export_range(0.0, 1.0) var anger_over_eating: float = 0.5
+## Stunned or dazed: flashes of this colour, this many a second.
+@export var stunned_color: Color = Color(1.0, 1.0, 1.0, 0.65)
+@export var stun_flash_rate: float = 5.0
+## Driven off, leaving, or drifting away after a cloud blast.
+@export var driven_off_color: Color = Color(0.5, 0.5, 0.55, 0.55)
 
 ## Set by the [ZurdDirector] that directs this Zurd.
 var director: ZurdDirector
@@ -233,8 +246,8 @@ var _has_cruise: bool = false
 var _cruise_ground_left: float = 0.0
 ## A launched object thrown to it, which it eats before anything else.
 var _caught: Node3D = null
-var _hostile_material: StandardMaterial3D
-var _role_material: StandardMaterial3D
+## Its own overlay, recoloured as its behaviour changes.
+var _look_material: StandardMaterial3D
 ## Seconds until a hit counts again.
 var _hit_cooldown_left: float = 0.0
 var _reported_anger: float = 0.0
@@ -260,7 +273,7 @@ var _anger_history: Array[float] = []
 
 func _ready() -> void:
 	add_to_group(GROUP)
-	_hostile_material = _make_tint(hostile_color)
+	_look_material = _make_tint(Color(1.0, 1.0, 1.0, 0.0))
 	_capture_parts()
 	_make_anger_bar()
 	if hit_area:
@@ -389,6 +402,7 @@ func _physics_process(delta: float) -> void:
 	_report_anger()
 	_update_anger_bar(delta)
 	_update_view(delta)
+	_update_look()
 
 	if _expelled:
 		_process_expelled(delta)
@@ -1064,19 +1078,37 @@ static func _first_shape(parent: Node) -> CollisionShape3D:
 # LOOK (placeholders)
 # ==============================================================================
 
-## The placeholder tints: red while Hostile, else its role's faint colour.
+## Recolours the overlay by what it's doing (plan 2026-11-25-zurd-colour-only). No overlay while calm.
 func _update_look() -> void:
-	if body_mesh == null:
+	if body_mesh == null or _look_material == null:
 		return
-	if is_hostile:
-		body_mesh.material_overlay = _hostile_material
-		return
-	if role and role.tint.a > 0.0:
-		if _role_material == null or _role_material.albedo_color != role.tint:
-			_role_material = _make_tint(role.tint)
-		body_mesh.material_overlay = _role_material
-	else:
+	var color := get_look_color()
+	if color.a <= 0.005:
 		body_mesh.material_overlay = null
+		return
+	_look_material.albedo_color = color
+	body_mesh.material_overlay = _look_material
+
+
+## The colour its behaviour shows, the first that applies: stunned or dazed (flashing), driven off or
+## drifting, Hostile, calming down, eating (unless anger is past [member anger_over_eating]), anger
+## building, calm (transparent).
+func get_look_color() -> Color:
+	if _stun_left > 0.0 or _throw_left > 0.0 or (_expelled and _expel_knock_left > 0.0):
+		var flash := 0.5 + 0.5 * cos(TAU * stun_flash_rate * _time)
+		return Color(stunned_color, stunned_color.a * flash)
+	if is_driven_off():
+		return driven_off_color
+	var heat := clampf(anger.value / maxf(anger.hostile_threshold, 0.01), 0.0, 1.0)
+	if is_hostile:
+		if is_calming:
+			return warmed_color.lerp(hostile_color, 0.5)
+		return hostile_color
+	if _target != null and heat <= anger_over_eating:
+		return eating_color
+	if heat <= 0.0:
+		return Color(warming_color, 0.0)
+	return warming_color.lerp(warmed_color, heat)
 
 
 func _make_tint(color: Color) -> StandardMaterial3D:
@@ -1093,10 +1125,10 @@ func _update_health_bar() -> void:
 
 
 ## Testing: a bar over the Zurd showing its anger, so playtesters see which Zurds are heating up
-## (Zurd Core Design Doc §12.7). Only while the director's testing HUD is on. It keeps its size on
+## (Zurd Core Design Doc §12.7). Only while the director's show_anger_bars is on. It keeps its size on
 ## screen at any distance, and hides far away.
 func _make_anger_bar() -> void:
-	if director == null or not director.show_testing_hud:
+	if director == null or not director.show_anger_bars:
 		return
 	_anger_bar = Label3D.new()
 	_anger_bar.name = "AngerBar"
