@@ -1,7 +1,8 @@
 extends "res://tests/test_case.gd"
 
 ## A new cloud's blast (plans 2026-11-23-cloud-blast, 2026-11-24-gentle-cloud-blast): every Zurd near
-## the ship is knocked away like a swat, drifts off dazed and despawns gradually out of view, the
+## the ship is knocked away like a swat, drifts off dazed for a while, then shrinks away (plan
+## 2026-11-25-knockback-flash-and-space-trash), the
 ## Threat Level drops to 0, nothing else is cleared, and no Zurds come during the calm that follows;
 ## then the cast is topped up out of view. The world has no terrain. The ship hovers at 100 m.
 
@@ -51,17 +52,18 @@ func test_a_new_cloud_throws_every_zurd_away_from_the_ship() -> void:
 	check(director.is_calm(), "the calm begins")
 
 
-func test_a_thrown_zurd_out_of_view_despawns_after_a_moment() -> void:
+func test_a_thrown_zurd_out_of_view_drifts_for_its_time_then_shrinks_away() -> void:
 	var behind := director.spawn_zurd(_behind(80.0), director.sentinel_role)
+	behind.blast_drift_time = Vector2(2.5, 2.5)
 	await wait_physics(1)
 	check(not camera.is_position_in_frustum(behind.global_position), "set-up: it starts out of view")
 	director.cloud_blast()
-	await wait_physics(2)
-	check(is_instance_valid(behind), "out of view, it doesn't vanish on the spot")
 	var id := behind.get_instance_id()
+	await wait_seconds(2.0)
+	check(is_instance_id_valid(id), "out of view, it stays while it drifts")
 	var gone := await wait_until(func() -> bool: return not is_instance_id_valid(id),
-			behind.blast_despawn_delay.y + 0.5)
-	check(gone, "it despawns within its delay")
+			behind.blast_shrink_time + 1.5)
+	check(gone, "then shrinks away and despawns")
 
 
 func test_a_thrown_zurd_is_knocked_dazed_then_drifts_off() -> void:
@@ -85,17 +87,48 @@ func test_a_thrown_zurd_is_knocked_dazed_then_drifts_off() -> void:
 	check(ahead.velocity.length() < ahead.knockback_speed * 0.3, "slowly, not thrown")
 
 
-func test_a_thrown_zurd_still_in_view_shrinks_away_in_time() -> void:
+func test_a_thrown_zurd_in_view_shrinks_away_after_its_drift_time() -> void:
 	var ahead := director.spawn_zurd(_ahead(80.0), director.sentinel_role)
-	ahead.blast_in_view_time = 2.0
+	ahead.blast_drift_time = Vector2(2.5, 2.5)
 	await wait_physics(1)
 	director.cloud_blast()
 	var id := ahead.get_instance_id()
-	await wait_seconds(1.5)
-	check(is_instance_id_valid(id), "set-up: still there before its in-view time")
+	await wait_seconds(2.0)
+	check(is_instance_id_valid(id), "set-up: still there before its drift time")
+	await wait_seconds(1.0)
+	if is_instance_id_valid(id):
+		check(ahead.movement_component.visual_root.scale.x < ahead._expel_visual_scale.x, "it shrinks")
 	var gone := await wait_until(func() -> bool: return not is_instance_id_valid(id),
-			ahead.blast_in_view_time + ahead.blast_shrink_time + 0.5)
-	check(gone, "it shrinks away and despawns, even in view")
+			ahead.blast_shrink_time + 1.0)
+	check(gone, "and despawns, even in view")
+
+
+func test_a_new_cloud_pulses_the_screen_white_once() -> void:
+	var manager := get_mass_manager(world)
+	manager.cloud_threshold_count = 3
+	var fx := world.find_child("SculptureFx", true, false) as SculptureFx
+	check(fx != null, "set-up: the world has its sculpture effects")
+	var mass := await _make_sculpture(_ahead(40.0) + Vector3(0.0, -30.0, 0.0))
+	_add_to(mass, THIRD)
+	# Game time, not wall time: the tests run at a fixed frame rate.
+	var elapsed := 0.0
+	var peak := 0.0
+	var peak_at := 0.0
+	var cleared_at := -1.0
+	while elapsed < 1.5:
+		await wait_frames(1)
+		elapsed += get_process_delta_time()
+		var now := fx.get_screen_pulse()
+		if now > peak:
+			peak = now
+			peak_at = elapsed
+		if peak > 0.0 and now <= 0.0 and cleared_at < 0.0:
+			cleared_at = elapsed
+	check(mass.is_cloud, "set-up: the sculpture became a cloud")
+	check_near(peak, fx.pulse_color.a, 0.02, "the screen goes white to its peak")
+	check(peak_at >= 0.15, "fading in, not at once")
+	var length := fx.pulse_in_time + fx.pulse_hold_time + fx.pulse_out_time
+	check(cleared_at > 0.0 and cleared_at < length + 0.3, "and clears after about %.1f s" % length)
 
 
 func test_zurds_beyond_the_radius_are_left_alone() -> void:

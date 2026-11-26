@@ -70,7 +70,7 @@ const CRUISE_GROUND_CHECK := 0.5
 ## Swats that drive off a Zurd that isn't timid: from just above timid to the boldest, before growth
 ## adds more.
 @export var bold_swats: Vector2i = Vector2i(2, 4)
-@export var stun_time: float = 1.5
+@export var stun_time: float = 2.0
 ## Speed a hit throws the Zurd back at, easing to a stop over the stun.
 @export var knockback_speed: float = 120.0
 ## How fast a hit sets it tumbling (radians per second), easing off at swat_tumble_slowdown.
@@ -123,12 +123,11 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var blast_drift_speed: float = 12.0
 ## How fast it spins while it drifts (radians per second), around a slowly wandering axis.
 @export var blast_drift_spin: float = 2.0
-## Seconds (min, max) it stays once out of view before it despawns, so they leave one at a time.
-@export var blast_despawn_delay: Vector2 = Vector2(0.5, 3.0)
-## Seconds after the blast that one still in view starts to shrink away.
-@export var blast_in_view_time: float = 20.0
-## Seconds it takes to shrink away.
-@export var blast_shrink_time: float = 1.0
+## Seconds (min, max; rolled per Zurd) after the blast that it drifts, in view or not, like space
+## trash, before it starts to shrink away (plan 2026-11-25-knockback-flash-and-space-trash).
+@export var blast_drift_time: Vector2 = Vector2(8.0, 12.0)
+## Seconds it takes to shrink away, then it despawns.
+@export var blast_shrink_time: float = 1.5
 
 @export_group("Pursuit")
 ## How fast a Pursuit Zurd with nothing to eat sweeps across the players' view (radians of its sweep
@@ -213,11 +212,11 @@ var _leaving: bool = false
 ## True once a cloud's blast has knocked it: dazed, it drifts off and despawns (plan
 ## 2026-11-24-gentle-cloud-blast).
 var _expelled: bool = false
-## Seconds since the blast, the knock left, the despawn countdown out of view (negative while
-## unset), and the shrink so far (negative until it starts).
+## Seconds since the blast, the knock left, its drift time (rolled at the blast), and the shrink so far
+## (negative until it starts).
 var _expel_time: float = 0.0
 var _expel_knock_left: float = 0.0
-var _expel_despawn_left: float = -1.0
+var _expel_drift_time: float = 10.0
 var _expel_shrink: float = -1.0
 var _expel_visual_scale: Vector3 = Vector3.ONE
 ## Game time, for appetite decisions.
@@ -497,9 +496,8 @@ func is_expelled() -> bool:
 
 
 ## A cloud's blast (plan 2026-11-24-gentle-cloud-blast): it drops everything, calms, and is knocked
-## away from [param from] like a swat, tumbling. Then it drifts off, dazed and spinning, and despawns
-## a moment after it leaves the camera's view, or shrinks away if it is still in view after
-## [member blast_in_view_time].
+## away from [param from] like a swat, tumbling. Then it drifts off, dazed and spinning, like space
+## trash, and after [member blast_drift_time] shrinks away and despawns, in view or not.
 func expel(from: Vector3) -> void:
 	if _expelled:
 		return
@@ -517,7 +515,7 @@ func expel(from: Vector3) -> void:
 	_expelled = true
 	_expel_time = 0.0
 	_expel_knock_left = stun_time
-	_expel_despawn_left = -1.0
+	_expel_drift_time = randf_range(blast_drift_time.x, blast_drift_time.y)
 	_expel_shrink = -1.0
 	_retreat_origin = from
 	var away := global_position - from
@@ -812,8 +810,7 @@ func _process_leaving(delta: float) -> void:
 
 
 ## Knocked, then dazed: it tumbles to a stop like a swatted Zurd, then drifts away from the ship,
-## spinning lazily. Out of view it despawns after a random moment (back in view, the countdown starts
-## over); still in view after [member blast_in_view_time], it shrinks away.
+## spinning lazily. After its drift time it shrinks away and despawns, whether in view or not.
 func _process_expelled(delta: float) -> void:
 	_expel_time += delta
 	if _expel_knock_left > 0.0:
@@ -833,16 +830,7 @@ func _process_expelled(delta: float) -> void:
 		# A lazy spin around an axis that wanders, so it reads as dazed.
 		_tumble_axis = _tumble_axis.rotated(Vector3.UP, 0.7 * delta).normalized()
 		global_rotate(_tumble_axis, blast_drift_spin * delta)
-	if _is_in_view():
-		_expel_despawn_left = -1.0
-	else:
-		if _expel_despawn_left < 0.0:
-			_expel_despawn_left = randf_range(blast_despawn_delay.x, blast_despawn_delay.y)
-		_expel_despawn_left -= delta
-		if _expel_despawn_left <= 0.0:
-			queue_free()
-			return
-	if _expel_shrink < 0.0 and _expel_time >= blast_in_view_time:
+	if _expel_shrink < 0.0 and _expel_time >= _expel_drift_time:
 		_expel_shrink = 0.0
 		var visual := movement_component.visual_root
 		_expel_visual_scale = visual.scale if visual else Vector3.ONE

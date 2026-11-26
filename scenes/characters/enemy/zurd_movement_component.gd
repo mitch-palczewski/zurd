@@ -71,7 +71,7 @@ extends Node
 
 @export_group("Stun")
 ## How fast the knock-back of a stun eases to a stop.
-@export var stun_slowdown: float = 2.0
+@export var stun_slowdown: float = 1.5
 
 @export_group("Bobbing")
 @export var visual_root: Node3D

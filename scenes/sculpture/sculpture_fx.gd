@@ -46,6 +46,17 @@ const PUNCH_TWEEN_META := &"fx_punch_tween"
 @export var blast_time: float = 1.5
 @export var blast_color: Color = Color(1.0, 1.0, 1.0, 0.45)
 
+@export_group("Cloud Pulse")
+## When a cloud forms, the whole screen pulses to this colour once (its alpha is the peak): fading in,
+## holding, fading out (plan 2026-11-25-knockback-flash-and-space-trash).
+@export var pulse_color: Color = Color(1.0, 1.0, 1.0, 0.8)
+@export var pulse_in_time: float = 0.3
+@export var pulse_hold_time: float = 0.2
+@export var pulse_out_time: float = 0.3
+
+var _pulse_rect: ColorRect
+var _pulse_tween: Tween
+
 
 func _ready() -> void:
 	EventBus.object_hit.connect(_on_object_hit)
@@ -81,6 +92,33 @@ func _on_cloud_blast(origin: Vector3) -> void:
 	tween.tween_property(shell, "scale", Vector3.ONE * maxf(blast_radius, 2.0), maxf(blast_time, 0.01)).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tween.tween_property(material, "albedo_color:a", 0.0, maxf(blast_time, 0.01)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.chain().tween_callback(shell.queue_free)
+
+
+## How white the screen is now from the cloud pulse (0 to [member pulse_color]'s alpha).
+func get_screen_pulse() -> float:
+	return _pulse_rect.color.a if _pulse_rect and _pulse_rect.visible else 0.0
+
+
+## The whole screen pulses white once. A pulse already running starts over rather than stacking.
+func _pulse_screen() -> void:
+	if _pulse_rect == null:
+		var layer := CanvasLayer.new()
+		layer.name = "CloudPulse"
+		layer.layer = 100
+		add_child(layer)
+		_pulse_rect = ColorRect.new()
+		_pulse_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_pulse_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(_pulse_rect)
+	if _pulse_tween and _pulse_tween.is_valid():
+		_pulse_tween.kill()
+	_pulse_rect.color = Color(pulse_color, 0.0)
+	_pulse_rect.visible = true
+	_pulse_tween = create_tween()
+	_pulse_tween.tween_property(_pulse_rect, "color:a", pulse_color.a, maxf(pulse_in_time, 0.01)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_pulse_tween.tween_interval(maxf(pulse_hold_time, 0.0))
+	_pulse_tween.tween_property(_pulse_rect, "color:a", 0.0, maxf(pulse_out_time, 0.01)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_pulse_tween.tween_callback(func() -> void: _pulse_rect.visible = false)
 
 
 func _on_object_hit(obj: RigidBody3D, _other: Node3D) -> void:
@@ -125,6 +163,7 @@ func _on_object_resized(obj: Node3D, old_size: float, new_size: float) -> void:
 ## bigger than it was. Each grows around its own middle, not its pivot, so tall objects puff in place.
 ## The pieces sit under the cloud's body by now, so the middle is worked out in the piece's parent.
 func _on_cloud_formed(mass: SculptureMass) -> void:
+	_pulse_screen()
 	for piece in mass.pieces:
 		# The last object to fuse may still be in its fuse punch: puff from its normal size.
 		var base_scale: Vector3 = piece.get_meta(BASE_SCALE_META, piece.scale)
