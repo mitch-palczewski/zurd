@@ -103,32 +103,45 @@ func test_a_thrown_zurd_in_view_shrinks_away_after_its_drift_time() -> void:
 	check(gone, "and despawns, even in view")
 
 
-func test_a_new_cloud_pulses_the_screen_white_once() -> void:
+func test_a_new_cloud_pulses_the_world_saturated_three_times() -> void:
 	var manager := get_mass_manager(world)
 	manager.cloud_threshold_count = 3
 	var fx := world.find_child("SculptureFx", true, false) as SculptureFx
 	check(fx != null, "set-up: the world has its sculpture effects")
+	var environment := (world.find_child("WorldEnvironment", true, false) as WorldEnvironment).environment
+	check_equal(fx.get_payoff_saturation(), 1.0, "set-up: the world looks normal")
 	var mass := await _make_sculpture(_ahead(40.0) + Vector3(0.0, -30.0, 0.0))
 	_add_to(mass, THIRD)
-	# Game time, not wall time: the tests run at a fixed frame rate.
+	# Game time, not wall time: the tests run at a fixed frame rate. A beat is "on" past halfway.
+	var middle := (1.0 + fx.payoff_saturation) * 0.5
 	var elapsed := 0.0
-	var peak := 0.0
-	var peak_at := 0.0
-	var cleared_at := -1.0
-	while elapsed < 1.5:
+	var peak := 1.0
+	var on := false
+	var switched_at := 0.0
+	var on_lengths: Array[float] = []
+	var off_lengths: Array[float] = []
+	while elapsed < 3.2:
 		await wait_frames(1)
 		elapsed += get_process_delta_time()
-		var now := fx.get_screen_pulse()
-		if now > peak:
-			peak = now
-			peak_at = elapsed
-		if peak > 0.0 and now <= 0.0 and cleared_at < 0.0:
-			cleared_at = elapsed
+		var now := fx.get_payoff_saturation()
+		peak = maxf(peak, now)
+		if (now > middle) != on:
+			if on:
+				on_lengths.append(elapsed - switched_at)
+			elif not on_lengths.is_empty():
+				off_lengths.append(elapsed - switched_at)
+			on = now > middle
+			switched_at = elapsed
 	check(mass.is_cloud, "set-up: the sculpture became a cloud")
-	check_near(peak, fx.pulse_color.a, 0.02, "the screen goes white to its peak")
-	check(peak_at >= 0.15, "fading in, not at once")
-	var length := fx.pulse_in_time + fx.pulse_hold_time + fx.pulse_out_time
-	check(cleared_at > 0.0 and cleared_at < length + 0.3, "and clears after about %.1f s" % length)
+	check_near(peak, fx.payoff_saturation, 0.05, "the world goes super-saturated")
+	check_equal(on_lengths.size(), fx.payoff_beats, "in %d beats" % fx.payoff_beats)
+	check(on_lengths.all(func(length: float) -> bool: return absf(length - fx.payoff_on_time) <= 0.1),
+			"each on for about %.1f s (%s)" % [fx.payoff_on_time, str(on_lengths)])
+	check(off_lengths.all(func(length: float) -> bool: return absf(length - fx.payoff_off_time) <= 0.1),
+			"and off for about %.1f s between (%s)" % [fx.payoff_off_time, str(off_lengths)])
+	check_equal(fx.get_payoff_saturation(), 1.0, "then the world looks normal again")
+	check(environment.adjustment_saturation == 1.0 and not environment.adjustment_enabled,
+			"and the shared environment resource was never changed")
 
 
 func test_zurds_beyond_the_radius_are_left_alone() -> void:

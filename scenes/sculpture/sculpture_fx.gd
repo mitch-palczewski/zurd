@@ -52,16 +52,22 @@ const PUNCH_TWEEN_META := &"fx_punch_tween"
 @export var blast_time: float = 1.5
 @export var blast_color: Color = Color(1.0, 1.0, 1.0, 0.45)
 
-@export_group("Cloud Pulse")
-## When a cloud forms, the whole screen pulses to this colour once (its alpha is the peak): fading in,
-## holding, fading out (plan 2026-11-25-knockback-flash-and-space-trash).
-@export var pulse_color: Color = Color(1.0, 1.0, 1.0, 0.8)
-@export var pulse_in_time: float = 0.3
-@export var pulse_hold_time: float = 0.2
-@export var pulse_out_time: float = 0.3
+@export_group("Cloud Payoff")
+## When a cloud forms, the whole world pulses super-saturated: [member payoff_beats] beats of
+## [member payoff_on_time] on and [member payoff_off_time] off (plan 2026-11-25-cloud-payoff). It works
+## on the world's environment adjustments, on the world's own copy of the environment.
+@export var payoff_beats: int = 3
+@export var payoff_on_time: float = 0.4
+@export var payoff_off_time: float = 0.4
+## Seconds each switch on or off takes, so the beats snap without a hard cut.
+@export var payoff_edge_time: float = 0.06
+## The peak of a beat (1 is the normal look).
+@export var payoff_saturation: float = 3.0
+@export var payoff_brightness: float = 1.15
+@export var payoff_contrast: float = 1.1
 
-var _pulse_rect: ColorRect
-var _pulse_tween: Tween
+var _payoff_environment: Environment
+var _payoff_tween: Tween
 
 
 func _ready() -> void:
@@ -106,31 +112,56 @@ func _on_cloud_blast(origin: Vector3) -> void:
 	tween.chain().tween_callback(shell.queue_free)
 
 
-## How white the screen is now from the cloud pulse (0 to [member pulse_color]'s alpha).
-func get_screen_pulse() -> float:
-	return _pulse_rect.color.a if _pulse_rect and _pulse_rect.visible else 0.0
+## The world's saturation now from the cloud payoff: 1 when it isn't pulsing.
+func get_payoff_saturation() -> float:
+	if _payoff_environment == null or not _payoff_environment.adjustment_enabled:
+		return 1.0
+	return _payoff_environment.adjustment_saturation
 
 
-## The whole screen pulses white once. A pulse already running starts over rather than stacking.
-func _pulse_screen() -> void:
-	if _pulse_rect == null:
-		var layer := CanvasLayer.new()
-		layer.name = "CloudPulse"
-		layer.layer = 100
-		add_child(layer)
-		_pulse_rect = ColorRect.new()
-		_pulse_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-		_pulse_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		layer.add_child(_pulse_rect)
-	if _pulse_tween and _pulse_tween.is_valid():
-		_pulse_tween.kill()
-	_pulse_rect.color = Color(pulse_color, 0.0)
-	_pulse_rect.visible = true
-	_pulse_tween = create_tween()
-	_pulse_tween.tween_property(_pulse_rect, "color:a", pulse_color.a, maxf(pulse_in_time, 0.01)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_pulse_tween.tween_interval(maxf(pulse_hold_time, 0.0))
-	_pulse_tween.tween_property(_pulse_rect, "color:a", 0.0, maxf(pulse_out_time, 0.01)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_pulse_tween.tween_callback(func() -> void: _pulse_rect.visible = false)
+## The whole world pulses super-saturated, [member payoff_beats] times. A sequence already running
+## starts over rather than stacking. Without a world environment (a bare test scene) it does nothing.
+func _pulse_world() -> void:
+	if _payoff_environment == null and not _take_world_environment():
+		return
+	if _payoff_tween and _payoff_tween.is_valid():
+		_payoff_tween.kill()
+	var edge := clampf(payoff_edge_time, 0.0, minf(payoff_on_time, payoff_off_time))
+	_set_payoff(0.0)
+	_payoff_environment.adjustment_enabled = true
+	_payoff_tween = create_tween()
+	for beat in maxi(payoff_beats, 0):
+		_payoff_tween.tween_method(_set_payoff, 0.0, 1.0, maxf(edge, 0.001))
+		_payoff_tween.tween_interval(maxf(payoff_on_time - edge, 0.0))
+		_payoff_tween.tween_method(_set_payoff, 1.0, 0.0, maxf(edge, 0.001))
+		_payoff_tween.tween_interval(maxf(payoff_off_time - edge, 0.0))
+	_payoff_tween.tween_callback(func() -> void:
+		_set_payoff(0.0)
+		_payoff_environment.adjustment_enabled = false)
+
+
+## Gives the world's WorldEnvironment its own copy of its environment, so the payoff never changes the
+## shared scene resource. False when the world has none.
+func _take_world_environment() -> bool:
+	var world: Node = self
+	while world.get_parent() and world.get_parent() != get_tree().root:
+		world = world.get_parent()
+	var found := world.find_children("*", "WorldEnvironment", true, false)
+	if found.is_empty():
+		return false
+	var holder := found[0] as WorldEnvironment
+	if holder.environment == null:
+		return false
+	_payoff_environment = holder.environment.duplicate() as Environment
+	holder.environment = _payoff_environment
+	return true
+
+
+## Sets the payoff's strength: 0 is the normal look, 1 the peak.
+func _set_payoff(strength: float) -> void:
+	_payoff_environment.adjustment_saturation = lerpf(1.0, payoff_saturation, strength)
+	_payoff_environment.adjustment_brightness = lerpf(1.0, payoff_brightness, strength)
+	_payoff_environment.adjustment_contrast = lerpf(1.0, payoff_contrast, strength)
 
 
 func _on_object_hit(obj: RigidBody3D, _other: Node3D) -> void:
@@ -175,7 +206,7 @@ func _on_object_resized(obj: Node3D, old_size: float, new_size: float) -> void:
 ## bigger than it was. Each grows around its own middle, not its pivot, so tall objects puff in place.
 ## The pieces sit under the cloud's body by now, so the middle is worked out in the piece's parent.
 func _on_cloud_formed(mass: SculptureMass) -> void:
-	_pulse_screen()
+	_pulse_world()
 	for piece in mass.pieces:
 		# The last object to fuse may still be in its fuse punch: puff from its normal size.
 		var base_scale: Vector3 = piece.get_meta(BASE_SCALE_META, piece.scale)

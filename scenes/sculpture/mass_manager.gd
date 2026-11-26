@@ -12,6 +12,9 @@ const HITS_META := &"mass_hits"
 const TOUCHED_META := &"mass_touched_piece"
 const FUSE_BLOCKED_UNTIL_META := &"mass_fuse_blocked_until"
 const LOOSE_CONTACTS_REPORTED := 4
+## The dev cheat's sculpture when there's none to turn into a cloud: this many catalog objects.
+const CHEAT_OBJECTS := 3
+const CHEAT_CATALOG := "res://data/object_catalog.tres"
 
 @export_group("Mass")
 ## Objects a mass needs to turn into a cloud. A combined object counts as all its parts.
@@ -88,6 +91,52 @@ func _physics_process(_delta: float) -> void:
 	for request in batch:
 		request.call()
 	_became_this_batch.clear()
+
+
+## Dev cheat (plan 2026-11-25-cloud-payoff): turns the sculpture nearest [param point] into a cloud
+## now. With none, it fuses a few catalog objects at [param ahead] into a new sculpture and turns that
+## into a cloud. Returns the cloud, or null when it couldn't make one.
+func form_cloud_near(point: Vector3, ahead: Vector3) -> SculptureMass:
+	var nearest: SculptureMass = null
+	for node in get_tree().get_nodes_in_group(SculptureMass.GROUP):
+		var mass := node as SculptureMass
+		if mass == null or mass.is_cloud or mass.pieces.is_empty() or mass.is_queued_for_deletion():
+			continue
+		if nearest == null or mass.global_position.distance_squared_to(point) < nearest.global_position.distance_squared_to(point):
+			nearest = mass
+	if nearest == null:
+		nearest = _make_cheat_sculpture(ahead)
+	if nearest:
+		nearest.force_cloud()
+	return nearest
+
+
+## Spawns [constant CHEAT_OBJECTS] random catalog objects in a row at [param at] and fuses them into a
+## new sculpture.
+func _make_cheat_sculpture(at: Vector3) -> SculptureMass:
+	var catalog := load(CHEAT_CATALOG) as ObjectCatalog
+	if catalog == null:
+		return null
+	var mass := _create_mass(at)
+	if mass == null:
+		return null
+	var previous: MassPiece = null
+	for i in CHEAT_OBJECTS:
+		var entry := catalog.pick_random()
+		if entry == null or entry.scene == null:
+			continue
+		var body := entry.scene.instantiate() as RigidBody3D
+		if body == null:
+			continue
+		body.gravity_scale = 0.0
+		EventBus.spawn_requested.emit(body)
+		body.global_position = at + Vector3((i - (CHEAT_OBJECTS - 1) * 0.5) * 3.0, 0.0, 0.0)
+		ObjectTracker.register_object(body)
+		previous = _fuse(body, mass, previous)
+	if mass.pieces.is_empty():
+		mass.queue_free()
+		return null
+	return mass
 
 
 func request_break_off(piece: MassPiece) -> void:
