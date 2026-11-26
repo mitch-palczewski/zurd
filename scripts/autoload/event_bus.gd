@@ -76,6 +76,11 @@ signal objects_broken_off(mass: SculptureMass, objects: Array[RigidBody3D])
 @warning_ignore("unused_signal")
 signal objects_combined(obj: Node3D, absorbed_parts: int)
 
+## An object the players launched joined [param mass], by fusing on or combining with a matching piece
+## (plan 2026-11-25-fewer-hostiles-and-fuse-flash).
+@warning_ignore("unused_signal")
+signal launched_object_joined(mass: SculptureMass)
+
 
 ## Fired when an object changes size: it grew from combining or shrank from a Zurd's bite. Its collision
 ## shapes and visuals are already at [param new_size]; effects can animate the visuals from [param old_size].

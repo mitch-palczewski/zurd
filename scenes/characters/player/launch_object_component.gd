@@ -5,6 +5,10 @@ extends Node3D
 ## buttons ([LaunchStation]) call [method launch_object], from the middle or from their own side;
 ## this node holds the object catalog and owns the launch physics.
 
+## Meta on every object this launcher fires, so the sculpture can tell the players' objects from
+## ones knocked loose (plan 2026-11-25-fewer-hostiles-and-fuse-flash).
+const LAUNCHED_META := &"player_launched"
+
 @export_group("Launch Settings")
 ## The objects this launcher fires (data/object_catalog.tres).
 @export var catalog: ObjectCatalog
@@ -50,6 +54,7 @@ func launch_object(scene: PackedScene = null, side_offset: float = 0.0) -> void:
 	if projectile == null:
 		return
 	projectile.set_meta(ObjectCatalog.GROUP_META, entry.group if entry else ObjectCatalog.DEFAULT_GROUP)
+	projectile.set_meta(LAUNCHED_META, true)
 
 	_setup_transform_and_scale(projectile, side_offset)
 	_setup_physics(projectile)

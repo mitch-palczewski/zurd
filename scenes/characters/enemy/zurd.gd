@@ -41,7 +41,7 @@ const CRUISE_GROUND_CHECK := 0.5
 
 @export_group("Anger")
 ## Anger at which it turns Hostile.
-@export_range(0.0, 1.0) var hostile_threshold: float = 0.5
+@export_range(0.0, 1.0) var hostile_threshold: float = 0.55
 ## A Hostile Zurd calms only once its anger is below this.
 @export_range(0.0, 1.0) var calm_threshold: float = 0.3
 ## Seconds without anything holding or raising its anger before it starts to fall.

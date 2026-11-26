@@ -229,6 +229,25 @@ func flash(color: Color, blinks: int = 2, duration: float = 0.5) -> void:
 		_flash_tween.tween_method(_set_flash_amount, 1.0, 0.0, step)
 
 
+## Turns the whole mass [param color] at once for [param duration] seconds, then back, with no fade.
+func flash_hold(color: Color, duration: float) -> void:
+	if is_cloud:
+		return
+	_material.set_shader_parameter(&"flash_color", color)
+	if _flash_tween:
+		_flash_tween.kill()
+	_set_flash_amount(1.0)
+	_flash_tween = create_tween()
+	_flash_tween.tween_interval(maxf(duration, 0.0))
+	_flash_tween.tween_callback(_set_flash_amount.bind(0.0))
+
+
+## How strongly the mass shows its flash colour now (0 to 1).
+func get_flash_amount() -> float:
+	var amount: Variant = _material.get_shader_parameter(&"flash_amount")
+	return amount if amount is float else 0.0
+
+
 ## Turns the mass into a permanent cloud (Design Doc §4.7): it stops colliding and stops being a
 ## Zurd target. Its look jumps to the cloud material in a white burst that settles over the manager's
 ## [member MassManager.cloud_transition_time] ([SculptureFx] puffs the objects up on

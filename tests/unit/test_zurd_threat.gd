@@ -45,10 +45,12 @@ func test_higher_levels_send_more() -> void:
 	var threat := ZurdThreat.new()
 	var rising := true
 	for level in range(1, ZurdThreat.MAX_LEVEL + 1):
-		rising = rising and threat.pursuit_caps[level] > threat.pursuit_caps[level - 1]
+		# Never fewer at a higher level; some steps hold (plan 2026-11-25-fewer-hostiles-and-fuse-flash).
+		rising = rising and threat.pursuit_caps[level] >= threat.pursuit_caps[level - 1]
 		rising = rising and threat.wave_sizes[level] >= threat.wave_sizes[level - 1]
 		rising = rising and threat.wave_sizes[level] <= threat.pursuit_caps[level]
 		if level > 1:
 			rising = rising and threat.wave_intervals[level] < threat.wave_intervals[level - 1]
-	check(rising, "each level allows more Pursuit Zurds, in waves as big or bigger and more often")
+	check(rising, "each level allows as many Pursuit Zurds or more, in waves as big or bigger and more often")
+	check(threat.pursuit_caps[ZurdThreat.MAX_LEVEL] > threat.pursuit_caps[1], "the top level allows more than the first")
 	check_equal(threat.get_pursuit_cap(), 0, "level 0 sends none")

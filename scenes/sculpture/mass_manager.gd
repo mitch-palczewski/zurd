@@ -329,6 +329,8 @@ func _fuse(body: RigidBody3D, mass: SculptureMass, touched: MassPiece) -> MassPi
 
 	ObjectTracker.register_object(piece)
 	EventBus.object_fused.emit(mass, piece)
+	if body.has_meta(LaunchObjectComponent.LAUNCHED_META):
+		EventBus.launched_object_joined.emit(mass)
 	mass.refresh()
 	_spin_from_hit(mass, piece.get_center() - old_center, hit_velocity, reduced_weight)
 	return piece
@@ -431,6 +433,8 @@ func _combine_into_piece(body: RigidBody3D, piece: MassPiece) -> void:
 
 	_apply_size(piece, old_size)
 	EventBus.objects_combined.emit(piece, body_parts.count())
+	if body.has_meta(LaunchObjectComponent.LAUNCHED_META):
+		EventBus.launched_object_joined.emit(mass)
 	_break_overlapped(piece, old_size)
 	if _is_live_piece(piece):
 		_spin_from_hit(mass, piece.get_center() - old_center, hit_velocity, reduced_weight)

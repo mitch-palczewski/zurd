@@ -24,6 +24,12 @@ const PUNCH_TWEEN_META := &"fx_punch_tween"
 @export var combine_flash_color: Color = Color(1.0, 0.85, 0.0)
 @export var combine_flash_time: float = 0.4
 
+@export_group("Launched Object Joins")
+## When an object the players launched joins a sculpture, the whole sculpture shows this colour for
+## this long (plan 2026-11-25-fewer-hostiles-and-fuse-flash).
+@export var join_flash_color: Color = Color(1.0, 0.9, 0.1)
+@export var join_flash_time: float = 0.1
+
 @export_group("Flashes")
 @export var merge_flash_color: Color = Color(1.0, 1.0, 1.0)
 @export var eaten_flash_color: Color = Color(1.0, 0.0, 0.0)
@@ -67,6 +73,12 @@ func _ready() -> void:
 	EventBus.object_resized.connect(_on_object_resized)
 	EventBus.cloud_formed.connect(_on_cloud_formed)
 	EventBus.cloud_blast.connect(_on_cloud_blast)
+	EventBus.launched_object_joined.connect(_on_launched_object_joined)
+
+
+func _on_launched_object_joined(mass: SculptureMass) -> void:
+	if is_instance_valid(mass):
+		mass.flash_hold(join_flash_color, join_flash_time)
 
 
 ## A white shell grows from [param origin] and fades: the placeholder look of a cloud's blast. Seen
