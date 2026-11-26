@@ -71,7 +71,8 @@ launch_speed = 100.0
 target_stop_distance = 120.0
 player_ship = NodePath("..")
 
-[node name="SwatEmitter" parent="." unique_id=1704638152 instance=ExtResource("7_wg6em")]
+[node name="SwatEmitter" parent="." unique_id=1704638152 node_paths=PackedStringArray("stamina") instance=ExtResource("7_wg6em")]
+stamina = NodePath("../LaunchStamina")
 
 [node name="LaunchStamina" type="Node" parent="." unique_id=1873305126 node_paths=PackedStringArray("lockout_mesh")]
 script = ExtResource("11_stamina")

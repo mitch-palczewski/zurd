@@ -212,12 +212,43 @@ func test_an_exhausted_ship_cannot_launch() -> void:
 	check_equal(launched.size(), to_fill, "and neither button fires")
 
 
-func test_swatting_costs_no_stamina() -> void:
+func test_a_swat_spends_its_stamina() -> void:
 	var stamina := ship.stamina
-	var full := stamina.value
-	await tap(&"ship_swat_ahead")
-	await tap(&"ship_swat")
-	check_equal(stamina.value, full, "a swat leaves the bar alone")
+	stamina.recover_rate = 0.0
+	var volleys := _count_volleys()
+	EventBus.swat_requested.emit(Vector2(0.5, 0.5))
+	await wait_physics(1)
+	check(volleys[0] > 0, "the swat fires")
+	check_equal(stamina.value, stamina.swat_cost, "and adds its cost to the meter")
+	check(stamina.swat_cost < stamina.launch_cost, "less than a launch")
+
+
+func test_a_lockout_slows_swatting_but_doesnt_stop_it() -> void:
+	var stamina := ship.stamina
+	stamina.recover_rate = 0.0
+	while stamina.spend():
+		pass
+	check(stamina.is_exhausted, "set-up: the ship is locked out")
+	var volleys := _count_volleys()
+	for i in 4:
+		EventBus.swat_requested.emit(Vector2(0.5, 0.5))
+	await wait_physics(1)
+	var first := volleys[0]
+	check(first > 0, "a swat during a lockout still fires")
+	check_equal(stamina.value, stamina.max_stamina, "for nothing")
+	await wait_seconds(stamina.exhausted_swat_interval + 0.1)
+	EventBus.swat_requested.emit(Vector2(0.5, 0.5))
+	await wait_physics(1)
+	check_equal(volleys[0], first * 2, "presses in quick succession fire once, then again after the interval")
+
+
+## Counts swat projectiles spawned from now on, in element 0.
+func _count_volleys() -> Array[int]:
+	var count: Array[int] = [0]
+	listen(EventBus.spawn_requested, func(node: Node3D) -> void:
+		if node is SwatProjectile:
+			count[0] += 1)
+	return count
 
 
 func test_stations_go_active_and_empty() -> void:

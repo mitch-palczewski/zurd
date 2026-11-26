@@ -4,7 +4,8 @@ extends Node
 ## The ship's launch stamina (plan 2026-11-23-launch-stamina): one meter shared by every launch button.
 ## It starts at 0, each launch fills it, and it falls steadily. A launch that fills it to the maximum
 ## exhausts the ship: it can't launch for [member exhaust_time] seconds, while the meter keeps falling.
-## Swatting doesn't use it.
+## Swatting fills it too, by less, and is only slowed while exhausted (see [method spend_swat]).
+## Ramming doesn't use it.
 
 @export var max_stamina: float = 100.0
 ## How much one launch adds.
@@ -18,12 +19,23 @@ extends Node
 ## How fast the shown bar ticks up to the real value, per second.
 @export var display_rise_rate: float = 80.0
 
+@export_group("Swatting")
+## How much one swat volley adds (plan 2026-11-25-swat-stamina). A swat that fills the meter exhausts
+## the ship like a launch does.
+@export var swat_cost: float = 6.0
+## While exhausted, swatting still works but at most once this often, and costs nothing.
+@export var exhausted_swat_interval: float = 0.75
+
 @export_group("Lockout Glow")
 ## While the ship can't launch, this mesh pulses slowly between its own colour and
 ## [member lockout_color], back and forth, and is back to its own colour when launching returns (plan
 ## 2026-11-25-zurd-colour-only).
 @export var lockout_mesh: MeshInstance3D
 @export var lockout_color: Color = Color(1.0, 0.08, 0.05)
+## How far toward [member lockout_color] the mesh goes at the peak of a pulse (1: fully), and how
+## strongly it glows then.
+@export_range(0.0, 1.0) var lockout_strength: float = 0.55
+@export_range(0.0, 2.0) var lockout_glow: float = 0.3
 ## Roughly how long one pulse (normal to red and back) takes. The lockout always holds a whole number
 ## of pulses.
 @export var lockout_pulse_time: float = 1.25
@@ -37,6 +49,7 @@ var is_exhausted: bool = false
 
 var _delay_left: float = 0.0
 var _exhaust_left: float = 0.0
+var _swat_wait_left: float = 0.0
 var _glow_material: StandardMaterial3D
 var _glow_base: Color = Color.WHITE
 
@@ -70,8 +83,8 @@ func _update_glow() -> void:
 	if _glow_material == null:
 		return
 	var pulse := get_lockout_pulse()
-	_glow_material.albedo_color = _glow_base.lerp(lockout_color, pulse)
-	_glow_material.emission = lockout_color * pulse * 0.6
+	_glow_material.albedo_color = _glow_base.lerp(lockout_color, pulse * lockout_strength)
+	_glow_material.emission = lockout_color * pulse * lockout_glow
 
 
 ## True when the ship may launch now.
@@ -92,9 +105,28 @@ func spend() -> bool:
 	return true
 
 
+## Asks to swat. Returns true if the volley may fire. Normally it adds [member swat_cost], and a swat
+## that fills the meter exhausts the ship. While exhausted, it allows one volley every
+## [member exhausted_swat_interval] seconds, for free.
+func spend_swat() -> bool:
+	if is_exhausted:
+		if _swat_wait_left > 0.0:
+			return false
+		_swat_wait_left = exhausted_swat_interval
+		return true
+	value = minf(value + swat_cost, max_stamina)
+	_delay_left = recover_delay
+	if value >= max_stamina:
+		is_exhausted = true
+		_exhaust_left = exhaust_time
+		_swat_wait_left = exhausted_swat_interval
+	return true
+
+
 ## Advances the recovery by [param delta] seconds.
 func update(delta: float) -> void:
 	var step := delta
+	_swat_wait_left = maxf(_swat_wait_left - delta, 0.0)
 	if is_exhausted:
 		_exhaust_left -= step
 		is_exhausted = _exhaust_left > 0.0

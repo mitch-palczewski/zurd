@@ -119,3 +119,31 @@ func test_a_blocked_press_does_not_delay_the_recovery() -> void:
 	stamina.spend()
 	stamina.update(stamina.recover_delay * 0.1 + 1.0)
 	check(stamina.value < stamina.max_stamina, "the pause runs on from the last real launch")
+
+
+func test_swats_add_their_cost_and_can_exhaust_the_ship() -> void:
+	check(stamina.spend_swat(), "a swat fires")
+	check_equal(stamina.value, stamina.swat_cost, "and adds its cost")
+	var swats := 1
+	while not stamina.is_exhausted:
+		check(stamina.spend_swat(), "each swat fires")
+		swats += 1
+	check_equal(swats, ceili(stamina.max_stamina / stamina.swat_cost), "this many swats fill the meter")
+	check(not stamina.spend(), "then launching is locked out")
+
+
+func test_while_exhausted_swats_fire_once_per_interval_for_free() -> void:
+	while stamina.spend():
+		pass
+	check(stamina.spend_swat(), "the first swat in a lockout fires")
+	check(not stamina.spend_swat(), "the next one right away doesn't")
+	check_equal(stamina.value, stamina.max_stamina, "neither adds anything")
+	stamina.update(stamina.exhausted_swat_interval + 0.01)
+	check(stamina.spend_swat(), "after the interval one fires again")
+
+
+func test_a_swat_that_exhausts_the_ship_starts_the_interval() -> void:
+	stamina.value = stamina.max_stamina - 1.0
+	check(stamina.spend_swat(), "the filling swat fires")
+	check(stamina.is_exhausted, "and exhausts the ship")
+	check(not stamina.spend_swat(), "so the next one waits")
