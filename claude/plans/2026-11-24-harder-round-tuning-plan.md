@@ -1,7 +1,7 @@
 # Harder round tuning plan
 
 Status: approved 2026-11-24 with every recommendation except question 2: clouds need **25** objects
-(not 30). Branch: `tinker/pursuit-zurds` (the current EK build). Local only.
+(not 30). Branch: `tinker/pursuit-zurds` (the experimental EK test build, not merged into `main`).
 
 ## Goal
 

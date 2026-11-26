@@ -1,7 +1,7 @@
 # Gentle cloud blast plan
 
 Status: approved 2026-11-24 with the decisions at the end, which override the proposal where they
-differ. Branch: `tinker/pursuit-zurds` (the current EK build). Local only.
+differ. Branch: `tinker/pursuit-zurds` (the experimental EK test build, not merged into `main`).
 Builds on `2026-11-23-cloud-blast-plan.md`.
 
 ## Goal

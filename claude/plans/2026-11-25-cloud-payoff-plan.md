@@ -1,6 +1,7 @@
 # Cloud payoff: saturated world pulses + a dev cheat to form a cloud
 
-Personal EK tinker build (`tinker/pursuit-zurds` in `src\zurd`), not for the team.
+Branch: `tinker/pursuit-zurds`, the experimental EK test build (not merged into `main`; see
+[the branch overview](../ek_test_branch.md)).
 
 Status: approved and built 2026-11-25. As built, the cheat test presses a real F9 key event, since the
 test helper `tap` doesn't send input events. The main menu's controls label lists a fixed set of
@@ -9,10 +10,10 @@ actions, so `dev_form_cloud` needed no exclusion there.
 ## Context
 
 Forming a cloud is the goal of a round, but its payoff is a 0.8 s white screen pulse (built earlier
-today). The user finds it too weak. They want the whole world to light up in super-saturated colour:
+today). In playtesting it was too weak. They want the whole world to light up in super-saturated colour:
 **400 ms on / 400 ms off, 3 times**. They also want a dev cheat to see it quickly.
 
-Decisions (2026-11-25, from the user):
+Decisions (2026-11-25, from playtesting):
 - **Look:** boosted saturation. The world keeps its own colours, pushed far more vivid and a little
   brighter.
 - **Cheat:** forms a real cloud, so the whole payoff plays: the blast, the Zurd knock-back and the cloud
@@ -77,8 +78,8 @@ Decisions (2026-11-25, from the user):
    - The `Controllers` autoload drops controller events found in Project Settings, so a keyboard-only
      action is safe. The main menu's controls label lists actions from the live input map. If it would
      list `dev_form_cloud`, exclude it there.
-4. **Notes:** add F9 = form a cloud (dev cheat) to `.claude/CLAUDE.md` (private), and the latest build
-   line to `.claude/plan.md`.
+4. **Notes:** note F9 = form a cloud (dev cheat) in the builder's own notes and in
+   [the branch overview](../ek_test_branch.md).
 
 ## Tests
 
@@ -97,12 +98,10 @@ Decisions (2026-11-25, from the user):
 
 ## Verification
 
-1. Copy the changes into `src\zurd-build`, run `--import`, then run the full suite (Start-Process
-   pattern from `.claude/CLAUDE.md`). It should give `RESULT: PASS`, allowing the two known flaky tests on
-   rerun.
-2. Commit `feat(sculpture): ...` with the Opus 4.8 trailer, then build with
-   `.\.claude\tools\build.ps1 -Name "ek-test"`.
-3. Launch the build when asked. In the world press **F9**:
+1. Run the full test suite (How to run in `CLAUDE.md`). It should give `RESULT: PASS`, allowing the two
+   known intermittent tests on a rerun.
+2. Commit `feat(sculpture): ...`, then export a Windows build.
+3. Play the build. In the world press **F9**:
    - the nearest sculpture, or a new one ahead, becomes a cloud
    - the world pulses vivid 3 times over about 2.4 s
    - the white blast shell still expands
@@ -111,7 +110,8 @@ Decisions (2026-11-25, from the user):
 ## Risks
 
 - **Too strong:** saturation 3 may be garish on the projector. The peaks are exports, easy to tune.
-- **Cheat in normal play:** F9 is in exported builds. That's fine for this private build. It's in the
-  notes so it isn't pressed by accident.
+- **Cheat in normal play:** F9 is in exported builds. That's fine for an experimental branch. It's in the
+  branch overview so it isn't pressed by accident. Remove or gate it before anything like this reaches
+  `main`.
 - **Cloud right on top of the ship:** forcing a cloud right next to the ship is the normal blast case, so
   it's already handled.

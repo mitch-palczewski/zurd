@@ -1,8 +1,10 @@
 # Longer swat knock-back, cloud flash, dazed Zurds as space trash: plan
 
-Personal EK tinker build (`tinker/pursuit-zurds`), not for the team.
+Branch: `tinker/pursuit-zurds`, the experimental EK test build (not merged into `main`; see
+[the branch overview](../ek_test_branch.md)).
 
-Status: built 2026-11-25 as planned, with the decisions below.
+Status: built 2026-11-25 as planned, with the decisions below. The white screen pulse (section 2) was
+later replaced by the saturated world pulses of `2026-11-25-cloud-payoff-plan.md`.
 
 ## 1. Longer swat knock-back
 

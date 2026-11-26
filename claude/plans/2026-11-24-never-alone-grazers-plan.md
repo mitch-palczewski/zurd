@@ -1,6 +1,6 @@
 # Never-alone Grazers plan
 
-Status: approved 2026-11-24 with every recommendation; built as `a4d580f`. Branch: `tinker/pursuit-zurds` (the current EK build). Local only.
+Status: approved 2026-11-24 with every recommendation; built as `a4d580f`. Branch: `tinker/pursuit-zurds` (the experimental EK test build, not merged into `main`).
 Builds on `2026-11-24-gentle-cloud-blast-plan.md`.
 
 ## Goal

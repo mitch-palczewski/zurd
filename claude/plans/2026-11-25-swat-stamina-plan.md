@@ -1,6 +1,7 @@
 # Swat stamina: plan
 
-Personal EK tinker build (`tinker/pursuit-zurds`), not for the team.
+Branch: `tinker/pursuit-zurds`, the experimental EK test build (not merged into `main`; see
+[the branch overview](../ek_test_branch.md)).
 
 Status: built 2026-11-25, with the decisions below (swat 6; slowed to one volley per 0.75 s during a
 lockout, for free; ramming free; softer cockpit red: `lockout_strength` 0.55, `lockout_glow` 0.3).

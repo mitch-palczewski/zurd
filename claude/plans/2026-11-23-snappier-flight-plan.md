@@ -1,6 +1,6 @@
 # Snappier flight plan
 
-Status: approved and built 2026-11-23. Branch: `tinker/pursuit-zurds` (the EK build). Local only.
+Status: approved and built 2026-11-23. Branch: `tinker/pursuit-zurds` (the experimental EK test build, not merged into `main`).
 
 ## Goal
 

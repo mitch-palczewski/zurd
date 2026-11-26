@@ -1,6 +1,7 @@
 # Fewer hostile Zurds, yellow flash when an object joins: plan
 
-Personal EK tinker build (`tinker/pursuit-zurds`), not for the team.
+Branch: `tinker/pursuit-zurds`, the experimental EK test build (not merged into `main`; see
+[the branch overview](../ek_test_branch.md)).
 
 Status: built 2026-11-25.
 - Decisions: trim both; only objects the players launched flash the sculpture (meta

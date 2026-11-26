@@ -1,6 +1,7 @@
 # Zurd colour only: plan
 
-Personal EK tinker build (`tinker/pursuit-zurds`), not for the team.
+Branch: `tinker/pursuit-zurds`, the experimental EK test build (not merged into `main`; see
+[the branch overview](../ek_test_branch.md)).
 
 Status: built 2026-11-25. As built:
 - The role tints stay in `data/zurd_roles/*.tres` but are no longer drawn.
