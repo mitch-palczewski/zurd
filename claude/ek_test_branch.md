@@ -44,7 +44,8 @@ the reasoning and the values chosen.
 **Ship and controls**
 - Faster ship with snappier steering, and an idle float camera when nobody touches the controls.
 - Layout for the 8BitDo arcade stick. There's a swat button, a longer swat, and hold-for-random on the
-  launch station, which always shows its selection.
+  launch station, which always shows its selection. Every binding, and how to remap your own hardware,
+  is in [ek_test_controls.md](ek_test_controls.md).
 - **Launch stamina** replaces the launch cooldown:
   - Each launch adds 13 to a meter, and each swat adds 6. The meter drains steadily.
   - Filling the meter locks launching for 5 s. The ship's bottom pulses red, and swats are limited to
