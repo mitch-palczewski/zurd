@@ -11,6 +11,11 @@ built 2026-11-26.** Approved after all questions were answered.
 - **Bank pivot:** the bank turns the interior around the cockpit's origin, at eye height.
 - **Bank tuning (playtest, 2026-11-26):** 45° was too dramatic, so it's now 15° at full turn, easing
   over 0.6 s instead of 0.4 s.
+- **Playtest, 2026-11-27:**
+  - **Bank:** still too dramatic, now 10°.
+  - **N:** a little more opaque than the arc (60% against the arc's 20%).
+  - **Arc break:** the arc breaks around the N, 8 px clear on each side at 1080p, so the line no longer
+    runs through the letter.
 
 This plan covers only what was asked on 2026-11-26. It adds no look, rules or extra indicators of its
 own. Every look choice not given yet is a question below.

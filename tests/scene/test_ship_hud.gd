@@ -69,6 +69,22 @@ func test_the_arc_hugs_the_top_and_dips_in_the_middle() -> void:
 	check(middle.y < screen.y * 0.1, "and stays near the top")
 
 
+func test_the_arc_breaks_around_the_n_which_is_brighter_than_the_line() -> void:
+	check(hud.north_color.a > hud.arc_color.a, "the N is more opaque than the arc")
+	var screen := Vector2(1920.0, 1080.0)
+	for angle in [0.0, -30.0, 60.0]:
+		ship.global_rotation = Vector3(0.0, deg_to_rad(angle), 0.0)
+		var n_x := hud.get_arc_point(hud.get_compass_position(), screen).x
+		var clearance := hud.get_north_clearance(screen)
+		var pieces := hud.get_arc_pieces(screen)
+		check_equal(pieces.size(), 2, "the arc runs on both sides of the N (turned %d°)" % angle)
+		var nearest := INF
+		for piece in pieces:
+			for point in piece:
+				nearest = minf(nearest, absf(point.x - n_x))
+		check(nearest >= clearance - 0.5, "and stops short of it with room to spare (turned %d°)" % angle)
+
+
 # ==============================================================================
 # SCULPTURE MARKERS
 # ==============================================================================

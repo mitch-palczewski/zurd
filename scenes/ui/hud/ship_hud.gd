@@ -23,11 +23,15 @@ extends CanvasLayer
 @export var arc_color: Color = Color(1.0, 1.0, 1.0, 0.2)
 ## Line width in pixels at 1080 lines tall.
 @export var arc_line_width: float = 1.5
-@export var north_color: Color = Color(1.0, 1.0, 1.0, 0.5)
+## A little more opaque than the arc.
+@export var north_color: Color = Color(1.0, 1.0, 1.0, 0.6)
 ## Opacity of the N when north is straight behind.
 @export var north_behind_alpha: float = 0.15
 ## Font size at 1080 lines tall.
 @export var north_font_size: int = 20
+## Clear space between the N and the arc on each side, in pixels at 1080 lines tall. The arc breaks
+## around the N so the line never runs through it.
+@export var north_gap: float = 8.0
 
 @export_group("Sculpture Markers")
 @export var marker_color: Color = Color(1.0, 0.9, 0.1)
@@ -112,12 +116,36 @@ func get_arc_point(t: float, screen: Vector2) -> Vector2:
 	return Vector2(screen.x * 0.5 + t * half_width, top + dip * sqrt(maxf(1.0 - t * t, 0.0)))
 
 
+## Half the width of the break in the arc around the N, in screen pixels: half the letter plus
+## [member north_gap].
+func get_north_clearance(screen: Vector2) -> float:
+	var ui_scale := screen.y / 1080.0
+	var font := ThemeDB.fallback_font
+	var size := maxi(int(round(north_font_size * ui_scale)), 8)
+	return font.get_string_size("N", HORIZONTAL_ALIGNMENT_CENTER, -1, size).x * 0.5 + north_gap * ui_scale
+
+
+## The arc as drawn: its pieces either side of the break around the N (one piece when the N is at an
+## end, none if the break covers it all).
+func get_arc_pieces(screen: Vector2) -> Array[PackedVector2Array]:
+	var half_width := screen.x * arc_width * 0.5
+	var gap := get_north_clearance(screen) / maxf(half_width, 1.0)
+	var north_t := get_compass_position()
+	var pieces: Array[PackedVector2Array] = []
+	for span in [Vector2(-1.0, north_t - gap), Vector2(north_t + gap, 1.0)]:
+		if span.y - span.x <= 0.0:
+			continue
+		var points := PackedVector2Array()
+		var steps := maxi(int(ceil(48.0 * (span.y - span.x) * 0.5)), 2)
+		for i in steps + 1:
+			points.append(get_arc_point(lerpf(span.x, span.y, float(i) / steps), screen))
+		pieces.append(points)
+	return pieces
+
+
 func _draw_compass(screen: Vector2, ui_scale: float) -> void:
-	var points := PackedVector2Array()
-	var steps := 48
-	for i in steps + 1:
-		points.append(get_arc_point(-1.0 + 2.0 * i / steps, screen))
-	_canvas.draw_polyline(points, arc_color, arc_line_width * ui_scale, true)
+	for points in get_arc_pieces(screen):
+		_canvas.draw_polyline(points, arc_color, arc_line_width * ui_scale, true)
 
 	var font := ThemeDB.fallback_font
 	var size := maxi(int(round(north_font_size * ui_scale)), 8)
