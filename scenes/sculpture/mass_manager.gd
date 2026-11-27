@@ -379,6 +379,7 @@ func _fuse(body: RigidBody3D, mass: SculptureMass, touched: MassPiece) -> MassPi
 	ObjectTracker.register_object(piece)
 	EventBus.object_fused.emit(mass, piece)
 	if body.has_meta(LaunchObjectComponent.LAUNCHED_META):
+		mass.has_launched_object = true
 		EventBus.launched_object_joined.emit(mass)
 	mass.refresh()
 	_spin_from_hit(mass, piece.get_center() - old_center, hit_velocity, reduced_weight)
@@ -420,6 +421,7 @@ func _merge(keep: SculptureMass, absorb: SculptureMass, a: MassPiece, b: MassPie
 	keep.linear_velocity = (keep.linear_velocity * keep_weight + absorb.linear_velocity * absorb_weight) / (keep_weight + absorb_weight)
 
 	var absorbed_count := absorb.get_part_count()
+	keep.has_launched_object = keep.has_launched_object or absorb.has_launched_object
 	for piece in absorb.pieces.duplicate():
 		keep.adopt_piece(piece)
 		# Reparenting takes the piece out of the tree, which drops it from the tracker.
@@ -457,6 +459,9 @@ func _combine_loose(a: RigidBody3D, b: RigidBody3D) -> void:
 
 	var old_size := keep_parts.get_size()
 	keep_parts.absorb(absorb_parts, combine_size_mode)
+	# A launched object combined into another still counts as launched, for the HUD's markers.
+	if absorb.has_meta(LaunchObjectComponent.LAUNCHED_META):
+		keep.set_meta(LaunchObjectComponent.LAUNCHED_META, true)
 	keep.set_meta(HITS_META, 0)
 	keep.remove_meta(TOUCHED_META)
 	_became_this_batch[absorb] = keep
@@ -483,6 +488,7 @@ func _combine_into_piece(body: RigidBody3D, piece: MassPiece) -> void:
 	_apply_size(piece, old_size)
 	EventBus.objects_combined.emit(piece, body_parts.count())
 	if body.has_meta(LaunchObjectComponent.LAUNCHED_META):
+		mass.has_launched_object = true
 		EventBus.launched_object_joined.emit(mass)
 	_break_overlapped(piece, old_size)
 	if _is_live_piece(piece):

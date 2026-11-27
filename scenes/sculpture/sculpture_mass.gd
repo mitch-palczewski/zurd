@@ -22,6 +22,10 @@ var pieces: Array[MassPiece] = []
 var cloud_progress: float = 0.0
 ## Permanent once set (Design Doc §4.7).
 var is_cloud: bool = false
+## True once an object the player launched has joined this mass (fused, combined or merged in). It
+## stays true even if those objects are eaten later. The HUD marks only these masses
+## (plan 2026-11-26-compass-cloud-marker-and-bank).
+var has_launched_object: bool = false
 
 var _material: ShaderMaterial
 ## This mass's copy of [member cloud_material]; null until it becomes a cloud.

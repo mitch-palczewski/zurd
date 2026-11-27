@@ -1,7 +1,14 @@
 # Compass, active-sculpture markers and ship bank: plan
 
 Experimental EK test build (`tinker/pursuit-zurds`), not merged into `main`. **Status: draft, waiting
-for approval. All questions are answered. Nothing is built.**
+built 2026-11-26.** Approved after all questions were answered.
+
+**As built:**
+- **Merged sculptures:** a merged sculpture keeps the launched mark if either part had it.
+- **Combined loose objects:** a loose object that combines with a launched one counts as launched.
+- **Broken-off objects:** an object broken off a sculpture comes back as a fresh copy, so it no longer
+  counts as launched.
+- **Bank pivot:** the bank turns the interior around the cockpit's origin, at eye height.
 
 This plan covers only what was asked on 2026-11-26. It adds no look, rules or extra indicators of its
 own. Every look choice not given yet is a question below.

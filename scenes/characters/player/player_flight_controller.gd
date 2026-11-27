@@ -84,6 +84,13 @@ const CONTROLS: Array[StringName] = [
 ## Fixed downward tilt of the camera. It never changes during play.
 @export_range(-30.0, 30.0, 0.1, "degrees") var camera_tilt_degrees: float = 0.0
 
+@export_group("Bank")
+## How far the cockpit interior (the ship's bottom and the pedestal) leans into a turn at full turn
+## input. Only the interior banks; the camera stays level (plan 2026-11-26-compass-cloud-marker-and-bank).
+@export_range(0.0, 90.0, 0.1, "degrees") var max_bank_degrees: float = 45.0
+## Time for the bank to ease most of the way to where the turn input puts it.
+@export var bank_ease_time: float = 0.4
+
 @export_group("Collision Interaction")
 @export var push_force: float = 12.0
 @export var min_impact_speed: float = 2.0
@@ -91,6 +98,10 @@ const CONTROLS: Array[StringName] = [
 var ship: CharacterBody3D
 var cockpit: Node3D
 var camera: Camera3D
+## The cockpit's `Interior` node, which banks in turns. Null if the cockpit has none.
+var interior: Node3D
+## The interior's current bank, in degrees. Positive leans left (turning left).
+var bank_degrees: float = 0.0
 
 ## Speed along the ship's facing; negative in reverse.
 var forward_speed: float = 0.0
@@ -122,6 +133,7 @@ func setup(player_ship: CharacterBody3D, player_cockpit: Node3D, player_camera: 
 	if cockpit:
 		cockpit.rotation = Vector3.ZERO
 		_base_cockpit_position = cockpit.position
+		interior = cockpit.get_node_or_null(^"Interior") as Node3D
 	if camera:
 		camera.rotation = Vector3(-deg_to_rad(camera_tilt_degrees), 0.0, 0.0)
 
@@ -141,6 +153,7 @@ func _process_flight(delta: float) -> void:
 	_ease_inputs(thrust_input, turn_input, lift_input, delta)
 	_apply_thrust(delta)
 	_apply_turn(delta)
+	_update_bank(delta)
 	_update_hover(has_input, delta)
 	_update_float(delta)
 	ship.global_rotate(Vector3.UP, deg_to_rad(_get_float_turn_rate()) * delta)
@@ -172,6 +185,16 @@ func _apply_thrust(delta: float) -> void:
 func _apply_turn(delta: float) -> void:
 	# Positive turns left. Left always turns the view left, also in reverse.
 	ship.global_rotate(Vector3.UP, deg_to_rad(max_turn_rate_degrees) * _turn * delta)
+
+
+## Leans the cockpit interior into the pilot's turn, eased. The idle float's turns don't bank it.
+func _update_bank(delta: float) -> void:
+	var target := _turn * max_bank_degrees
+	var blend := 1.0 - exp(-3.0 * delta / maxf(bank_ease_time, 0.001))
+	bank_degrees = lerpf(bank_degrees, target, blend)
+	if interior:
+		# A positive roll around Z raises the right side and lowers the left, as seen from the cockpit.
+		interior.rotation = Vector3(0.0, 0.0, deg_to_rad(bank_degrees))
 
 
 func _update_hover(has_input: bool, delta: float) -> void:
