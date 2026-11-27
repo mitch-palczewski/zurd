@@ -9,6 +9,8 @@ built 2026-11-26.** Approved after all questions were answered.
 - **Broken-off objects:** an object broken off a sculpture comes back as a fresh copy, so it no longer
   counts as launched.
 - **Bank pivot:** the bank turns the interior around the cockpit's origin, at eye height.
+- **Bank tuning (playtest, 2026-11-26):** 45° was too dramatic, so it's now 15° at full turn, easing
+  over 0.6 s instead of 0.4 s.
 
 This plan covers only what was asked on 2026-11-26. It adds no look, rules or extra indicators of its
 own. Every look choice not given yet is a question below.

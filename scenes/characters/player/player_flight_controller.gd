@@ -87,9 +87,9 @@ const CONTROLS: Array[StringName] = [
 @export_group("Bank")
 ## How far the cockpit interior (the ship's bottom and the pedestal) leans into a turn at full turn
 ## input. Only the interior banks; the camera stays level (plan 2026-11-26-compass-cloud-marker-and-bank).
-@export_range(0.0, 90.0, 0.1, "degrees") var max_bank_degrees: float = 45.0
+@export_range(0.0, 90.0, 0.1, "degrees") var max_bank_degrees: float = 15.0
 ## Time for the bank to ease most of the way to where the turn input puts it.
-@export var bank_ease_time: float = 0.4
+@export var bank_ease_time: float = 0.6
 
 @export_group("Collision Interaction")
 @export var push_force: float = 12.0
