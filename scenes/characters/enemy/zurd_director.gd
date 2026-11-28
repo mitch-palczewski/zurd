@@ -307,6 +307,12 @@ func get_threat_level() -> int:
 	return threat.level if threat else 0
 
 
+## How far the Threat Level has risen: 0 at Threat 0, 1 at Threat 5, in steps. Harder Zurd attacks
+## scale with it (plan 2026-11-28-tougher-zurds-variants).
+func get_threat_factor() -> float:
+	return float(get_threat_level()) / float(ZurdThreat.MAX_LEVEL)
+
+
 func get_threat_score() -> float:
 	return threat.score if threat else 0.0
 
