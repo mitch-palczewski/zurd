@@ -2,7 +2,7 @@
 
 Experimental EK test work, not merged into `main`.
 
-Status: approved 2026-11-28. Step 0: the 0.8 s change is committed (`e8c096a`); pushed to `origin` 2026-11-28; `e8c096a` is the base for all three blends. Blend 1's detailed questions are answered: every proposal accepted (2026-11-28).
+Status: approved 2026-11-28. Step 0: the 0.8 s change is committed (`e8c096a`); pushed to `origin` 2026-11-28; `e8c096a` is the base for all three blends. Blend 1 (Thieves) is built on `tinker/pursuit-zurds` (2026-11-28): A1 `42e998e`, A2 `417388c`, B5 `e3bd075`, B7 `040bdf3`. All 267 tests pass. Not pushed. Blends 2 and 3 not started.
 
 ## Context
 
@@ -179,3 +179,4 @@ A test of swatting skill.
       up-down jitter only. Is that OK?
 13. **Look:** what colour should a latched Zurd show? The current colours: red is Hostile, purple is
     eating. *Proposed: Hostile red with a quick pulse, so it's clear it's draining you.*
+- **Built note (Blend 1):** a Hostile Zurd only goes for the ship when it has nothing to eat; objects come first. Ramming can't knock a latched Zurd off (it rides at a fixed spot, so the ship never hits it); a swat can.

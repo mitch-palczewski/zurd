@@ -1,6 +1,6 @@
 # EK test branch (`tinker/pursuit-zurds`)
 
-An experimental branch of zurd, built up over playtests from 2026-11-22 to 2026-11-27. It is shared so
+An experimental branch of zurd, built up over playtests from 2026-11-22 to 2026-11-28. It is shared so
 collaborators can pull it and try it. **It is not merged into `main`**, and nothing here is agreed for
 the main game yet. Treat it as a proposal to play, not a decision.
 
@@ -39,11 +39,25 @@ describe.
   | faint orange deepening to red | anger building |
   | purple | eating |
   | red | Hostile |
+  | pulsing red | latched onto the ship |
   | white flashes | stunned |
   | grey | driven off, or drifting after a blast |
 
   Role tints are off. The swat squares and the corner testing list stay.
 - A swat throws a Zurd about 76 m and stuns it for 2 s.
+- **Thieves (added 2026-11-28):** Hostile Zurds get harder as the Threat Level rises. There's no
+  change at Threat 0, and the full effect comes at Threat 5. Plan:
+  `claude/plans/2026-11-28-tougher-zurds-variants-plan.md`.
+  - They hunt faster: 30 to 45 m/s, and Pursuit Zurds 70 to 80 m/s.
+  - Their bites are faster: 3 s to 1.75 s.
+  - The nearest Hostile Zurd within 150 m of the ship may **steal a fresh launch**. The chance is
+    the Threat Level divided by 5.
+  - A Hostile Zurd with nothing to eat may **latch onto the ship** within 15 m:
+    - it pulses red, fills the launch stamina meter (8 a second at Threat 5) and bumps the ship every
+      1.5 s
+    - it lets go after 8 s
+    - a swat knocks it off
+    - at most 3 latch on at once
 
 **Ship and controls**
 - Faster ship with snappier steering, and an idle float camera when nobody touches the controls.
