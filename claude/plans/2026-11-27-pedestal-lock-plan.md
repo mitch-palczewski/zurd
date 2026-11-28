@@ -1,6 +1,8 @@
 # Launch pedestal: always show the next object, hold launch to lock it
 
 Experimental EK test build (`tinker/pursuit-zurds`), not merged into `main`. **Status: built 2026-11-27, not yet committed.** Previous build for comparison: `ek-test-ec17619`.
+**Amended 2026-11-28:** the lock moved from holding launch to holding a step button, and steps happen on
+release. See [2026-11-28-step-hold-lock-plan.md](2026-11-28-step-hold-lock-plan.md).
 
 **Before building:**
 - Save this as `claude/plans/2026-11-27-pedestal-lock-plan.md`, plus a copy in `.claude/plan-log/` with an

@@ -10,10 +10,12 @@ extends Node
 ## [LaunchPreview] (plan 2026-11-27-pedestal-lock):
 ## - Random (the default): the pedestal shows the next object, rolled at random. A launch fires it, then
 ##   a new one is rolled.
-## - Locked: holding a launch button for [member lock_hold_time] locks in the object that press
-##   launched, and every launch fires it. Holding again unlocks, back to Random.
-## - Previous / next step from the shown object through the catalog, wrapping. Unlocked, the stepped-to
-##   object fires once and Random carries on; locked, it becomes the locked object.
+## - Locked: holding previous or next for [member lock_hold_time] locks in the shown object, and every
+##   launch fires it. Holding again unlocks, back to Random (plan 2026-11-28-step-hold-lock). Launch
+##   buttons only launch.
+## - Previous / next step from the shown object through the catalog, wrapping, when released (a hold
+##   that toggled the lock doesn't step). Unlocked, the stepped-to object fires once and Random carries
+##   on; locked, it becomes the locked object.
 
 @export var station_id: StringName = &"pilot"
 @export var launcher: LaunchObjectComponent
@@ -34,8 +36,8 @@ extends Node
 @export var next_action: StringName = &""
 
 @export_group("Timing")
-## Seconds a launch button must be held to lock the selection, or to unlock it.
-@export var lock_hold_time: float = 1.2
+## Seconds a previous / next button must be held to lock the selection, or to unlock it.
+@export var lock_hold_time: float = 1.0
 
 ## The shown object: an index among the launcher's catalog objects
 ## ([method LaunchObjectComponent.get_object_scene]), or -1 when the catalog has none.
@@ -43,11 +45,11 @@ var selected_index: int = -1
 ## True while the selection is locked: launches keep firing the shown object.
 var is_locked: bool = false
 
-## How long this station's launch button has been held, whether this hold already toggled the lock,
-## and the object its press launched (-1 if it didn't launch).
-var _fire_hold_time: float = 0.0
-var _fire_hold_used: bool = false
-var _press_index: int = -1
+## The step button being held (1 next, -1 previous, 0 none), how long, and whether this hold already
+## toggled the lock (then its release doesn't step).
+var _step_held: int = 0
+var _step_hold_time: float = 0.0
+var _step_hold_used: bool = false
 
 
 func _ready() -> void:
@@ -68,24 +70,13 @@ func _process(delta: float) -> void:
 		return
 
 	if has_selection():
-		var prev_pressed := _is_just_pressed(prev_action)
-		var next_pressed := _is_just_pressed(next_action)
-		if prev_pressed or next_pressed:
-			step(int(next_pressed) - int(prev_pressed))
+		_update_step_hold(delta)
 
-	if _is_just_pressed(fire_action):
-		_fire_hold_time = 0.0
-		_fire_hold_used = false
-		_press_index = -1
-		if stamina == null or stamina.spend():
-			var owner_station := _get_owner_station()
-			var index := owner_station.selected_index if owner_station.has_selection() else -1
-			launcher.launch_object(get_launch_scene(), side_offset)
-			_press_index = index
-			if owner_station.has_selection():
-				owner_station.on_launched()
-	else:
-		_update_fire_hold(delta)
+	if _is_just_pressed(fire_action) and (stamina == null or stamina.spend()):
+		launcher.launch_object(get_launch_scene(), side_offset)
+		var owner_station := _get_owner_station()
+		if owner_station.has_selection():
+			owner_station.on_launched()
 
 
 ## True when this station holds a selection of its own.
@@ -127,20 +118,13 @@ func step(by: int) -> void:
 	_set_index(wrapi(selected_index + by, 0, count))
 
 
-## Locks the selection on catalog index [param index] (or the shown object if it's -1), or unlocks it
-## and rolls a random object.
-func toggle_lock(index: int = -1) -> void:
-	if is_locked:
-		is_locked = false
-		if preview:
-			preview.set_locked(false)
-		_set_index(launcher.pick_random_index())
-		return
-	is_locked = true
+## Locks the selection on the shown object, or unlocks it and rolls a random object.
+func toggle_lock() -> void:
+	is_locked = not is_locked
 	if preview:
-		preview.set_locked(true)
-	if index >= 0 and index != selected_index:
-		_set_index(index)
+		preview.set_locked(is_locked)
+	if not is_locked:
+		_set_index(launcher.pick_random_index())
 
 
 func _set_index(index: int) -> void:
@@ -151,22 +135,27 @@ func _set_index(index: int) -> void:
 	EventBus.launch_selection_changed.emit(station_id, get_selected_scene())
 
 
-## Holding the launch button for [member lock_hold_time] toggles the lock once per hold, on the
-## station that holds the selection.
-func _update_fire_hold(delta: float) -> void:
-	if not _is_held(fire_action):
-		_fire_hold_time = 0.0
-		_fire_hold_used = false
+## A previous / next button steps when it's released. Held for [member lock_hold_time], it toggles the
+## lock instead, once per hold. While one is held, the other is ignored.
+func _update_step_hold(delta: float) -> void:
+	if _step_held == 0:
+		if _is_just_pressed(next_action):
+			_step_held = 1
+		elif _is_just_pressed(prev_action):
+			_step_held = -1
+		_step_hold_time = 0.0
+		_step_hold_used = false
 		return
-	if _fire_hold_used:
+	if _is_held(next_action if _step_held > 0 else prev_action):
+		if not _step_hold_used:
+			_step_hold_time += delta
+			if _step_hold_time >= lock_hold_time:
+				_step_hold_used = true
+				toggle_lock()
 		return
-	_fire_hold_time += delta
-	if _fire_hold_time < lock_hold_time:
-		return
-	_fire_hold_used = true
-	var owner_station := _get_owner_station()
-	if owner_station.has_selection():
-		owner_station.toggle_lock(_press_index)
+	if not _step_hold_used:
+		step(_step_held)
+	_step_held = 0
 
 
 func _get_owner_station() -> LaunchStation:

@@ -47,14 +47,15 @@ them.
   the standard gamepad only the pilot launch is bound, so one press fires exactly one object.
 - **The pedestal** in the cockpit always shows the object the next launch will fire.
 - **Random (the default):** each launch fires the object shown, then a new random object appears.
-- **Locking an object:** **hold a launch button for 1.2 s.** The press launches as usual, and at 1.2 s
-  the object it launched is locked in. A thin gold ring appears around the pedestal, and every launch
-  fires that object. **Hold launch for 1.2 s again** to unlock and go back to Random. If the press
-  couldn't launch (a stamina lockout), the hold locks the object on the pedestal.
 - **Stepping:** the bumpers step up and the triggers step down through every object, from the one
-  shown, wrapping around.
+  shown, wrapping around. A step happens when you **release** the button.
   - In Random, the object you step to fires once, then Random carries on.
   - While locked, it becomes the locked object.
+- **Locking an object:** **hold any bumper or trigger (or J / L) for 1 s.** The object on the pedestal
+  is locked in, and that hold doesn't step. A thin gold ring appears around the pedestal, and every
+  launch fires that object. **Hold a bumper or trigger for 1 s again** to unlock and go back to Random.
+- **Launch only launches.** Holding it does nothing more. (From 2026-11-27 to 2026-11-28, holding launch
+  locked the object.)
 - **Layout changed on 2026-11-27:** before that date RB and RT both stepped back, LB and LT both stepped
   forward, and holding a step button for 1.5 s returned to Random. A standard gamepad layout learned on
   your computer before then still overrides the new one. To get the new one, pick the Standard gamepad

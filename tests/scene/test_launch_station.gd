@@ -102,19 +102,19 @@ func test_stepping_goes_from_the_shown_object_and_wraps() -> void:
 	# The shown object is a random roll; start the walk from a known one.
 	station.step(-station.selected_index)
 	check_equal(station.selected_index, 0, "set-up: the first object is shown")
-	await tap(station.next_action)
+	await _tap_step(station.next_action)
 	check_equal(station.selected_index, 1, "next steps up one")
 	_check_last_selection(launcher.get_object_scene(1), "the signal carries the shown object's scene")
-	await tap(station.prev_action)
-	await tap(station.prev_action)
+	await _tap_step(station.prev_action)
+	await _tap_step(station.prev_action)
 	check_equal(station.selected_index, count - 1, "previous from the first object wraps to the last")
 	check(station.preview.get_shown_scene() == launcher.get_object_scene(count - 1), "and the pedestal shows it")
-	await tap(station.next_action)
+	await _tap_step(station.next_action)
 	check_equal(station.selected_index, 0, "next from the last wraps to the first")
 
 
 func test_unlocked_a_stepped_object_fires_once_then_random_resumes() -> void:
-	await tap(station.next_action)
+	await _tap_step(station.next_action)
 	var chosen := station.get_launch_scene()
 	await tap(pilot.fire_action)
 	if not check_equal(launched.size(), 1, "one launch"):
@@ -128,63 +128,60 @@ func test_unlocked_a_stepped_object_fires_once_then_random_resumes() -> void:
 		check_equal(launched[-1][0].scene_file_path, shown.resource_path, "later launches fire what's shown (%d)" % i)
 
 
-func test_holding_launch_locks_the_object_it_launched() -> void:
-	var first := station.get_launch_scene()
+func test_holding_a_step_button_locks_the_shown_object() -> void:
+	var shown := station.get_launch_scene()
+	var index := station.selected_index
 	await get_tree().process_frame
-	hold(pilot.fire_action)
-	await get_tree().process_frame
-	check_equal(launched.size(), 1, "the press launches at once")
+	hold(station.next_action)
+	await wait_frames(3)
+	check_equal(station.selected_index, index, "the press doesn't step")
 	await wait_seconds(station.lock_hold_time - 0.4)
 	check(not station.is_locked, "a shorter hold doesn't lock")
 	await wait_seconds(0.6)
 	check(station.is_locked, "the full hold locks")
-	check(station.get_launch_scene() == first, "the object that press launched")
-	check(station.preview.get_shown_scene() == first, "the pedestal shows it again")
+	check(station.get_launch_scene() == shown, "the object that was shown")
 	check(station.preview.is_lock_shown(), "with the lock sign")
 	await wait_seconds(station.lock_hold_time + 0.3)
 	check(station.is_locked, "holding on doesn't toggle again")
-	release(pilot.fire_action)
-	await wait_frames(2)
+	release(station.next_action)
+	await wait_frames(3)
+	check_equal(station.selected_index, index, "and the release doesn't step")
 	for i in 3:
 		await tap(station.fire_action if i % 2 == 0 else pilot.fire_action)
-	check_equal(launched.size(), 4, "set-up: three more launches")
-	for i in range(1, 4):
-		check_equal(launched[i][0].scene_file_path, first.resource_path, "locked launch %d fires the locked object" % i)
+	check_equal(launched.size(), 3, "set-up: three launches")
+	for i in launched.size():
+		check_equal(launched[i][0].scene_file_path, shown.resource_path, "locked launch %d fires the locked object" % i)
 
 
-func test_holding_launch_again_unlocks_back_to_random() -> void:
+func test_holding_a_step_button_again_unlocks_back_to_random() -> void:
 	station.toggle_lock()
 	check(station.is_locked and station.preview.is_lock_shown(), "set-up: locked")
 	await get_tree().process_frame
-	hold(station.fire_action)
+	hold(station.prev_action)
 	await wait_seconds(station.lock_hold_time + 0.2)
-	release(station.fire_action)
-	await wait_frames(2)
-	check(not station.is_locked, "the station's launch button unlocks too")
+	release(station.prev_action)
+	await wait_frames(3)
+	check(not station.is_locked, "previous unlocks too")
 	check(not station.preview.is_lock_shown(), "the lock sign goes")
 	check(station.get_launch_scene() != null, "and the pedestal still shows the next (random) object")
 
 
-func test_a_lockout_hold_locks_the_shown_object() -> void:
-	var stamina := ship.stamina
-	stamina.recover_rate = 0.0
-	while stamina.spend():
-		pass
-	check(stamina.is_exhausted, "set-up: the ship is locked out")
-	var shown := station.get_launch_scene()
-	await get_tree().process_frame
-	hold(pilot.fire_action)
-	await wait_seconds(station.lock_hold_time + 0.2)
-	release(pilot.fire_action)
-	check(launched.is_empty(), "nothing launches")
-	check(station.is_locked, "but the hold still locks")
-	check(station.get_launch_scene() == shown, "the object on the pedestal")
+func test_holding_launch_only_launches() -> void:
+	for button: LaunchStation in [pilot, station]:
+		var count := launched.size()
+		await get_tree().process_frame
+		hold(button.fire_action)
+		await wait_seconds(station.lock_hold_time + 0.5)
+		release(button.fire_action)
+		await wait_frames(2)
+		check_equal(launched.size(), count + 1, "holding %s launches once" % button.fire_action)
+		check(not station.is_locked, "and doesn't lock")
 
 
 func test_locked_stepping_changes_the_locked_object() -> void:
 	station.toggle_lock()
 	var before := station.selected_index
-	await tap(station.next_action)
+	await _tap_step(station.next_action)
 	check(station.is_locked, "stepping keeps the lock")
 	check_equal(station.selected_index, wrapi(before + 1, 0, launcher.get_object_count()), "on the next object")
 	var locked := station.get_launch_scene()
@@ -207,13 +204,29 @@ func test_bumpers_step_up_and_triggers_step_down() -> void:
 		var before := station.selected_index
 		Input.parse_input_event(control[0])
 		await wait_frames(3)
-		check_equal(station.selected_index, wrapi(before + control[2], 0, count), "%s steps %s once" % [control[3], "up" if control[2] > 0 else "down"])
-		await wait_seconds(station.lock_hold_time + 0.2)
-		check_equal(station.selected_index, wrapi(before + control[2], 0, count), "holding %s does nothing more" % control[3])
-		check(not station.is_locked, "and doesn't lock")
+		check_equal(station.selected_index, before, "%s doesn't step on press" % control[3])
 		Input.parse_input_event(control[1])
 		await wait_frames(3)
+		check_equal(station.selected_index, wrapi(before + control[2], 0, count), "%s steps %s once on release" % [control[3], "up" if control[2] > 0 else "down"])
+	# A long hold of RB locks without stepping; one of LT unlocks.
+	for control: Array in [controls[0], controls[3]]:
+		var before := station.selected_index
+		var was_locked := station.is_locked
+		Input.parse_input_event(control[0])
+		await wait_seconds(station.lock_hold_time + 0.2)
+		Input.parse_input_event(control[1])
+		await wait_frames(3)
+		check(station.is_locked != was_locked, "holding %s toggles the lock" % control[3])
+		if not was_locked:
+			check_equal(station.selected_index, before, "without stepping")
 	Controllers.disconnect_device(PAD)
+
+
+## Taps a step button and waits a frame: the station steps when the button is released.
+func _tap_step(action: StringName) -> void:
+	await tap(action)
+	await get_tree().process_frame
+	await get_tree().process_frame
 
 
 func _pad_button(device: int, index: JoyButton, pressed: bool) -> InputEventJoypadButton:
@@ -244,7 +257,7 @@ func test_launches_have_no_cooldown_and_share_one_stamina_bar() -> void:
 	check_equal(launched.size(), 3, "and so does the other button")
 	check_near(stamina.value, start + stamina.launch_cost * 3.0, 0.5, "all three fill one bar")
 	var before := station.selected_index
-	await tap(station.next_action)
+	await _tap_step(station.next_action)
 	check_equal(station.selected_index, wrapi(before + 1, 0, launcher.get_object_count()), "selecting works right after a launch")
 
 

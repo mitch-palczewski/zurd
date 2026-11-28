@@ -51,8 +51,9 @@ describe.
   remap your own hardware, is in [ek_test_controls.md](ek_test_controls.md).
 - **The launch pedestal** always shows the next object.
   - Launches are random by default.
-  - Hold launch 1.2 s to lock in the object you just launched, and again to unlock it.
-  - The bumpers step up through the objects and the triggers step down.
+  - The bumpers step up through the objects and the triggers step down, on release.
+  - Hold any bumper or trigger 1 s to lock in the object shown, and again to unlock it. Launch only
+    launches.
 - The cockpit floor leans up to 10° into turns. The view stays level.
 - A minimal HUD:
   - A compass N rides a faint arc along the top of the view.
