@@ -43,9 +43,9 @@ the reasoning and the values chosen.
 
 **Ship and controls**
 - Faster ship with snappier steering, and an idle float camera when nobody touches the controls.
-- Layout for the 8BitDo arcade stick: B launches, Y swats, X rises, A sinks (changed 2026-11-27). There's
-  a longer swat, and hold-for-random on the launch station, which always shows its selection. Every
-  binding, and how to remap your own hardware, is in [ek_test_controls.md](ek_test_controls.md).
+- Layout for the 8BitDo arcade stick. There's a swat button, a longer swat, and hold-for-random on the
+  launch station, which always shows its selection. Every binding, and how to remap your own hardware,
+  is in [ek_test_controls.md](ek_test_controls.md).
 - The cockpit floor leans up to 10° into turns. The view stays level.
 - A minimal HUD:
   - A compass N rides a faint arc along the top of the view.

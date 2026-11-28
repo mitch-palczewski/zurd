@@ -120,7 +120,7 @@ func test_the_swat_button_swats_straight_ahead() -> void:
 	await wait_frames(2)
 	check(InputMap.action_get_events(&"ship_swat_ahead").any(func(event: InputEvent) -> bool: return event is InputEventKey and event.physical_keycode == KEY_E), "E is bound to it")
 	var standard := ControllerProfile.create_built_in()[0]
-	check(standard.bindings[&"ship_swat_ahead"].has(ControllerProfile.button(JOY_BUTTON_Y)), "and Y on the standard gamepad")
+	check(standard.bindings[&"ship_swat_ahead"].has(ControllerProfile.button(JOY_BUTTON_A)), "and A on the standard gamepad")
 
 
 func _setup() -> void:
