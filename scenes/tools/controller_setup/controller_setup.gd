@@ -18,6 +18,8 @@ const STEPS := [
 	[&"ship_reverse", "Joystick back", "Pull the pilot joystick BACK."],
 	[&"ship_turn_left", "Joystick left", "Push the pilot joystick LEFT."],
 	[&"ship_turn_right", "Joystick right", "Push the pilot joystick RIGHT."],
+	[&"ship_strafe_left", "Strafe left", "Pull the control that should STRAFE LEFT (left trigger)."],
+	[&"ship_strafe_right", "Strafe right", "Pull the control that should STRAFE RIGHT (right trigger)."],
 	[&"ship_rise", "Up button", "Press the pilot's UP button."],
 	[&"ship_sink", "Down button", "Press the pilot's DOWN button."],
 	[&"ship_launch", "Pilot launch", "Press the pilot's LAUNCH button."],
