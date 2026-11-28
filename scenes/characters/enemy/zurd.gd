@@ -378,6 +378,18 @@ func get_speed_factor() -> float:
 	return pow(size, -size_slowdown)
 
 
+## The director's Threat factor: 0 at Threat 0 (and with no director), 1 at Threat 5.
+func get_threat_factor() -> float:
+	return director.get_threat_factor() if director else 0.0
+
+
+## How fast it hunts while Hostile: its own hunting speed, rising with the Threat Level to its role's
+## [member ZurdRole.full_threat_hunt_boost] times that at Threat 5.
+func get_hunting_speed() -> float:
+	var boost := role.full_threat_hunt_boost if role else 1.0
+	return movement_component.hunting_speed * lerpf(1.0, boost, get_threat_factor())
+
+
 ## Makes it [param new_size] (1 is the Zurd as built), at most [member max_size] (Zurd Core Design Doc
 ## §12.4). Its mesh, body, mouth, hit area and labels scale together, its speeds fall with size and
 ## the swats that drive it off rise. The body node itself stays unscaled: Godot advises against
@@ -449,7 +461,12 @@ func _physics_process(delta: float) -> void:
 	if _target and mouth_component.is_eating():
 		movement_component.process_eating(self, _target, mouth_component.get_mouth_position(), delta)
 	elif _target:
-		movement_component.process_hunt(self, _target, delta, -1.0 if is_hostile or caught else movement_component.feeding_speed)
+		var hunt_speed := movement_component.feeding_speed
+		if is_hostile:
+			hunt_speed = get_hunting_speed()
+		elif caught:
+			hunt_speed = -1.0
+		movement_component.process_hunt(self, _target, delta, hunt_speed)
 	else:
 		_process_home(delta)
 

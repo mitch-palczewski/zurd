@@ -53,6 +53,9 @@ enum Home {
 ## How far around its home it roams: a Shadow's spot, a Sentinel's landmark without a sculpture.
 ## A Grazer roams around its pack's middle, as far as the director's pack_radius.
 @export var home_radius: float = 40.0
+## Its hunting speed at Threat 5, as a multiple of its own; it rises with the Threat Level from ×1 at
+## Threat 0 (plan 2026-11-28-tougher-zurds-variants, Blend 1).
+@export var full_threat_hunt_boost: float = 1.5
 
 @export_group("Shadow")
 ## How far from the ship its spot is (min, max): the boldest nearest.
