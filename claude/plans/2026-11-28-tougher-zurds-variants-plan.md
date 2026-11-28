@@ -180,3 +180,43 @@ A test of swatting skill.
 13. **Look:** what colour should a latched Zurd show? The current colours: red is Hostile, purple is
     eating. *Proposed: Hostile red with a quick pulse, so it's clear it's draining you.*
 - **Built note (Blend 1):** a Hostile Zurd only goes for the ship when it has nothing to eat; objects come first. Ramming can't knock a latched Zurd off (it rides at a fixed spot, so the ship never hits it); a swat can.
+
+## Blend 1: playtest (2026-11-28)
+
+- The user played `ek-test-0d3d85a`: "feels great". On to Blend 2.
+
+## Blend 2: detailed questions (answered 2026-11-28: all proposals accepted)
+
+**Branch**
+14. Blend 2 goes on a new branch `tinker/zurds-raiders`, from the pushed `e8c096a`, without Thieves.
+    Its build is `ek-raiders`. *Proposed: yes, as the plan says.*
+
+**A3: harder to drive off** (all scaled by Threat, today's values at Threat 0)
+15. *Proposed:*
+    - bold Zurds take 2–4 swats at Threat 0, rising to 3–5 at Threat 5
+    - stuns go from 2 s to 1.2 s
+    - away time goes from 20 s to 12 s
+    - timid Zurds still flee at one swat
+
+**A4: wider interest**
+16. *Proposed:* Grazer sight goes from 150 m to 220 m, and pack hunt radius from 250 m to 350 m. Only
+    Grazers change.
+
+**B6: pack raids**
+17. **Trigger:** when one Grazer in a pack turns Hostile, should its packmates turn Hostile too, or
+    join the raid while staying Passive? *Proposed: they turn Hostile. The chance is the Threat factor,
+    rolled once per raid.*
+18. **Target:** *Proposed:* the raid goes for the largest sculpture within the pack's hunt radius.
+    If there's none, it goes for loose objects as usual.
+19. **Pieces:** each raider claims a different piece of that sculpture, using the existing claims.
+    Should raiders ignore loose objects until the sculpture is gone? *Proposed: yes.*
+20. **Ending:** the raid ends when the sculpture is gone or every raider has been driven off or has
+    calmed. *Proposed: yes.*
+21. **Look:** should raiders show anything beyond Hostile red? *Proposed: no, red is enough.*
+
+**B9: flanking**
+22. **Who:** *Proposed:* any Hostile Zurd heading for a sculpture that's on screen.
+23. **Path:** *Proposed:* it first flies to a point just outside the camera's view, beside the
+    sculpture. Then it dives straight in once it's within 40 m.
+24. **Chance:** *Proposed:* a chance of the Threat factor per approach, so at Threat 0 they fly
+    straight in as today.
