@@ -58,6 +58,14 @@ const CHEAT_CATALOG := "res://data/object_catalog.tres"
 ## Neighbours it already pushed into this far before growing stay.
 @export var growth_break_depth: float = 0.1
 
+@export_group("Detaching")
+## Every this many seconds, each sculpture that hasn't changed for [member detach_settle_time] lets go
+## of the object added to it last, which floats off loose (plan
+## 2026-11-28-detach-grazing-markers-strafe). A sculpture down to one object breaks up. Clouds never
+## lose objects. 0 turns detaching off.
+@export var detach_interval: float = 20.0
+@export var detach_settle_time: float = 30.0
+
 @export_group("Cloud")
 ## Length of the white burst settling into the cloud look when a mass becomes a cloud. What a cloud
 ## does after forming (rising, the gyre) is [CloudSky]'s.
@@ -74,16 +82,24 @@ var _became_this_batch: Dictionary = {}
 ## Objects just launched, which can't stick yet -> the physics frame they can. Untyped keys, because
 ## an object may have been freed.
 var _launch_grace: Dictionary = {}
+## Detaching: each sculpture -> [its part count, game time it last changed]. Untyped keys, because a
+## mass may have been freed. Game time and seconds to the next detach.
+var _mass_changes: Dictionary = {}
+var _time: float = 0.0
+var _detach_left: float = 0.0
 
 
 func _ready() -> void:
 	ObjectTracker.object_registered.connect(_on_object_registered)
 	EventBus.eat_requested.connect(_on_eat_requested)
 	EventBus.object_launched.connect(_on_object_launched)
+	_detach_left = detach_interval
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_time += delta
 	_update_launch_grace()
+	_update_detaching(delta)
 	if _requests.is_empty():
 		return
 	var batch := _requests
@@ -141,6 +157,45 @@ func _make_cheat_sculpture(at: Vector3) -> SculptureMass:
 
 func request_break_off(piece: MassPiece) -> void:
 	_requests.append(_process_break_off.bind(piece))
+
+
+## Seconds since [param mass] last gained or lost an object, as far as detaching knows (0 for one it
+## hasn't seen yet).
+func get_unchanged_time(mass: SculptureMass) -> float:
+	var record: Array = _mass_changes.get(mass, [])
+	return _time - float(record[1]) if not record.is_empty() else 0.0
+
+
+## Notes every sculpture's changes, and every [member detach_interval] lets each one left unchanged
+## for [member detach_settle_time] go of its last-added object. Its own detaching doesn't count as a
+## change, so a settled sculpture keeps shedding one object per interval.
+func _update_detaching(delta: float) -> void:
+	if detach_interval <= 0.0:
+		return
+	var live: Array[SculptureMass] = []
+	for node in get_tree().get_nodes_in_group(SculptureMass.GROUP):
+		var mass := node as SculptureMass
+		if not _is_live_mass(mass) or mass.is_cloud:
+			continue
+		live.append(mass)
+		var count := mass.get_part_count()
+		var record: Array = _mass_changes.get(mass, [])
+		if record.is_empty() or int(record[0]) != count:
+			_mass_changes[mass] = [count, _time]
+	for mass in _mass_changes.keys():
+		if not is_instance_valid(mass) or not live.has(mass):
+			_mass_changes.erase(mass)
+	_detach_left = minf(_detach_left, detach_interval) - delta
+	if _detach_left > 0.0:
+		return
+	_detach_left = detach_interval
+	for mass in live:
+		if get_unchanged_time(mass) < detach_settle_time or mass.pieces.is_empty():
+			continue
+		var piece: MassPiece = mass.pieces[-1]
+		_process_break_off(piece)
+		if is_instance_valid(mass) and not mass.is_queued_for_deletion():
+			_mass_changes[mass] = [mass.get_part_count(), _mass_changes[mass][1]]
 
 
 # ==============================================================================
