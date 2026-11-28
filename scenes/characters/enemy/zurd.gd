@@ -69,6 +69,12 @@ const CRUISE_GROUND_CHECK := 0.5
 ## Seconds a Hostile bite takes at Threat 5; at Threat 0 it takes the mouth's eat_duration (plan
 ## 2026-11-28-tougher-zurds-variants, Blend 1).
 @export var full_threat_bite_time: float = 1.75
+## At Threat 5 (plan 2026-11-28-tougher-zurds-variants, Blends 2 and 3): the swats that drive off a bold
+## Zurd (min, max by boldness), a swat's stun and the time a driven-off Zurd stays away. Each moves
+## there from its Threat 0 value as the Threat Level rises. A timid Zurd still flees at one swat.
+@export var full_threat_bold_swats: Vector2i = Vector2i(3, 5)
+@export var full_threat_stun_time: float = 1.2
+@export var full_threat_away_time: float = 12.0
 
 @export_group("Ship Attack")
 ## A Hostile Zurd with nothing to eat that can see the ship may go for it (plan
@@ -86,7 +92,8 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var latch_cooldown: float = 12.0
 ## Seconds between its bumps while latched.
 @export var bump_interval: float = 1.5
-## Sideways shove of a bump (m/s) and its shake (seconds, metres), at Threat 5.
+## A bump at Threat 5 (scaled by the Threat factor), while latched (Blend 1) or charging (Blend 3): a
+## shove (m/s) and a shake (seconds, metres).
 @export var bump_speed: float = 6.0
 @export var bump_shake_time: float = 0.3
 @export var bump_shake_size: float = 0.15
@@ -94,12 +101,6 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var let_go_speed: float = 30.0
 ## Pulses per second of its red while latched.
 @export var latch_pulse_rate: float = 3.0
-## At Threat 5 (plan 2026-11-28-tougher-zurds-variants, Blend 2): the swats that drive off a bold
-## Zurd (min, max by boldness), a swat's stun and the time a driven-off Zurd stays away. Each moves
-## there from its Threat 0 value as the Threat Level rises. A timid Zurd still flees at one swat.
-@export var full_threat_bold_swats: Vector2i = Vector2i(3, 5)
-@export var full_threat_stun_time: float = 1.2
-@export var full_threat_away_time: float = 12.0
 
 @export_group("Flanking")
 ## A Hostile Zurd heading for a sculpture on screen may flank it (plan
@@ -114,6 +115,30 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var flank_margin: float = 15.0
 ## Seconds between updates of the flank point as the view moves.
 @export var flank_refresh: float = 1.0
+
+@export_group("Ship Charge")
+## A Hostile Zurd with nothing to eat that can see the ship may charge it (plan
+## 2026-11-28-tougher-zurds-variants, Blend 3): every this many seconds it tries, with a chance of the
+## Threat factor, while the director allows another charger. The bump is the Ship Attack group's.
+@export var charge_roll_interval: float = 2.0
+## It bumps the ship once it's this close (plus its own body radius).
+@export var charge_reach: float = 15.0
+## After a bump it bounces back this far from the ship, then may charge again after the cooldown.
+@export var bounce_back_distance: float = 60.0
+@export var charge_cooldown: float = 8.0
+
+@export_group("Dodging")
+## A Zurd that isn't timid may dodge a swat volley heading at it (plan
+## 2026-11-28-tougher-zurds-variants, Blend 3), with a chance per volley of its boldness times the
+## Threat factor: once a projectile is this close and on course to hit it...
+@export var dodge_trigger: float = 60.0
+## ...it darts this far plus its own body radius across the volley's path, taking this long.
+## (Built as 60 m / 0.2 s, not the planned 25 m / 0.3 s: a volley reaches a Zurd 50 m away in about a
+## quarter of a second and is some 12 m wide, so the slower, later dart was always hit.)
+@export var dodge_distance: float = 12.0
+@export var dodge_time: float = 0.2
+## Seconds after a dodge before it can dodge again, so a quick second volley can catch it.
+@export var dodge_cooldown: float = 2.0
 
 @export_group("Hits")
 ## Boldness below which a Zurd is timid: one swat drives it off and calms it.
@@ -314,6 +339,18 @@ var _flanking: bool = false
 var _flank_point: Vector3 = Vector3.ZERO
 var _flank_target: Node3D = null
 var _flank_refresh_left: float = 0.0
+## Ship charge: charging, bouncing back after a bump, seconds to its next try and before it may try
+## again.
+var _charging: bool = false
+var _bouncing_back: bool = false
+var _charge_roll_left: float = 0.0
+var _charge_wait: float = 0.0
+## Dodging: its dart's velocity and seconds left, seconds before it can dodge again, and the last
+## volley it decided on (it decides once per volley).
+var _dodge_velocity: Vector3 = Vector3.ZERO
+var _dodge_left: float = 0.0
+var _dodge_wait: float = 0.0
+var _dodge_volley: int = -1
 ## Its own overlay, recoloured as its behaviour changes.
 var _look_material: StandardMaterial3D
 ## Seconds until a hit counts again.
@@ -517,6 +554,8 @@ func _physics_process(delta: float) -> void:
 		hostile_time += delta
 	_hit_cooldown_left -= delta
 	_ship_attack_wait = maxf(_ship_attack_wait - delta, 0.0)
+	_charge_wait = maxf(_charge_wait - delta, 0.0)
+	_dodge_wait = maxf(_dodge_wait - delta, 0.0)
 	_follow_threat()
 	anger.update(delta)
 	_update_hostility()
@@ -557,6 +596,11 @@ func _physics_process(delta: float) -> void:
 	if _latched:
 		_process_latched(delta)
 		return
+	if _dodge_left > 0.0 or _check_dodge():
+		_dodge_left -= delta
+		velocity = _dodge_velocity
+		move_and_slide()
+		return
 
 	_look_timer -= delta
 	if _look_timer <= 0.0 or not ObjectTracker.is_trackable(_target):
@@ -565,8 +609,11 @@ func _physics_process(delta: float) -> void:
 		_target = _choose_target()
 	if _target:
 		_ship_attack = false
+		_charging = false
+		_bouncing_back = false
 	else:
 		_update_ship_attack(delta)
+		_update_charge(delta)
 
 	var caught := _target != null and _target == _caught
 	var eat_speed := mouth_component.eat_duration / maxf(passive_eat_time, 0.01)
@@ -592,6 +639,8 @@ func _physics_process(delta: float) -> void:
 		movement_component.process_hunt(self, _target, delta, hunt_speed)
 	elif _ship_attack:
 		_process_ship_attack(delta)
+	elif _charging or _bouncing_back:
+		_process_charge(delta)
 	else:
 		_process_home(delta)
 
@@ -961,6 +1010,120 @@ static func _is_near_view(camera: Camera3D, at: Vector3, margin: float) -> bool:
 	return true
 
 
+## True while it darts aside from a swat volley.
+func is_dodging() -> bool:
+	return _dodge_left > 0.0
+
+
+## Looks for a swat projectile about to hit it, from a volley it hasn't decided on yet, and decides
+## once for that volley whether to dodge it: a chance of its boldness times the Threat factor; never
+## for a timid Zurd. Returns true when it starts a dodge.
+func _check_dodge() -> bool:
+	if _dodge_wait > 0.0 or temperament.is_timid(timid_below):
+		return false
+	var reach := get_body_radius() + 2.0
+	for node in get_tree().get_nodes_in_group(SwatProjectile.GROUP):
+		var projectile := node as SwatProjectile
+		if projectile == null or projectile.volley == _dodge_volley:
+			continue
+		var course := projectile.get_velocity()
+		var offset := global_position - projectile.global_position
+		if course.length_squared() < 0.01 or offset.length() > dodge_trigger or course.dot(offset) <= 0.0:
+			continue
+		var along := course.normalized()
+		var miss := offset - along * offset.dot(along)
+		if miss.length() > reach:
+			continue
+		_dodge_volley = projectile.volley
+		if randf() >= temperament.boldness * get_threat_factor():
+			return false
+		# Away from the volley's middle, across its path.
+		var middle := Vector3.ZERO
+		var count := 0
+		for other in get_tree().get_nodes_in_group(SwatProjectile.GROUP):
+			if other is SwatProjectile and (other as SwatProjectile).volley == projectile.volley:
+				middle += (other as SwatProjectile).global_position
+				count += 1
+		var from_middle := global_position - middle / maxf(count, 1)
+		var side := from_middle - along * from_middle.dot(along)
+		if side.length_squared() < 0.01:
+			side = along.cross(Vector3.UP)
+			if side.length_squared() < 0.01:
+				side = Vector3.RIGHT
+			side *= 1.0 if randf() < 0.5 else -1.0
+		_dodge_velocity = side.normalized() * (dodge_distance + get_body_radius()) / maxf(dodge_time, 0.01)
+		_dodge_left = dodge_time
+		_dodge_wait = dodge_cooldown
+		return true
+	return false
+
+
+## True while it charges the ship.
+func is_charging() -> bool:
+	return _charging
+
+
+## True while it bounces back from the ship after a bump.
+func is_bouncing_back() -> bool:
+	return _bouncing_back
+
+
+## Ship charge (plan 2026-11-28-tougher-zurds-variants, Blend 3): a Hostile Zurd with nothing to eat
+## that can see the ship tries every [member charge_roll_interval], with a chance of the Threat factor,
+## while the director allows another charger.
+func _update_charge(delta: float) -> void:
+	if not is_hostile or is_calming:
+		_charging = false
+		return
+	if _charging or _bouncing_back:
+		return
+	_charge_roll_left -= delta
+	if _charge_roll_left > 0.0 or _charge_wait > 0.0:
+		return
+	_charge_roll_left = charge_roll_interval
+	var ship := _get_ship()
+	if ship == null or director == null or not director.may_charge_ship() or not can_see(ship.global_position):
+		return
+	_charging = randf() < get_threat_factor()
+
+
+## Flies at the ship and bumps it once close, then bounces back [member bounce_back_distance] from it.
+func _process_charge(delta: float) -> void:
+	var ship := _get_ship() as PlayerShip
+	if ship == null:
+		_end_charge()
+		_process_home(delta)
+		return
+	var away := global_position - ship.global_position
+	away.y = 0.0
+	if away.length_squared() < 0.01:
+		away = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+	away = away.normalized()
+	var distance := global_position.distance_to(ship.global_position)
+	if _bouncing_back:
+		if distance >= bounce_back_distance:
+			_bouncing_back = false
+			return
+		movement_component.process_fly_to(self, ship.global_position + away * (bounce_back_distance + 10.0), movement_component.hunting_speed, delta, ship.velocity)
+		return
+	if distance <= charge_reach + get_body_radius():
+		var factor := get_threat_factor()
+		ship.flight_controller.knock(-away * bump_speed * factor, bump_shake_time, bump_shake_size * factor)
+		_charging = false
+		_bouncing_back = true
+		_charge_wait = charge_cooldown
+		return
+	movement_component.process_fly_to(self, ship.global_position, movement_component.hunting_speed, delta, ship.velocity)
+
+
+## Stops a charge or a bounce back; a stopped charge still waits its cooldown.
+func _end_charge() -> void:
+	if _charging:
+		_charge_wait = charge_cooldown
+	_charging = false
+	_bouncing_back = false
+
+
 ## A cloud formed where it can see it (Zurd Core Design Doc §12.5): it drops its target and its
 ## hostility (its anger falls to the calm threshold) and chases the cloud for [member chase_time],
 ## bouncing off it, then gives up and goes home. [param body_radius] is the cloud's radius in its
@@ -1277,6 +1440,7 @@ func _tumble(delta: float) -> void:
 
 func _drop_target() -> void:
 	_end_ship_attack()
+	_end_charge()
 	_target = null
 	_look_timer = 0.0
 	if director:
@@ -1291,6 +1455,7 @@ func _set_state(hostile: bool) -> void:
 		return
 	if not hostile:
 		_end_ship_attack()
+		_end_charge()
 	is_hostile = hostile
 	hostile_time = 0.0
 	_look_timer = 0.0
@@ -1339,9 +1504,22 @@ func _forget_freed(memory: Dictionary) -> void:
 			memory.erase(obj)
 
 
+## Back from being driven off. With a chance of the Threat factor it holds a grudge (plan
+## 2026-11-28-tougher-zurds-variants, Blend 3): it comes back Hostile, and a Grazer turns one packmate
+## Hostile with it.
 func _come_back() -> void:
 	swats = 0
 	_update_health_bar()
+	if randf() < get_threat_factor():
+		provoke()
+		if director and pack_index >= 0:
+			director.rally_packmate(self)
+
+
+## Turns it Hostile now, its anger raised to the hostile threshold. A driven-off Zurd ignores it.
+func provoke() -> void:
+	anger.value = maxf(anger.value, anger.hostile_threshold)
+	set_hostile(true)
 
 
 func _get_ship() -> Node3D:

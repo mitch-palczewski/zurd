@@ -97,8 +97,8 @@ const CONTROLS: Array[StringName] = [
 @export var bank_ease_time: float = 0.6
 
 @export_group("Knocks")
-## How fast a knock's push fades (per second). A Zurd bumping the ship knocks it (plan
-## 2026-11-28-tougher-zurds-variants, Blend 1).
+## How fast a knock's push fades (per second). A Zurd latched onto the ship (Blend 1) or charging it
+## (Blend 3) knocks it (plan 2026-11-28-tougher-zurds-variants).
 @export var knock_slowdown: float = 4.0
 
 @export_group("Collision Interaction")
