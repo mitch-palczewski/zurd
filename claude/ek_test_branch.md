@@ -67,14 +67,16 @@ describe.
   remap your own hardware, is in [ek_test_controls.md](ek_test_controls.md).
 - **The launch pedestal** always shows the next object.
   - Launches are random by default.
-  - The bumpers step up through the objects and the triggers step down, on release.
-  - Hold any bumper or trigger 0.8 s to lock in the object shown, and again to unlock it. Launch only
-    launches.
+  - RB steps up through the objects and LB steps down, on release.
+  - Hold either bumper 0.8 s to lock in the object shown, and again to unlock it. Launch only launches.
+- **Strafing (2026-11-28):** the triggers slide the ship sideways, LT left and RT right (Z / C on the
+  keyboard), at up to 25 m/s.
 - The cockpit floor leans up to 10° into turns. The view stays level.
 - A minimal HUD:
   - A compass N rides a faint arc along the top of the view.
-  - Small yellow diamonds on the frame's edge point to off-screen sculptures holding objects you
-    launched. They're fainter up close.
+  - Small yellow diamonds mark sculptures holding objects you launched. They float just above a
+    sculpture on screen, and sit on the frame's edge pointing to one off screen. They're fainter up
+    close.
 - **Launch stamina** replaces the launch cooldown:
   - Each launch adds 13 to a meter, and each swat adds 6. The meter drains steadily.
   - Filling the meter locks launching for 5 s. The ship's bottom pulses red, and swats are limited to
@@ -83,6 +85,11 @@ describe.
 
 **Sculptures and clouds**
 - The sculpture flashes yellow for 0.1 s when an object you launched joins it.
+- **Sculptures shed objects (2026-11-28):** every 20 s, a sculpture left unchanged for 30 s lets go of
+  the object added last, so old sculptures (and their markers) slowly clear. Clouds keep everything.
+- **Calm Zurds graze (2026-11-28):** a calm Zurd eats every loose object it sees once the object has been
+  loose for 20 s, so the world slowly cleans up while fresh launches still have time to join a
+  sculpture.
 - **Cloud payoff:** when a cloud forms, the whole world pulses super-saturated three times (0.4 s on,
   0.4 s off).
 - **Cloud blast:** Zurds within 300 m are knocked away. Calm Grazers stay. The rest drift away dazed for
