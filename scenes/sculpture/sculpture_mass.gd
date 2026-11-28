@@ -26,8 +26,6 @@ var is_cloud: bool = false
 ## stays true even if those objects are eaten later. The HUD marks only these masses
 ## (plan 2026-11-26-compass-cloud-marker-and-bank).
 var has_launched_object: bool = false
-## The soft halo around the whole sculpture (plan 2026-11-27-controls-closeness-toughness-glow).
-var glow: SculptureGlow
 
 var _material: ShaderMaterial
 ## This mass's copy of [member cloud_material]; null until it becomes a cloud.
@@ -45,11 +43,6 @@ func _ready() -> void:
 	else:
 		push_warning("SculptureMass: No blend_material assigned; fused objects lose their look.")
 		_material = ShaderMaterial.new()
-
-	glow = SculptureGlow.new()
-	glow.name = "Glow"
-	glow.mass = self
-	add_child(glow)
 
 	if manager and manager.debug_labels:
 		_debug_label = Label3D.new()

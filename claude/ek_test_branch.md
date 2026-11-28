@@ -59,9 +59,6 @@ the reasoning and the values chosen.
 
 **Sculptures and clouds**
 - The sculpture flashes yellow for 0.1 s when an object you launched joins it.
-- Objects sit 10% closer (centre to centre) to what they stick to.
-- Every sculpture has a soft white glow around it that pulses slowly between 12% and 20% opacity.
-- A combined object (matching objects grown into one) takes Zurds 15% longer to bite.
 - **Cloud payoff:** when a cloud forms, the whole world pulses super-saturated three times (0.4 s on,
   0.4 s off).
 - **Cloud blast:** Zurds within 300 m are knocked away. Calm Grazers stay. The rest drift away dazed for

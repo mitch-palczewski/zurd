@@ -1,6 +1,10 @@
 # New controls, tighter sculptures, tougher combined objects, sculpture glow
 
-Experimental EK test build (`tinker/pursuit-zurds`), not merged into `main`. **Status: built 2026-11-27.**
+Experimental EK test build (`tinker/pursuit-zurds`), not merged into `main`. **Status: built 2026-11-27, then mostly reverted the same day.** Only the 8BitDo remapping (part 1)
+and its doc stay. A playtest found the glow and the 10% closeness changed the physics too much, so
+parts 2–4 (closeness, combined toughness, glow) were taken out, with their tests. The sculpture code is
+back to how it was before this plan. The break-off fix described below went with it, since it only
+existed for the closeness.
 
 **As built:**
 - **Break-off after growth:** pulling objects closer made neighbours overlap from the start, so a piece
