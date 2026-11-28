@@ -26,7 +26,6 @@ SceneChanger="*uid://c528xbe7n10ya"
 ObjectTracker="*uid://wcc6noo546rd"
 Controllers="*res://scripts/autoload/controllers.gd"
 Graphics="*res://scripts/autoload/graphics.gd"
-Blends="*res://scripts/autoload/blends.gd"
 
 [display]
 

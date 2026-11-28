@@ -44,7 +44,7 @@ func _process(_delta: float) -> void:
 	var watched := settled.filter(func(mass: SculptureMass) -> bool: return zurds.any(func(zurd: Zurd) -> bool: return zurd.home_sculpture == mass)).size()
 
 	var lines := PackedStringArray([
-		"ZURDS (testing)   blend: %s" % Blends.get_blend_name(),
+		"ZURDS (testing)",
 		"threat  %s %d/%d   score %d   pursuit %d/%d" % [
 			_bar(_director.get_threat_level() / float(ZurdThreat.MAX_LEVEL)),
 			_director.get_threat_level(), ZurdThreat.MAX_LEVEL, roundi(_director.get_threat_score()),

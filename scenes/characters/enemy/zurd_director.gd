@@ -151,12 +151,9 @@ class GrazerPack:
 ## A Hostile Zurd this close to the ship may steal a launch (plan 2026-11-28-tougher-zurds-variants,
 ## Blend 1). The chance is the Threat factor.
 @export var steal_reach: float = 150.0
-## At most this many Zurds latched onto the ship at once.
-@export var max_latched: int = 3
-
-@export_group("Duelists")
-## At most this many Zurds charge the ship at once (plan 2026-11-28-tougher-zurds-variants, Blend 3).
-@export var max_charging: int = 3
+## At most this many Zurds attacking the ship at once, latched or charging, counting those on their way
+## (plan 2026-11-28-final-thieves-duelists).
+@export var max_ship_attackers: int = 3
 
 @export_group("Testing")
 ## Shows the testing HUD (the Zurds nearest the ship and their anger), for playtests.
@@ -324,12 +321,6 @@ func get_threat_factor() -> float:
 	return float(get_threat_level()) / float(ZurdThreat.MAX_LEVEL)
 
 
-## The Threat factor for an option of [param blend] (plan 2026-11-28-blend-menu-buttons): 0 unless that
-## blend is on.
-func get_blend_factor(blend: ZurdBlends.Blend) -> float:
-	return get_threat_factor() if Blends.is_on(blend) else 0.0
-
-
 ## A Zurd back with a grudge brings one more (plan 2026-11-28-tougher-zurds-variants, Blend 3): its
 ## nearest packmate that is calm and around turns Hostile. Returns it, or null if there's none.
 func rally_packmate(zurd: Zurd) -> Zurd:
@@ -351,12 +342,6 @@ func get_charging_count() -> int:
 		if zurd.is_charging():
 			count += 1
 	return count
-
-
-## True while another Zurd may charge the ship: the Threat has risen and fewer than
-## [member max_charging] are charging.
-func may_charge_ship() -> bool:
-	return get_blend_factor(ZurdBlends.Blend.DUELISTS) > 0.0 and get_charging_count() < max_charging
 
 
 func get_threat_score() -> float:
@@ -748,6 +733,21 @@ func _on_object_launched(obj: RigidBody3D) -> void:
 	_try_steal(obj, ship)
 
 
+## How many Zurds are attacking the ship: going for it to latch on, latched, or charging it.
+func get_ship_attacker_count() -> int:
+	var count := 0
+	for zurd in get_zurds():
+		if zurd.is_attacking_ship() or zurd.is_latched() or zurd.is_charging():
+			count += 1
+	return count
+
+
+## True while another Zurd may attack the ship: the Threat has risen and fewer than
+## [member max_ship_attackers] are attacking it.
+func may_attack_ship() -> bool:
+	return get_threat_factor() > 0.0 and get_ship_attacker_count() < max_ship_attackers
+
+
 ## How many Zurds are latched onto the ship.
 func get_latched_count() -> int:
 	var count := 0
@@ -757,17 +757,11 @@ func get_latched_count() -> int:
 	return count
 
 
-## True while another Zurd may latch onto the ship: the Threat has risen and fewer than
-## [member max_latched] are latched.
-func may_attack_ship() -> bool:
-	return get_blend_factor(ZurdBlends.Blend.THIEVES) > 0.0 and get_latched_count() < max_latched
-
-
 ## A launch may be stolen (plan 2026-11-28-tougher-zurds-variants, Blend 1): with a chance of the
 ## Threat factor, the nearest Hostile Zurd within [member steal_reach] of the ship goes for it. One
 ## thief per object.
 func _try_steal(obj: RigidBody3D, ship: Node3D) -> void:
-	var factor := get_blend_factor(ZurdBlends.Blend.THIEVES)
+	var factor := get_threat_factor()
 	if not is_instance_valid(obj) or factor <= 0.0 or randf() >= factor:
 		return
 	var thief: Zurd = null

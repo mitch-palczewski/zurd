@@ -77,10 +77,11 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var full_threat_away_time: float = 12.0
 
 @export_group("Ship Attack")
-## A Hostile Zurd with nothing to eat that can see the ship may go for it (plan
-## 2026-11-28-tougher-zurds-variants, Blend 1): every this many seconds it tries, with a chance of the
-## Threat factor.
+## A Hostile Zurd with nothing to eat that can see the ship may attack it (plan
+## 2026-11-28-final-thieves-duelists): every this many seconds it tries, with a chance of the Threat factor.
 @export var ship_attack_roll_interval: float = 2.0
+## The chance an attack is a latch (Thieves) rather than a charge (Duelists).
+@export_range(0.0, 1.0) var latch_chance: float = 0.5
 ## It latches on once it's this close to the ship (plus its own body radius).
 @export var latch_distance: float = 15.0
 ## Launch stamina it adds to the ship's meter per second while latched, at Threat 5 (scaled by the
@@ -103,10 +104,8 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var latch_pulse_rate: float = 3.0
 
 @export_group("Ship Charge")
-## A Hostile Zurd with nothing to eat that can see the ship may charge it (plan
-## 2026-11-28-tougher-zurds-variants, Blend 3): every this many seconds it tries, with a chance of the
-## Threat factor, while the director allows another charger. The bump is the Ship Attack group's.
-@export var charge_roll_interval: float = 2.0
+## A charge (plan 2026-11-28-tougher-zurds-variants, Blend 3), one of the two ship attacks. The bump is the
+## Ship Attack group's.
 ## It bumps the ship once it's this close (plus its own body radius).
 @export var charge_reach: float = 15.0
 ## After a bump it bounces back this far from the ship, then may charge again after the cooldown.
@@ -317,11 +316,9 @@ var _ship_roll_left: float = 0.0
 var _ship_attack_wait: float = 0.0
 ## The Threat factor it last followed (see [method _follow_threat]).
 var _threat_seen: float = 0.0
-## Ship charge: charging, bouncing back after a bump, seconds to its next try and before it may try
-## again.
+## Ship charge: charging, bouncing back after a bump, and seconds before it may attack again.
 var _charging: bool = false
 var _bouncing_back: bool = false
-var _charge_roll_left: float = 0.0
 var _charge_wait: float = 0.0
 ## Dodging: its dart's velocity and seconds left, seconds before it can dodge again, and the last
 ## volley it decided on (it decides once per volley).
@@ -463,22 +460,11 @@ func get_threat_factor() -> float:
 	return director.get_threat_factor() if director else 0.0
 
 
-## The Threat factor for an option of [param blend] (plan 2026-11-28-blend-menu-buttons): 0 unless that
-## blend is on, so an option of another blend behaves as it did before the blends.
-func get_blend_factor(blend: ZurdBlends.Blend) -> float:
-	return get_threat_factor() if Blends.is_on(blend) else 0.0
-
-
-## Harder to drive off is in both Raiders and Duelists.
-func _get_drive_off_factor() -> float:
-	return get_threat_factor() if Blends.is_on(ZurdBlends.Blend.RAIDERS) or Blends.is_on(ZurdBlends.Blend.DUELISTS) else 0.0
-
-
 ## How fast it hunts while Hostile: its own hunting speed, rising with the Threat Level to its role's
 ## [member ZurdRole.full_threat_hunt_boost] times that at Threat 5.
 func get_hunting_speed() -> float:
 	var boost := role.full_threat_hunt_boost if role else 1.0
-	return movement_component.hunting_speed * lerpf(1.0, boost, get_blend_factor(ZurdBlends.Blend.THIEVES))
+	return movement_component.hunting_speed * lerpf(1.0, boost, get_threat_factor())
 
 
 ## How fast its Hostile bites go, as a multiple of the mouth's own [member ZurdMouthComponent.eat_duration]:
@@ -486,7 +472,7 @@ func get_hunting_speed() -> float:
 ## Threat 5. Passive bites and caught food are unchanged.
 func get_hostile_eat_speed() -> float:
 	var own := mouth_component.eat_duration
-	var bite := lerpf(own, minf(full_threat_bite_time, own), get_blend_factor(ZurdBlends.Blend.THIEVES))
+	var bite := lerpf(own, minf(full_threat_bite_time, own), get_threat_factor())
 	return own / maxf(bite, 0.01)
 
 
@@ -503,13 +489,13 @@ func _follow_threat() -> void:
 ## How long a swat stuns it: [member stun_time] at Threat 0, falling to
 ## [member full_threat_stun_time] at Threat 5.
 func get_stun_time() -> float:
-	return lerpf(stun_time, full_threat_stun_time, _get_drive_off_factor())
+	return lerpf(stun_time, full_threat_stun_time, get_threat_factor())
 
 
 ## How long it stays away once driven off: [member away_time] at Threat 0, falling to
 ## [member full_threat_away_time] at Threat 5.
 func get_away_time() -> float:
-	return lerpf(away_time, full_threat_away_time, _get_drive_off_factor())
+	return lerpf(away_time, full_threat_away_time, get_threat_factor())
 
 
 ## Makes it [param new_size] (1 is the Zurd as built), at most [member max_size] (Zurd Core Design Doc
@@ -590,7 +576,6 @@ func _physics_process(delta: float) -> void:
 		_bouncing_back = false
 	else:
 		_update_ship_attack(delta)
-		_update_charge(delta)
 
 	var caught := _target != null and _target == _caught
 	var eat_speed := mouth_component.eat_duration / maxf(passive_eat_time, 0.01)
@@ -812,23 +797,30 @@ func is_latched() -> bool:
 	return _latched
 
 
-## Ship attack (plan 2026-11-28-tougher-zurds-variants, Blend 1): a Hostile Zurd with nothing to eat
-## that can see the ship tries every [member ship_attack_roll_interval], with a chance of the Threat
-## factor, while the director allows another latched Zurd.
+## Ship attacks (plan 2026-11-28-final-thieves-duelists): a Hostile Zurd with nothing to eat that can see
+## the ship tries every [member ship_attack_roll_interval], with a chance of the Threat factor, while the
+## director allows another attacker. Then a coin flip ([member latch_chance]) picks the attack: latching
+## on (it strains the ship's launch stamina and bumps it) or charging (one bump, then it bounces back).
 func _update_ship_attack(delta: float) -> void:
 	if not is_hostile or is_calming:
 		_ship_attack = false
+		_charging = false
 		return
-	if _ship_attack:
+	if _ship_attack or _charging or _bouncing_back:
 		return
 	_ship_roll_left -= delta
-	if _ship_roll_left > 0.0 or _ship_attack_wait > 0.0:
+	if _ship_roll_left > 0.0 or _ship_attack_wait > 0.0 or _charge_wait > 0.0:
 		return
 	_ship_roll_left = ship_attack_roll_interval
 	var ship := _get_ship()
 	if ship == null or director == null or not director.may_attack_ship() or not can_see(ship.global_position):
 		return
-	_ship_attack = randf() < get_blend_factor(ZurdBlends.Blend.THIEVES)
+	if randf() >= get_threat_factor():
+		return
+	if randf() < latch_chance:
+		_ship_attack = true
+	else:
+		_charging = true
 
 
 ## Flies at the ship at its hunting speed, carried along with it, and latches on once close.
@@ -839,10 +831,6 @@ func _process_ship_attack(delta: float) -> void:
 		_process_home(delta)
 		return
 	if global_position.distance_to(ship.global_position) <= latch_distance + get_body_radius():
-		if director and not director.may_attack_ship():
-			_end_ship_attack()
-			_process_home(delta)
-			return
 		_latch(ship)
 		return
 	movement_component.process_fly_to(self, ship.global_position, get_hunting_speed(), delta, ship.velocity)
@@ -917,7 +905,7 @@ func _check_dodge() -> bool:
 		if miss.length() > reach:
 			continue
 		_dodge_volley = projectile.volley
-		if randf() >= temperament.boldness * get_blend_factor(ZurdBlends.Blend.DUELISTS):
+		if randf() >= temperament.boldness * get_threat_factor():
 			return false
 		# Away from the volley's middle, across its path.
 		var middle := Vector3.ZERO
@@ -948,25 +936,6 @@ func is_charging() -> bool:
 ## True while it bounces back from the ship after a bump.
 func is_bouncing_back() -> bool:
 	return _bouncing_back
-
-
-## Ship charge (plan 2026-11-28-tougher-zurds-variants, Blend 3): a Hostile Zurd with nothing to eat
-## that can see the ship tries every [member charge_roll_interval], with a chance of the Threat factor,
-## while the director allows another charger.
-func _update_charge(delta: float) -> void:
-	if not is_hostile or is_calming:
-		_charging = false
-		return
-	if _charging or _bouncing_back:
-		return
-	_charge_roll_left -= delta
-	if _charge_roll_left > 0.0 or _charge_wait > 0.0:
-		return
-	_charge_roll_left = charge_roll_interval
-	var ship := _get_ship()
-	if ship == null or director == null or not director.may_charge_ship() or not can_see(ship.global_position):
-		return
-	_charging = randf() < get_blend_factor(ZurdBlends.Blend.DUELISTS)
 
 
 ## Flies at the ship and bumps it once close, then bounces back [member bounce_back_distance] from it.
@@ -1036,7 +1005,7 @@ func _apply_anger_settings() -> void:
 ## Swats that drive it off: by boldness, plus one per [member growth_per_swat] it has grown since it
 ## spawned. A timid Zurd still flees at the first.
 func _update_drive_off_swats() -> void:
-	var factor := _get_drive_off_factor()
+	var factor := get_threat_factor()
 	var swat_range := Vector2i(roundi(lerpf(bold_swats.x, full_threat_bold_swats.x, factor)), roundi(lerpf(bold_swats.y, full_threat_bold_swats.y, factor)))
 	drive_off_swats = temperament.get_drive_off_swats(timid_below, swat_range)
 	if growth_per_swat > 0.0 and not temperament.is_timid(timid_below):
@@ -1388,7 +1357,7 @@ func _forget_freed(memory: Dictionary) -> void:
 func _come_back() -> void:
 	swats = 0
 	_update_health_bar()
-	if randf() < get_blend_factor(ZurdBlends.Blend.DUELISTS):
+	if randf() < get_threat_factor():
 		provoke()
 		if director and pack_index >= 0:
 			director.rally_packmate(self)
