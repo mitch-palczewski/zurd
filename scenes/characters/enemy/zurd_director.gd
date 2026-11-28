@@ -332,6 +332,12 @@ func get_threat_factor() -> float:
 	return float(get_threat_level()) / float(ZurdThreat.MAX_LEVEL)
 
 
+## The Threat factor for an option of [param blend] (plan 2026-11-28-blend-menu-buttons): 0 unless that
+## blend is on.
+func get_blend_factor(blend: ZurdBlends.Blend) -> float:
+	return get_threat_factor() if Blends.is_on(blend) else 0.0
+
+
 ## A Zurd back with a grudge brings one more (plan 2026-11-28-tougher-zurds-variants, Blend 3): its
 ## nearest packmate that is calm and around turns Hostile. Returns it, or null if there's none.
 func rally_packmate(zurd: Zurd) -> Zurd:
@@ -358,7 +364,7 @@ func get_charging_count() -> int:
 ## True while another Zurd may charge the ship: the Threat has risen and fewer than
 ## [member max_charging] are charging.
 func may_charge_ship() -> bool:
-	return get_threat_factor() > 0.0 and get_charging_count() < max_charging
+	return get_blend_factor(ZurdBlends.Blend.DUELISTS) > 0.0 and get_charging_count() < max_charging
 
 
 func get_threat_score() -> float:
@@ -496,7 +502,7 @@ func _on_raid_check(node: Node3D, hostile: bool) -> void:
 		return
 	if get_raid(zurd.pack_index):
 		return
-	var factor := get_threat_factor()
+	var factor := get_blend_factor(ZurdBlends.Blend.RAIDERS)
 	if factor <= 0.0 or _rng.randf() >= factor:
 		return
 	var target := find_raid_target(_packs[zurd.pack_index].center, zurd.hunt_radius)
@@ -825,14 +831,14 @@ func get_latched_count() -> int:
 ## True while another Zurd may latch onto the ship: the Threat has risen and fewer than
 ## [member max_latched] are latched.
 func may_attack_ship() -> bool:
-	return get_threat_factor() > 0.0 and get_latched_count() < max_latched
+	return get_blend_factor(ZurdBlends.Blend.THIEVES) > 0.0 and get_latched_count() < max_latched
 
 
 ## A launch may be stolen (plan 2026-11-28-tougher-zurds-variants, Blend 1): with a chance of the
 ## Threat factor, the nearest Hostile Zurd within [member steal_reach] of the ship goes for it. One
 ## thief per object.
 func _try_steal(obj: RigidBody3D, ship: Node3D) -> void:
-	var factor := get_threat_factor()
+	var factor := get_blend_factor(ZurdBlends.Blend.THIEVES)
 	if not is_instance_valid(obj) or factor <= 0.0 or randf() >= factor:
 		return
 	var thief: Zurd = null

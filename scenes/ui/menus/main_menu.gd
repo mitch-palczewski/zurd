@@ -44,12 +44,15 @@ func _ready() -> void:
 			continue
 		var button := Button.new()
 		button.text = entry.label
-		button.pressed.connect(_on_scene_button_pressed.bind(entry.path))
+		button.pressed.connect(_on_scene_button_pressed.bind(entry.path, entry.blend))
 		button_container.add_child(button)
 		_buttons.append(button)
 	SceneChanger.load_failed.connect(_on_load_failed)
 
-func _on_scene_button_pressed(path: String) -> void:
+## Sets the scene's tougher-Zurd blend (none for most), then loads it (plan
+## 2026-11-28-blend-menu-buttons).
+func _on_scene_button_pressed(path: String, blend: ZurdBlends.Blend = ZurdBlends.Blend.NONE) -> void:
+	Blends.set_blend(blend)
 	_set_buttons_disabled(true)
 	SceneChanger.change_scene_async(path)
 

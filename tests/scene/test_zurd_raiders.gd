@@ -172,6 +172,7 @@ func _set_threat(level: int) -> void:
 
 
 func _setup() -> void:
+	Blends.set_blend(ZurdBlends.Blend.RAIDERS)
 	world = await load_world(false)
 	director = get_zurd_director(world)
 	ship = get_ship(world)

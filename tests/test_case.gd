@@ -232,9 +232,10 @@ func get_body_bounds(body: CollisionObject3D) -> AABB:
 # CALLED BY THE RUNNER
 # ==============================================================================
 
-## Runs after every test: disconnects watched signals, releases every input action and frees the
-## loaded worlds.
+## Runs after every test: disconnects watched signals, releases every input action, turns any
+## tougher-Zurd blend off and frees the loaded worlds.
 func _cleanup() -> void:
+	Blends.set_blend(ZurdBlends.Blend.NONE)
 	for connection in _connections:
 		var sig: Signal = connection[0]
 		if sig.get_object() != null and sig.is_connected(connection[1]):

@@ -485,11 +485,22 @@ func get_threat_factor() -> float:
 	return director.get_threat_factor() if director else 0.0
 
 
+## The Threat factor for an option of [param blend] (plan 2026-11-28-blend-menu-buttons): 0 unless that
+## blend is on, so an option of another blend behaves as it did before the blends.
+func get_blend_factor(blend: ZurdBlends.Blend) -> float:
+	return get_threat_factor() if Blends.is_on(blend) else 0.0
+
+
+## Harder to drive off is in both Raiders and Duelists.
+func _get_drive_off_factor() -> float:
+	return get_threat_factor() if Blends.is_on(ZurdBlends.Blend.RAIDERS) or Blends.is_on(ZurdBlends.Blend.DUELISTS) else 0.0
+
+
 ## How fast it hunts while Hostile: its own hunting speed, rising with the Threat Level to its role's
 ## [member ZurdRole.full_threat_hunt_boost] times that at Threat 5.
 func get_hunting_speed() -> float:
 	var boost := role.full_threat_hunt_boost if role else 1.0
-	return movement_component.hunting_speed * lerpf(1.0, boost, get_threat_factor())
+	return movement_component.hunting_speed * lerpf(1.0, boost, get_blend_factor(ZurdBlends.Blend.THIEVES))
 
 
 ## How fast its Hostile bites go, as a multiple of the mouth's own [member ZurdMouthComponent.eat_duration]:
@@ -497,7 +508,7 @@ func get_hunting_speed() -> float:
 ## Threat 5. Passive bites and caught food are unchanged.
 func get_hostile_eat_speed() -> float:
 	var own := mouth_component.eat_duration
-	var bite := lerpf(own, minf(full_threat_bite_time, own), get_threat_factor())
+	var bite := lerpf(own, minf(full_threat_bite_time, own), get_blend_factor(ZurdBlends.Blend.THIEVES))
 	return own / maxf(bite, 0.01)
 
 
@@ -512,7 +523,7 @@ func _follow_threat() -> void:
 	_update_health_bar()
 	_apply_threat_sight()
 	if director and pack_index >= 0:
-		hunt_radius = lerpf(director.pack_hunt_radius, director.full_threat_pack_hunt_radius, factor)
+		hunt_radius = lerpf(director.pack_hunt_radius, director.full_threat_pack_hunt_radius, get_blend_factor(ZurdBlends.Blend.RAIDERS))
 
 
 ## Its sight radius: its role's, widening to the role's full_threat_sight_radius at Threat 5.
@@ -520,19 +531,19 @@ func _apply_threat_sight() -> void:
 	if not sight_component or not role:
 		return
 	var widest := role.full_threat_sight_radius if role.full_threat_sight_radius > 0.0 else role.sight_radius
-	sight_component.sight_radius = lerpf(role.sight_radius, widest, get_threat_factor())
+	sight_component.sight_radius = lerpf(role.sight_radius, widest, get_blend_factor(ZurdBlends.Blend.RAIDERS))
 
 
 ## How long a swat stuns it: [member stun_time] at Threat 0, falling to
 ## [member full_threat_stun_time] at Threat 5.
 func get_stun_time() -> float:
-	return lerpf(stun_time, full_threat_stun_time, get_threat_factor())
+	return lerpf(stun_time, full_threat_stun_time, _get_drive_off_factor())
 
 
 ## How long it stays away once driven off: [member away_time] at Threat 0, falling to
 ## [member full_threat_away_time] at Threat 5.
 func get_away_time() -> float:
-	return lerpf(away_time, full_threat_away_time, get_threat_factor())
+	return lerpf(away_time, full_threat_away_time, _get_drive_off_factor())
 
 
 ## Makes it [param new_size] (1 is the Zurd as built), at most [member max_size] (Zurd Core Design Doc
@@ -853,7 +864,7 @@ func _update_ship_attack(delta: float) -> void:
 	var ship := _get_ship()
 	if ship == null or director == null or not director.may_attack_ship() or not can_see(ship.global_position):
 		return
-	_ship_attack = randf() < get_threat_factor()
+	_ship_attack = randf() < get_blend_factor(ZurdBlends.Blend.THIEVES)
 
 
 ## Flies at the ship at its hunting speed, carried along with it, and latches on once close.
@@ -962,7 +973,7 @@ func _update_flank(delta: float, caught: bool) -> bool:
 		_flanking = false
 		var camera := get_viewport().get_camera_3d()
 		if is_hostile and not caught and _target is MassPiece and camera and camera.is_position_in_frustum(_target.global_position) \
-				and global_position.distance_to(_target.global_position) > flank_dive_distance and randf() < get_threat_factor():
+				and global_position.distance_to(_target.global_position) > flank_dive_distance and randf() < get_blend_factor(ZurdBlends.Blend.RAIDERS):
 			_flank_point = _find_flank_point(camera, _target.global_position)
 			_flanking = _flank_point.is_finite()
 			_flank_refresh_left = flank_refresh
@@ -1035,7 +1046,7 @@ func _check_dodge() -> bool:
 		if miss.length() > reach:
 			continue
 		_dodge_volley = projectile.volley
-		if randf() >= temperament.boldness * get_threat_factor():
+		if randf() >= temperament.boldness * get_blend_factor(ZurdBlends.Blend.DUELISTS):
 			return false
 		# Away from the volley's middle, across its path.
 		var middle := Vector3.ZERO
@@ -1084,7 +1095,7 @@ func _update_charge(delta: float) -> void:
 	var ship := _get_ship()
 	if ship == null or director == null or not director.may_charge_ship() or not can_see(ship.global_position):
 		return
-	_charging = randf() < get_threat_factor()
+	_charging = randf() < get_blend_factor(ZurdBlends.Blend.DUELISTS)
 
 
 ## Flies at the ship and bumps it once close, then bounces back [member bounce_back_distance] from it.
@@ -1154,7 +1165,7 @@ func _apply_anger_settings() -> void:
 ## Swats that drive it off: by boldness, plus one per [member growth_per_swat] it has grown since it
 ## spawned. A timid Zurd still flees at the first.
 func _update_drive_off_swats() -> void:
-	var factor := get_threat_factor()
+	var factor := _get_drive_off_factor()
 	var swat_range := Vector2i(roundi(lerpf(bold_swats.x, full_threat_bold_swats.x, factor)), roundi(lerpf(bold_swats.y, full_threat_bold_swats.y, factor)))
 	drive_off_swats = temperament.get_drive_off_swats(timid_below, swat_range)
 	if growth_per_swat > 0.0 and not temperament.is_timid(timid_below):
@@ -1510,7 +1521,7 @@ func _forget_freed(memory: Dictionary) -> void:
 func _come_back() -> void:
 	swats = 0
 	_update_health_bar()
-	if randf() < get_threat_factor():
+	if randf() < get_blend_factor(ZurdBlends.Blend.DUELISTS):
 		provoke()
 		if director and pack_index >= 0:
 			director.rally_packmate(self)
