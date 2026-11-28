@@ -71,6 +71,7 @@ func test_grazer_keeps_to_its_pack() -> void:
 	await _setup()
 	# A pack that stays put, so only the Grazer moves.
 	director.pack_speed = 0.0
+	director.patrol_pack_speed = 0.0
 	var pack := director.add_pack(AREA)
 	var grazer := director.spawn_zurd(AREA + Vector3(400.0, 0.0, 0.0))
 	director.join_pack(grazer, pack)
@@ -86,6 +87,7 @@ func test_grazer_keeps_to_its_pack() -> void:
 func test_packs_head_for_loose_objects_they_smell() -> void:
 	await _setup()
 	director.pack_speed = 40.0
+	director.patrol_pack_speed = 40.0
 	var near := director.add_pack(AREA)
 	var other := director.add_pack(AREA + Vector3(0.0, 0.0, 900.0))
 	var food := spawn_object(OTHER, AREA + Vector3(400.0, 60.0, 0.0))
@@ -106,6 +108,7 @@ func test_packs_head_for_loose_objects_they_smell() -> void:
 func test_packs_keep_apart_and_on_the_disc() -> void:
 	await _setup()
 	director.pack_speed = 40.0
+	director.patrol_pack_speed = 40.0
 	director.grazing_radius = 1000.0
 	var first := director.add_pack(Vector3(0.0, 100.0, 0.0))
 	var second := director.add_pack(Vector3(100.0, 100.0, 0.0))
@@ -187,7 +190,7 @@ func test_passive_zurd_feeds_on_loose_objects_it_sees() -> void:
 	check(food_ref.get_ref() == null, "a Passive Zurd goes after a loose object it sees and eats it")
 	check(not zurd.is_hostile, "while staying Passive")
 	check(fastest <= zurd.movement_component.feeding_speed + 0.5, "it goes to it no faster than its feeding_speed (%.1f m/s, feeding speed %.1f)" % [fastest, zurd.movement_component.feeding_speed])
-	check_near(time - eating_from, zurd.passive_eat_time, 1.0, "it eats a bite in passive_eat_time")
+	check_near(time - eating_from, zurd.get_passive_eat_time(), 1.0, "it eats a bite in its Passive bite time (calm_eat_time in a calm world)")
 	check(is_instance_valid(out_of_sight), "it leaves an object out of sight alone")
 
 
@@ -576,7 +579,7 @@ func test_eating_grows_a_zurd_up_to_the_cap() -> void:
 	var zurd := _spawn_still_zurd(AREA)
 	var food := spawn_object(SLAB, _in_mouth(zurd), SMALL)
 	var size := zurd.size
-	check(await wait_until_freed(food, zurd.passive_eat_time + 2.0), "set-up: the Zurd eats an object")
+	check(await wait_until_freed(food, zurd.get_passive_eat_time() + 2.0), "set-up: the Zurd eats an object")
 	check_near(zurd.size, size + zurd.growth_per_bite, 0.0001, "each part it eats grows it by growth_per_bite")
 	var crumb := Node3D.new()
 	for bite in ceili(zurd.max_size / zurd.growth_per_bite) + 5:

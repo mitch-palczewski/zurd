@@ -88,6 +88,14 @@ class GrazerPack:
 ## Seconds between picking a new height to drift to (min, max).
 @export var pack_height_interval: Vector2 = Vector2(8.0, 20.0)
 
+@export_group("Calm Patrol")
+## While the world is calm (Threat 0, no Zurd Hostile; plan 2026-11-28-strafe-and-calm-patrol), packs
+## roam anywhere on the grazing disc at this speed and smell loose objects this far away, and every
+## Sentinel without a sculpture moves on to another landmark every this many seconds.
+@export var patrol_pack_speed: float = 12.0
+@export var patrol_scent: float = 1200.0
+@export var sentinel_patrol_interval: float = 40.0
+
 @export_group("Sculptures")
 ## Parts a sculpture may have before growing it angers the Sentinel watching it, and before a
 ## Hostile Shadow or Sentinel without one goes after it.
@@ -173,6 +181,9 @@ var _mass_changed_at: Dictionary[SculptureMass, float] = {}
 var _claims: Dictionary = {}
 var _packs: Array[GrazerPack] = []
 var _sentinel_timer: float = 0.0
+## Calm patrol: each Sentinel -> the game time it next moves on. Untyped keys, because a Zurd may have
+## been freed.
+var _sentinel_patrol_at: Dictionary = {}
 var _sniff_timer: float = 0.0
 ## The Threat Level; null until [method start_threat].
 var threat: ZurdThreat
@@ -687,10 +698,51 @@ func get_pack_members(index: int) -> Array[Zurd]:
 	return members
 
 
+## True while the world is calm (plan 2026-11-28-strafe-and-calm-patrol): the Threat is at 0 and no Zurd
+## is Hostile. Then packs and idle Sentinels patrol the world and Passive Zurds eat slowly.
+func is_world_calm() -> bool:
+	if get_threat_level() > 0:
+		return false
+	for zurd in get_zurds():
+		if zurd.is_hostile:
+			return false
+	return true
+
+
+## While calm, every Sentinel without a sculpture moves on to another landmark every
+## [member sentinel_patrol_interval] (or, with fewer than two landmarks, to a spot on the grazing disc).
+func _patrol_sentinels(sentinels: Array[Zurd]) -> void:
+	if not is_world_calm():
+		return
+	var landmarks := get_landmarks()
+	for sentinel in sentinels:
+		if sentinel.home_sculpture or sentinel.is_driven_off():
+			continue
+		var due: float = _sentinel_patrol_at.get(sentinel, -1.0)
+		if due < 0.0:
+			_sentinel_patrol_at[sentinel] = _time + sentinel_patrol_interval
+			continue
+		if _time < due:
+			continue
+		_sentinel_patrol_at[sentinel] = _time + sentinel_patrol_interval
+		var others := landmarks.filter(func(landmark: Node3D) -> bool: return landmark != sentinel.home_landmark)
+		if not others.is_empty() and landmarks.size() >= 2:
+			sentinel.home_landmark = others[_rng.randi() % others.size()]
+		else:
+			sentinel.home_landmark = null
+			var angle := _rng.randf() * TAU
+			var spot := Vector3(grazing_center.x, sentinel.global_position.y, grazing_center.y) + Vector3(cos(angle), 0.0, sin(angle)) * grazing_radius * sqrt(_rng.randf())
+			spot.y = maxf(spot.y, _get_ground_height(spot) + spawn_ground_clearance)
+			sentinel.home_point = spot
+	for sentinel in _sentinel_patrol_at.keys():
+		if not is_instance_valid(sentinel):
+			_sentinel_patrol_at.erase(sentinel)
+
+
 ## Gives the Sentinels their homes (Zurd Core Design Doc §12.2). A Sentinel whose sculpture went (a
 ## cloud, or eaten away) goes back to a landmark, or becomes a Grazer if it was an extra. Each settled
 ## sculpture without a Sentinel gets the nearest free one, or a new one up to the cap. Runs every
-## half second; tests call it directly.
+## half second; tests call it directly. While calm, idle Sentinels also patrol.
 func update_sentinels() -> void:
 	var sentinels := get_zurds_with_role(sentinel_role)
 	for sentinel in sentinels:
@@ -717,6 +769,7 @@ func update_sentinels() -> void:
 			free.home_sculpture = mass
 			free.home_landmark = null
 			watched[mass] = true
+	_patrol_sentinels(sentinels)
 
 
 func _on_object_launched(obj: RigidBody3D) -> void:
@@ -844,13 +897,14 @@ func _update_packs(delta: float) -> void:
 			pack.center.y = maxf(pack.center.y, lowest)
 			pack.height = maxf(pack.height, lowest)
 			pack.height_goal = maxf(pack.height_goal, lowest)
+	var speed := patrol_pack_speed if is_world_calm() else pack_speed
 	for pack in _packs:
 		pack.roam_left -= delta
-		if not pack.smells_food and pack_speed > 0.0:
+		if not pack.smells_food and speed > 0.0:
 			_drift_height(pack, delta)
 		var to_goal := pack.goal - pack.center
 		var move := Vector3.ZERO
-		if to_goal.length() > maxf(pack_speed * delta, 1.0):
+		if to_goal.length() > maxf(speed * delta, 1.0):
 			move = to_goal.normalized()
 		elif not pack.smells_food:
 			# Reached the spot it roamed to: it picks another at the next sniff.
@@ -864,7 +918,7 @@ func _update_packs(delta: float) -> void:
 			if distance < pack_spacing:
 				var away := offset / distance if distance > 0.01 else Vector3.RIGHT.rotated(Vector3.UP, _rng.randf() * TAU)
 				move += away * (1.0 - distance / pack_spacing) * 4.0
-		pack.center = pack.center + move.limit_length(1.0) * pack_speed * delta
+		pack.center = pack.center + move.limit_length(1.0) * speed * delta
 		if not pack.follows_ship:
 			pack.center = _onto_disc(pack.center)
 	for zurd in get_zurds_with_role(grazer_role):
@@ -889,7 +943,7 @@ func _drift_height(pack: GrazerPack, delta: float) -> void:
 ## long, a new spot within its scent.
 func _sniff(pack: GrazerPack, loose: Array[RigidBody3D]) -> void:
 	var food: RigidBody3D = null
-	var food_distance := pack_scent
+	var food_distance := patrol_scent if is_world_calm() else pack_scent
 	for obj in loose:
 		var distance := _flat_distance(pack.center, obj.global_position)
 		if distance > food_distance or _is_nearer_another_pack(pack, obj.global_position, distance):
@@ -923,11 +977,15 @@ func _pick_roam_spot(pack: GrazerPack) -> Vector3:
 	if pack.follows_ship and ship:
 		return _pick_neighbour_spot(pack, ship.global_position)
 	var level := Vector3(pack.center.x, pack.height, pack.center.z)
+	var calm := is_world_calm()
 	var best := level
 	var best_room := -INF
 	for attempt in 6:
 		var angle := _rng.randf() * TAU
 		var spot := _onto_disc(level + Vector3(cos(angle), 0.0, sin(angle)) * pack_scent * sqrt(_rng.randf()))
+		if calm:
+			# Patrolling: anywhere on the disc.
+			spot = Vector3(grazing_center.x, level.y, grazing_center.y) + Vector3(cos(angle), 0.0, sin(angle)) * grazing_radius * sqrt(_rng.randf())
 		var room := INF
 		for other in _packs:
 			if other != pack and not other.follows_ship:

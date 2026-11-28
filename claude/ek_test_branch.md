@@ -33,6 +33,9 @@ describe.
 - Rounds are harder: 12 Grazers in 4 packs, clouds need 25 objects, Zurds turn Hostile at anger 0.55.
 - **Never alone:** one Grazer pack follows the ship, and Grazers return quickly after a cloud blast, so
   the world never feels empty.
+- **Calm patrols (2026-11-28):** while the world is calm (Threat 0, no Zurd Hostile), Grazer packs roam
+  the whole grazing area at 12 m/s and smell loose objects 1200 m away, and Sentinels with no sculpture to
+  watch move to another landmark every 40 s. Calm Zurds eat slowly: a bite takes 5 s instead of 3.
 - **Colour shows behaviour**, with no bars over Zurds:
 
   | Colour | Meaning |

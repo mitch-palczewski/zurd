@@ -2,7 +2,7 @@
 
 EK test branch `tinker/pursuit-zurds`, not merged into `main`. Don't push until asked.
 
-Status: approved 2026-11-28.
+Status: approved and built 2026-11-28 (strafing `e724249`, calm patrols in the next commit). Not pushed.
 
 ## Context
 
