@@ -33,6 +33,55 @@ func test_hostile_bites_get_faster_as_the_threat_rises() -> void:
 	check_near(bite, grazer.full_threat_bite_time, 0.01, "at Threat 5 it takes full_threat_bite_time")
 
 
+func test_at_full_threat_a_hostile_zurd_steals_a_launch() -> void:
+	await _setup()
+	_set_threat(5)
+	var far := _hostile_zurd(Vector3(-director.steal_reach - 60.0, 0.0, 0.0))
+	var thief := _hostile_zurd(Vector3(90.0, 10.0, -40.0))
+	await wait_physics(2)
+	var obj := _launch()
+	check(thief.is_stealing() and thief.get_target() == obj, "the nearest Hostile Zurd goes for the launch")
+	check(not far.is_stealing(), "one beyond steal_reach doesn't")
+	var eaten := watch(EventBus.object_eaten)
+	check(await wait_until_freed(obj, 15.0), "it eats it")
+	check(eaten.any(func(args: Array) -> bool: return args[0] == thief), "the thief ate it")
+	check(not thief.is_stealing(), "and stops stealing")
+
+
+func test_at_threat_0_launches_are_not_stolen() -> void:
+	await _setup()
+	var zurd := _hostile_zurd(Vector3(60.0, 0.0, -40.0))
+	await wait_physics(2)
+	_launch()
+	check(not zurd.is_stealing(), "no steal at Threat 0")
+
+
+func test_a_calm_zurd_never_steals() -> void:
+	await _setup()
+	_set_threat(5)
+	var zurd := director.spawn_zurd(ship.global_position + Vector3(60.0, 0.0, -40.0))
+	await wait_physics(2)
+	_launch()
+	check(not zurd.is_hostile and not zurd.is_stealing(), "only Hostile Zurds steal")
+
+
+## A Hostile Grazer at [param offset] from the ship, kept Hostile for the test.
+func _hostile_zurd(offset: Vector3) -> Zurd:
+	var zurd := director.spawn_zurd(ship.global_position + offset)
+	zurd.hostile_cooldown = 1000.0
+	zurd.anger.value = 1.0
+	zurd.set_hostile(true)
+	return zurd
+
+
+## Launches a random object from the ship and returns it.
+func _launch() -> RigidBody3D:
+	var launched: Array = []
+	listen(EventBus.object_launched, func(obj: RigidBody3D) -> void: launched.append(obj))
+	(ship.get_node(^"LaunchMuzzle") as LaunchObjectComponent).launch_object(null)
+	return launched[-1] if not launched.is_empty() else null
+
+
 ## Puts the Threat at [param level], held there: no decay and no Pursuit waves.
 func _set_threat(level: int) -> void:
 	var threat := director.threat

@@ -147,6 +147,11 @@ class GrazerPack:
 ## spot just out of view, [member grazer_return_distance] from the ship.
 @export var neighbour_catch_up_distance: float = 600.0
 
+@export_group("Thieves")
+## A Hostile Zurd this close to the ship may steal a launch (plan 2026-11-28-tougher-zurds-variants,
+## Blend 1). The chance is the Threat factor.
+@export var steal_reach: float = 150.0
+
 @export_group("Testing")
 ## Shows the testing HUD (the Zurds nearest the ship and their anger), for playtests.
 @export var show_testing_hud: bool = true
@@ -688,7 +693,7 @@ func update_sentinels() -> void:
 			watched[mass] = true
 
 
-func _on_object_launched(_obj: RigidBody3D) -> void:
+func _on_object_launched(obj: RigidBody3D) -> void:
 	var ship := _get_ship()
 	if ship == null:
 		return
@@ -699,6 +704,27 @@ func _on_object_launched(_obj: RigidBody3D) -> void:
 			seen = true
 	if seen and threat:
 		threat.add(threat.launch_score)
+	_try_steal(obj, ship)
+
+
+## A launch may be stolen (plan 2026-11-28-tougher-zurds-variants, Blend 1): with a chance of the
+## Threat factor, the nearest Hostile Zurd within [member steal_reach] of the ship goes for it. One
+## thief per object.
+func _try_steal(obj: RigidBody3D, ship: Node3D) -> void:
+	var factor := get_threat_factor()
+	if not is_instance_valid(obj) or factor <= 0.0 or randf() >= factor:
+		return
+	var thief: Zurd = null
+	var nearest := steal_reach
+	for zurd in get_zurds():
+		if not zurd.can_steal():
+			continue
+		var distance := zurd.global_position.distance_to(ship.global_position)
+		if distance <= nearest:
+			thief = zurd
+			nearest = distance
+	if thief:
+		thief.steal_object(obj)
 
 
 ## A new cloud (Zurd Core Design Doc §12.5): every Zurd that can see it gives chase, except those

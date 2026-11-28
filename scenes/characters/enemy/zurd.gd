@@ -250,6 +250,8 @@ var _has_cruise: bool = false
 var _cruise_ground_left: float = 0.0
 ## A launched object thrown to it, which it eats before anything else.
 var _caught: Node3D = null
+## True while the caught object is a launch it's stealing and hasn't reached yet.
+var _stealing: bool = false
 ## Its own overlay, recoloured as its behaviour changes.
 var _look_material: StandardMaterial3D
 ## Seconds until a hit counts again.
@@ -472,11 +474,15 @@ func _physics_process(delta: float) -> void:
 	elif is_hostile:
 		eat_speed = get_hostile_eat_speed()
 	mouth_component.set_target(_target, eat_speed)
+	if _stealing and (not caught or mouth_component.is_eating()):
+		_stealing = false
 	if _target and mouth_component.is_eating():
 		movement_component.process_eating(self, _target, mouth_component.get_mouth_position(), delta)
 	elif _target:
 		var hunt_speed := movement_component.feeding_speed
-		if is_hostile:
+		if _stealing:
+			hunt_speed = swoop_speed * get_speed_factor()
+		elif is_hostile:
 			hunt_speed = get_hunting_speed()
 		elif caught:
 			hunt_speed = -1.0
@@ -645,6 +651,31 @@ func catch_object(obj: RigidBody3D) -> void:
 	obj.linear_velocity = velocity
 	if director:
 		director.claim(self, obj, true)
+
+
+## True when it may steal a launch: Hostile, not driven off or chasing a cloud, and not already
+## eating something thrown to it.
+func can_steal() -> bool:
+	return is_hostile and not is_driven_off() and not is_chasing_cloud() and not ObjectTracker.is_trackable(_caught)
+
+
+## Steals the freshly launched [param obj] (plan 2026-11-28-tougher-zurds-variants, Blend 1): it
+## claims it, flies at it at [member swoop_speed] and eats it like food thrown to it, which calms it a
+## little.
+func steal_object(obj: RigidBody3D) -> void:
+	if not can_steal() or not ObjectTracker.is_trackable(obj):
+		return
+	_drop_target()
+	_caught = obj
+	_target = obj
+	_stealing = true
+	if director:
+		director.claim(self, obj, true)
+
+
+## True while it flies at a launch it's stealing, until it starts eating it.
+func is_stealing() -> bool:
+	return _stealing and ObjectTracker.is_trackable(_caught)
 
 
 ## A cloud formed where it can see it (Zurd Core Design Doc §12.5): it drops its target and its
