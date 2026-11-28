@@ -3,6 +3,10 @@ extends "res://tests/test_case.gd"
 ## Blend 2, "Raiders" (plan 2026-11-28-tougher-zurds-variants): Zurds that press the sculptures
 ## harder as the Threat Level rises. The world has no terrain; the ship hovers at a height of 100 m.
 
+const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
+const OTHER := "res://scenes/objects/rigid/GEO_Stock_06_rigid.tscn"
+const THIRD := "res://scenes/objects/rigid/GEO_Stock_05_rigid.tscn"
+
 var world: Node3D
 var director: ZurdDirector
 var ship: PlayerShip
@@ -42,6 +46,84 @@ func test_grazers_see_and_hunt_wider_as_the_threat_rises() -> void:
 	check(grazer.sight_component.sight_radius > sight, "at Threat 5 it sees farther")
 	check(grazer.hunt_radius > hunt, "and its pack hunts wider")
 	check_equal(shadow.sight_component.sight_radius, shadow_sight, "other roles see as far as before")
+
+
+func test_at_full_threat_a_pack_raids_its_largest_sculpture() -> void:
+	await _setup()
+	var area := ship.global_position + Vector3(200.0, 0.0, 0.0)
+	var small := await _make_sculpture(area + Vector3(-30.0, 0.0, 20.0), 2)
+	var big := await _make_sculpture(area + Vector3(30.0, 0.0, -20.0), 4)
+	_set_threat(5)
+	var members := _make_pack(area, 3)
+	await wait_physics(2)
+	members[0].anger.value = 1.0
+	members[0].set_hostile(true)
+	var pack := members[0].pack_index
+	check(director.get_raid(pack) == big, "one Grazer turning Hostile sends its pack to raid the largest sculpture")
+	check(members.all(func(zurd: Zurd) -> bool: return zurd.is_hostile and zurd.get_raid() == big), "every packmate turns Hostile and joins")
+	var on_it := await wait_until(func() -> bool: return members.all(func(zurd: Zurd) -> bool: return zurd.get_target() is MassPiece and (zurd.get_target() as MassPiece).mass == big), 5.0)
+	check(on_it, "each goes for a piece of it")
+	check(is_instance_valid(small) and small.get_part_count() == 2, "the smaller sculpture is left alone")
+
+
+func test_a_raid_ends_when_its_sculpture_is_gone() -> void:
+	await _setup()
+	var area := ship.global_position + Vector3(200.0, 0.0, 0.0)
+	var mass := await _make_sculpture(area, 3)
+	_set_threat(5)
+	var members := _make_pack(area, 2)
+	await wait_physics(2)
+	director.start_raid(members[0].pack_index, mass)
+	check(members.all(func(zurd: Zurd) -> bool: return zurd.is_raiding()), "set-up: raiding")
+	mass.queue_free()
+	await wait_physics(3)
+	check(director.get_raid(members[0].pack_index) == null, "the raid ends")
+	check(members.all(func(zurd: Zurd) -> bool: return not zurd.is_raiding()), "and its members leave it")
+
+
+func test_at_threat_0_packs_dont_raid() -> void:
+	await _setup()
+	var area := ship.global_position + Vector3(200.0, 0.0, 0.0)
+	await _make_sculpture(area, 3)
+	var members := _make_pack(area, 3)
+	await wait_physics(2)
+	members[0].anger.value = 1.0
+	members[0].set_hostile(true)
+	check(director.get_raid(members[0].pack_index) == null, "no raid at Threat 0")
+	check(not members[1].is_hostile and not members[2].is_hostile, "packmates stay as they were")
+
+
+## A pack of [param count] Grazers at [param center], held still and calm.
+func _make_pack(center: Vector3, count: int) -> Array[Zurd]:
+	var index := director.add_pack(center)
+	var members: Array[Zurd] = []
+	for i in count:
+		var zurd := director.spawn_zurd(center + Vector3(i * 12.0, 0.0, 10.0), director.grazer_role)
+		director.join_pack(zurd, index)
+		zurd.anger.value = 0.0
+		zurd.hostile_cooldown = 1000.0
+		members.append(zurd)
+	return members
+
+
+func _make_sculpture(at: Vector3, parts: int) -> SculptureMass:
+	var fused := watch(EventBus.object_fused)
+	var first := spawn_object(SLAB, at)
+	var second := spawn_beside(OTHER, first, Vector3.DOWN)
+	_hit(first, second)
+	await wait_physics(2)
+	var mass: SculptureMass = fused[-1][0]
+	var models := [THIRD, SLAB, OTHER]
+	for i in range(2, parts):
+		var extra := spawn_beside(models[(i - 2) % models.size()], mass, Vector3.UP)
+		_hit(extra, mass)
+		await wait_physics(2)
+	return mass
+
+
+func _hit(body: RigidBody3D, other: Node) -> void:
+	for i in get_mass_manager(world).hits_to_fuse:
+		body.body_entered.emit(other)
 
 
 ## Puts the Threat at [param level], held there: no decay and no Pursuit waves.

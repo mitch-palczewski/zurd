@@ -255,6 +255,8 @@ var _cruise_ground_left: float = 0.0
 var _caught: Node3D = null
 ## The Threat factor it last followed (see [method _follow_threat]).
 var _threat_seen: float = 0.0
+## The sculpture its pack is raiding, or null.
+var _raid_mass: SculptureMass = null
 ## Its own overlay, recoloured as its behaviour changes.
 var _look_material: StandardMaterial3D
 ## Seconds until a hit counts again.
@@ -666,6 +668,33 @@ func catch_object(obj: RigidBody3D) -> void:
 		director.claim(self, obj, true)
 
 
+## Joins its pack's raid on [param mass] (plan 2026-11-28-tougher-zurds-variants, Blend 2): it turns
+## Hostile and goes for a piece of the sculpture, ignoring loose objects until the raid ends. A
+## driven-off Zurd or one chasing a cloud stays out of it.
+func join_raid(mass: SculptureMass) -> void:
+	if is_driven_off() or is_chasing_cloud():
+		return
+	_raid_mass = mass
+	anger.value = maxf(anger.value, anger.hostile_threshold)
+	set_hostile(true)
+	_look_timer = 0.0
+
+
+func leave_raid() -> void:
+	_raid_mass = null
+	_look_timer = 0.0
+
+
+## True while it's in its pack's raid.
+func is_raiding() -> bool:
+	return is_instance_valid(_raid_mass)
+
+
+## The sculpture it's raiding, or null.
+func get_raid() -> SculptureMass:
+	return _raid_mass if is_raiding() else null
+
+
 ## A cloud formed where it can see it (Zurd Core Design Doc §12.5): it drops its target and its
 ## hostility (its anger falls to the calm threshold) and chases the cloud for [member chase_time],
 ## bouncing off it, then gives up and goes home. [param body_radius] is the cloud's radius in its
@@ -776,6 +805,10 @@ func _find_hostile_target(is_free: Callable) -> Node3D:
 					return piece
 			return sight_component.find_hostile_target(global_position, tolerated, is_free)
 		_:
+			if is_raiding():
+				# Its own piece if one is free, else any: the whole pack swarms the sculpture.
+				var raided := sight_component.find_piece_of(_raid_mass, global_position, is_free)
+				return raided if raided else sight_component.find_piece_of(_raid_mass, global_position)
 			return sight_component.find_area_target(global_position, pack_center, maxf(hunt_radius, pack_radius), is_free)
 
 
