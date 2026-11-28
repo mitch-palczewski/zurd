@@ -51,9 +51,9 @@ them.
   shown, wrapping around. A step happens when you **release** the button.
   - In Random, the object you step to fires once, then Random carries on.
   - While locked, it becomes the locked object.
-- **Locking an object:** **hold any bumper or trigger (or J / L) for 1 s.** The object on the pedestal
+- **Locking an object:** **hold any bumper or trigger (or J / L) for 0.8 s.** The object on the pedestal
   is locked in, and that hold doesn't step. A thin gold ring appears around the pedestal, and every
-  launch fires that object. **Hold a bumper or trigger for 1 s again** to unlock and go back to Random.
+  launch fires that object. **Hold a bumper or trigger for 0.8 s again** to unlock and go back to Random.
 - **Launch only launches.** Holding it does nothing more. (From 2026-11-27 to 2026-11-28, holding launch
   locked the object.)
 - **Layout changed on 2026-11-27:** before that date RB and RT both stepped back, LB and LT both stepped

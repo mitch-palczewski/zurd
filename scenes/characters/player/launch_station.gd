@@ -37,7 +37,7 @@ extends Node
 
 @export_group("Timing")
 ## Seconds a previous / next button must be held to lock the selection, or to unlock it.
-@export var lock_hold_time: float = 1.0
+@export var lock_hold_time: float = 0.8
 
 ## The shown object: an index among the launcher's catalog objects
 ## ([method LaunchObjectComponent.get_object_scene]), or -1 when the catalog has none.

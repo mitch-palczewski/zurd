@@ -85,3 +85,7 @@ fails on `5104ac5` without this change (2 of 3 runs).
    **Answer: c.**
 3. **Unlocking:** does the same 1 s hold unlock back to Random, rolling a new object?
    **Answer: yes.**
+
+## Tuning after playtest (2026-11-28)
+
+- The lock hold went from 1.0 s to **0.8 s** (`lock_hold_time`), at the user's request.

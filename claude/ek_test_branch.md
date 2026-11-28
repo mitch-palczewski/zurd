@@ -52,7 +52,7 @@ describe.
 - **The launch pedestal** always shows the next object.
   - Launches are random by default.
   - The bumpers step up through the objects and the triggers step down, on release.
-  - Hold any bumper or trigger 1 s to lock in the object shown, and again to unlock it. Launch only
+  - Hold any bumper or trigger 0.8 s to lock in the object shown, and again to unlock it. Launch only
     launches.
 - The cockpit floor leans up to 10° into turns. The view stays level.
 - A minimal HUD:
