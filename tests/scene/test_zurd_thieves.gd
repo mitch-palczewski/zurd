@@ -65,6 +65,66 @@ func test_a_calm_zurd_never_steals() -> void:
 	check(not zurd.is_hostile and not zurd.is_stealing(), "only Hostile Zurds steal")
 
 
+func test_at_full_threat_a_hostile_zurd_latches_on_strains_and_bumps() -> void:
+	await _setup()
+	_set_threat(5)
+	ship.stamina.recover_rate = 0.0
+	var zurd := _hostile_zurd(Vector3(60.0, 0.0, -60.0))
+	var latched := await wait_until(func() -> bool: return zurd.is_latched(), 10.0)
+	if not check(latched, "with nothing to eat it goes for the ship and latches on"):
+		return
+	check(zurd.global_position.distance_to(ship.global_position) <= zurd.latch_distance + zurd.get_body_radius() + 0.5, "close to the ship")
+	var shook := await wait_until(func() -> bool: return ship.flight_controller.is_shaking(), 3.0)
+	check(shook, "it bumps the ship")
+	var offset := ship.to_local(zurd.global_position)
+	ship.global_position += Vector3(20.0, 0.0, 0.0)
+	await wait_physics(2)
+	check(ship.to_local(zurd.global_position).distance_to(offset) < 1.0, "it rides along with the ship")
+	await wait_seconds(1.0)
+	check(ship.stamina.value > 0.0, "it fills the launch stamina meter")
+
+
+func test_a_latched_zurd_lets_go_after_its_time_and_waits() -> void:
+	await _setup()
+	_set_threat(5)
+	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0))
+	zurd.latch_time = 0.5
+	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
+		return
+	check(await wait_until(func() -> bool: return not zurd.is_latched(), 2.0), "it lets go after latch_time")
+	await wait_seconds(1.0)
+	check(not zurd.is_latched() and not zurd.is_attacking_ship(), "and doesn't come straight back")
+
+
+func test_a_swat_knocks_a_latched_zurd_off() -> void:
+	await _setup()
+	_set_threat(5)
+	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0))
+	zurd.drive_off_swats = 3
+	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
+		return
+	zurd.take_swat(Vector3.RIGHT * 20.0)
+	check(not zurd.is_latched() and zurd.is_stunned(), "a swat knocks it off, stunned")
+
+
+func test_only_max_latched_zurds_latch_at_once() -> void:
+	await _setup()
+	_set_threat(5)
+	director.max_latched = 1
+	var first := _hostile_zurd(Vector3(40.0, 0.0, -40.0))
+	var second := _hostile_zurd(Vector3(-40.0, 0.0, -40.0))
+	await wait_until(func() -> bool: return first.is_latched() or second.is_latched(), 10.0)
+	await wait_seconds(2.0)
+	check_equal(director.get_latched_count(), 1, "one latched Zurd at most")
+
+
+func test_at_threat_0_zurds_leave_the_ship_alone() -> void:
+	await _setup()
+	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0))
+	await wait_seconds(3.0)
+	check(not zurd.is_attacking_ship() and not zurd.is_latched(), "no ship attack at Threat 0")
+
+
 ## A Hostile Grazer at [param offset] from the ship, kept Hostile for the test.
 func _hostile_zurd(offset: Vector3) -> Zurd:
 	var zurd := director.spawn_zurd(ship.global_position + offset)

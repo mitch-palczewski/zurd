@@ -123,6 +123,18 @@ func spend_swat() -> bool:
 	return true
 
 
+## Fills the meter by [param amount] from outside the ship: a Zurd latched onto it (plan
+## 2026-11-28-tougher-zurds-variants, Blend 1). Filling it exhausts the ship, as a launch would.
+func add_strain(amount: float) -> void:
+	if amount <= 0.0 or is_exhausted:
+		return
+	value = minf(value + amount, max_stamina)
+	if value >= max_stamina:
+		is_exhausted = true
+		_exhaust_left = exhaust_time
+		_swat_wait_left = exhausted_swat_interval
+
+
 ## Advances the recovery by [param delta] seconds.
 func update(delta: float) -> void:
 	var step := delta

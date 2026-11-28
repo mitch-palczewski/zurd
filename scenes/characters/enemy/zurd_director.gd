@@ -151,6 +151,8 @@ class GrazerPack:
 ## A Hostile Zurd this close to the ship may steal a launch (plan 2026-11-28-tougher-zurds-variants,
 ## Blend 1). The chance is the Threat factor.
 @export var steal_reach: float = 150.0
+## At most this many Zurds latched onto the ship at once.
+@export var max_latched: int = 3
 
 @export_group("Testing")
 ## Shows the testing HUD (the Zurds nearest the ship and their anger), for playtests.
@@ -705,6 +707,21 @@ func _on_object_launched(obj: RigidBody3D) -> void:
 	if seen and threat:
 		threat.add(threat.launch_score)
 	_try_steal(obj, ship)
+
+
+## How many Zurds are latched onto the ship.
+func get_latched_count() -> int:
+	var count := 0
+	for zurd in get_zurds():
+		if zurd.is_latched():
+			count += 1
+	return count
+
+
+## True while another Zurd may latch onto the ship: the Threat has risen and fewer than
+## [member max_latched] are latched.
+func may_attack_ship() -> bool:
+	return get_threat_factor() > 0.0 and get_latched_count() < max_latched
 
 
 ## A launch may be stolen (plan 2026-11-28-tougher-zurds-variants, Blend 1): with a chance of the

@@ -69,6 +69,31 @@ const CRUISE_GROUND_CHECK := 0.5
 ## 2026-11-28-tougher-zurds-variants, Blend 1).
 @export var full_threat_bite_time: float = 1.75
 
+@export_group("Ship Attack")
+## A Hostile Zurd with nothing to eat that can see the ship may go for it (plan
+## 2026-11-28-tougher-zurds-variants, Blend 1): every this many seconds it tries, with a chance of the
+## Threat factor.
+@export var ship_attack_roll_interval: float = 2.0
+## It latches on once it's this close to the ship (plus its own body radius).
+@export var latch_distance: float = 15.0
+## Launch stamina it adds to the ship's meter per second while latched, at Threat 5 (scaled by the
+## Threat factor).
+@export var latch_strain: float = 8.0
+## Seconds it holds on before letting go by itself.
+@export var latch_time: float = 8.0
+## Seconds after it lets go (or is knocked off) before it may go for the ship again.
+@export var latch_cooldown: float = 12.0
+## Seconds between its bumps while latched.
+@export var bump_interval: float = 1.5
+## Sideways shove of a bump (m/s) and its shake (seconds, metres), at Threat 5.
+@export var bump_speed: float = 6.0
+@export var bump_shake_time: float = 0.3
+@export var bump_shake_size: float = 0.15
+## How fast it pushes off when it lets go (m/s).
+@export var let_go_speed: float = 30.0
+## Pulses per second of its red while latched.
+@export var latch_pulse_rate: float = 3.0
+
 @export_group("Hits")
 ## Boldness below which a Zurd is timid: one swat drives it off and calms it.
 @export_range(0.0, 1.0) var timid_below: float = 0.3
@@ -252,6 +277,15 @@ var _cruise_ground_left: float = 0.0
 var _caught: Node3D = null
 ## True while the caught object is a launch it's stealing and hasn't reached yet.
 var _stealing: bool = false
+## Ship attack: going for the ship, latched on (its spot in the ship's space), seconds left to hold
+## on, to the next bump, to its next try, and before it may try again.
+var _ship_attack: bool = false
+var _latched: bool = false
+var _latch_offset: Vector3 = Vector3.ZERO
+var _latch_left: float = 0.0
+var _bump_left: float = 0.0
+var _ship_roll_left: float = 0.0
+var _ship_attack_wait: float = 0.0
 ## Its own overlay, recoloured as its behaviour changes.
 var _look_material: StandardMaterial3D
 ## Seconds until a hit counts again.
@@ -424,6 +458,7 @@ func _physics_process(delta: float) -> void:
 	if is_hostile:
 		hostile_time += delta
 	_hit_cooldown_left -= delta
+	_ship_attack_wait = maxf(_ship_attack_wait - delta, 0.0)
 	anger.update(delta)
 	_update_hostility()
 	_report_anger()
@@ -460,12 +495,19 @@ func _physics_process(delta: float) -> void:
 	if _chase_left > 0.0:
 		_process_cloud_chase(delta)
 		return
+	if _latched:
+		_process_latched(delta)
+		return
 
 	_look_timer -= delta
 	if _look_timer <= 0.0 or not ObjectTracker.is_trackable(_target):
 		_look_timer = sight_component.look_interval
 		_notice_mess()
 		_target = _choose_target()
+	if _target:
+		_ship_attack = false
+	else:
+		_update_ship_attack(delta)
 
 	var caught := _target != null and _target == _caught
 	var eat_speed := mouth_component.eat_duration / maxf(passive_eat_time, 0.01)
@@ -487,6 +529,8 @@ func _physics_process(delta: float) -> void:
 		elif caught:
 			hunt_speed = -1.0
 		movement_component.process_hunt(self, _target, delta, hunt_speed)
+	elif _ship_attack:
+		_process_ship_attack(delta)
 	else:
 		_process_home(delta)
 
@@ -656,7 +700,7 @@ func catch_object(obj: RigidBody3D) -> void:
 ## True when it may steal a launch: Hostile, not driven off or chasing a cloud, and not already
 ## eating something thrown to it.
 func can_steal() -> bool:
-	return is_hostile and not is_driven_off() and not is_chasing_cloud() and not ObjectTracker.is_trackable(_caught)
+	return is_hostile and not is_driven_off() and not is_chasing_cloud() and not _latched and not ObjectTracker.is_trackable(_caught)
 
 
 ## Steals the freshly launched [param obj] (plan 2026-11-28-tougher-zurds-variants, Blend 1): it
@@ -676,6 +720,96 @@ func steal_object(obj: RigidBody3D) -> void:
 ## True while it flies at a launch it's stealing, until it starts eating it.
 func is_stealing() -> bool:
 	return _stealing and ObjectTracker.is_trackable(_caught)
+
+
+## True while it flies at the ship to latch on.
+func is_attacking_ship() -> bool:
+	return _ship_attack
+
+
+## True while it's latched onto the ship.
+func is_latched() -> bool:
+	return _latched
+
+
+## Ship attack (plan 2026-11-28-tougher-zurds-variants, Blend 1): a Hostile Zurd with nothing to eat
+## that can see the ship tries every [member ship_attack_roll_interval], with a chance of the Threat
+## factor, while the director allows another latched Zurd.
+func _update_ship_attack(delta: float) -> void:
+	if not is_hostile or is_calming:
+		_ship_attack = false
+		return
+	if _ship_attack:
+		return
+	_ship_roll_left -= delta
+	if _ship_roll_left > 0.0 or _ship_attack_wait > 0.0:
+		return
+	_ship_roll_left = ship_attack_roll_interval
+	var ship := _get_ship()
+	if ship == null or director == null or not director.may_attack_ship() or not can_see(ship.global_position):
+		return
+	_ship_attack = randf() < get_threat_factor()
+
+
+## Flies at the ship at its hunting speed, carried along with it, and latches on once close.
+func _process_ship_attack(delta: float) -> void:
+	var ship := _get_ship() as PlayerShip
+	if ship == null:
+		_ship_attack = false
+		_process_home(delta)
+		return
+	if global_position.distance_to(ship.global_position) <= latch_distance + get_body_radius():
+		if director and not director.may_attack_ship():
+			_end_ship_attack()
+			_process_home(delta)
+			return
+		_latch(ship)
+		return
+	movement_component.process_fly_to(self, ship.global_position, get_hunting_speed(), delta, ship.velocity)
+
+
+func _latch(ship: PlayerShip) -> void:
+	_ship_attack = false
+	_latched = true
+	_latch_offset = ship.global_transform.affine_inverse() * global_position
+	_latch_left = latch_time
+	_bump_left = 0.0
+	velocity = Vector3.ZERO
+
+
+## Latched: it rides along at its spot on the ship, fills its launch stamina meter and bumps it, until
+## it lets go after [member latch_time], or a swat knocks it off.
+func _process_latched(delta: float) -> void:
+	var ship := _get_ship() as PlayerShip
+	if ship == null or not is_hostile:
+		_end_ship_attack()
+		return
+	global_position = ship.global_transform * _latch_offset
+	velocity = ship.velocity
+	var to_ship := ship.global_position - global_position
+	if to_ship.length_squared() > 0.01 and absf(to_ship.normalized().dot(Vector3.UP)) < 0.99:
+		look_at(ship.global_position, Vector3.UP)
+	var factor := get_threat_factor()
+	if ship.stamina:
+		ship.stamina.add_strain(latch_strain * factor * delta)
+	_bump_left -= delta
+	if _bump_left <= 0.0:
+		_bump_left = bump_interval
+		var side := ship.global_basis.x * (1.0 if randf() < 0.5 else -1.0)
+		ship.flight_controller.knock(side * bump_speed * factor, bump_shake_time, bump_shake_size * factor)
+	_latch_left -= delta
+	if _latch_left <= 0.0:
+		_end_ship_attack()
+		velocity = -to_ship.normalized() * let_go_speed if to_ship.length_squared() > 0.01 else Vector3.UP * let_go_speed
+
+
+## Stops going for the ship, or lets go of it, and waits [member latch_cooldown] before trying again.
+func _end_ship_attack() -> void:
+	if not _ship_attack and not _latched:
+		return
+	_ship_attack = false
+	_latched = false
+	_ship_attack_wait = latch_cooldown
 
 
 ## A cloud formed where it can see it (Zurd Core Design Doc §12.5): it drops its target and its
@@ -987,6 +1121,7 @@ func _tumble(delta: float) -> void:
 
 
 func _drop_target() -> void:
+	_end_ship_attack()
 	_target = null
 	_look_timer = 0.0
 	if director:
@@ -999,6 +1134,8 @@ func _set_state(hostile: bool) -> void:
 	is_calming = false
 	if hostile == is_hostile:
 		return
+	if not hostile:
+		_end_ship_attack()
 	is_hostile = hostile
 	hostile_time = 0.0
 	_look_timer = 0.0
@@ -1150,6 +1287,9 @@ func get_look_color() -> Color:
 	if is_driven_off():
 		return driven_off_color
 	var heat := clampf(anger.value / maxf(anger.hostile_threshold, 0.01), 0.0, 1.0)
+	if _latched:
+		var pulse := 0.5 + 0.5 * cos(TAU * latch_pulse_rate * _time)
+		return Color(hostile_color, clampf(hostile_color.a * lerpf(0.4, 1.5, pulse), 0.0, 1.0))
 	if is_hostile:
 		if is_calming:
 			return warmed_color.lerp(hostile_color, 0.5)
