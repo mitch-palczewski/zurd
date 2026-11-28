@@ -49,9 +49,9 @@ static func create_built_in() -> Array[ControllerProfile]:
 		&"ship_reverse": [axis(JOY_AXIS_LEFT_Y, 1.0), button(JOY_BUTTON_DPAD_DOWN)],
 		&"ship_turn_left": [axis(JOY_AXIS_LEFT_X, -1.0), button(JOY_BUTTON_DPAD_LEFT)],
 		&"ship_turn_right": [axis(JOY_AXIS_LEFT_X, 1.0), button(JOY_BUTTON_DPAD_RIGHT)],
-		# The triggers strafe, LT left and RT right (plan 2026-11-28-detach-grazing-markers-strafe).
-		&"ship_strafe_left": [axis(JOY_AXIS_TRIGGER_LEFT, 1.0)],
-		&"ship_strafe_right": [axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)],
+		# The triggers strafe, RT left and LT right (plan 2026-11-28-strafe-and-calm-patrol).
+		&"ship_strafe_left": [axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)],
+		&"ship_strafe_right": [axis(JOY_AXIS_TRIGGER_LEFT, 1.0)],
 		&"ship_rise": [button(JOY_BUTTON_Y)],
 		&"ship_sink": [button(JOY_BUTTON_B)],
 		&"ship_launch": [button(JOY_BUTTON_X)],

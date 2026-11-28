@@ -76,8 +76,8 @@ describe.
   - Launches are random by default.
   - RB steps up through the objects and LB steps down, on release.
   - Hold either bumper 0.8 s to lock in the object shown, and again to unlock it. Launch only launches.
-- **Strafing (2026-11-28):** the triggers slide the ship sideways, LT left and RT right (Z / C on the
-  keyboard), at up to 25 m/s.
+- **Strafing (2026-11-28):** the triggers slide the ship sideways, RT left and LT right (Z / C on the
+  keyboard), at up to 50 m/s.
 - The cockpit floor leans up to 10° into turns. The view stays level.
 - A minimal HUD:
   - A compass N rides a faint arc along the top of the view.

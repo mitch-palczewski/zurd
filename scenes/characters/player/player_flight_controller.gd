@@ -49,7 +49,7 @@ const CONTROLS: Array[StringName] = [
 @export var rise_speed: float = 5.0
 ## Sideways speed at a full strafe input (plan 2026-11-28-detach-grazing-markers-strafe). The triggers
 ## are analog, so a light pull strafes slower. The ship doesn't turn or roll as it strafes.
-@export var max_strafe_speed: float = 25.0
+@export var max_strafe_speed: float = 50.0
 
 @export_group("Altitude")
 ## Closest the ship may sink toward the ground (Environment layer) below it.

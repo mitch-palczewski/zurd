@@ -16,8 +16,8 @@ The game reads **actions**, never keys or buttons directly. Each controller is b
 | `ship_reverse` | Fly backward | S | Left stick down, or D-pad down |
 | `ship_turn_left` | Turn left | A | Left stick left, or D-pad left |
 | `ship_turn_right` | Turn right | D | Left stick right, or D-pad right |
-| `ship_strafe_left` | Slide left without turning | Z | Left trigger (LT, axis 4) |
-| `ship_strafe_right` | Slide right without turning | C | Right trigger (RT, axis 5) |
+| `ship_strafe_left` | Slide left without turning | Z | Right trigger (RT, axis 5) |
+| `ship_strafe_right` | Slide right without turning | C | Left trigger (LT, axis 4) |
 | `ship_rise` | Rise | Shift | Top face button (Y, Godot button 3) |
 | `ship_sink` | Sink | Ctrl | Right face button (B, button 1) |
 | `ship_launch` | Pilot launch: fires the launch station's current selection | Space | Left face button (X, button 2) |
@@ -60,8 +60,9 @@ them.
   locked the object.)
 - **Layout changed on 2026-11-28:** the triggers now strafe, and LB steps down instead of up. A learned
   Standard gamepad layout overrides this too, so press **Reset to default** as below.
-- **Strafing:** the triggers slide the ship sideways at up to 25 m/s, eased in, and a light pull is
-  slower. The ship doesn't turn or tilt.
+- **Strafing:** the triggers slide the ship sideways, RT left and LT right, at up to 50 m/s, eased in,
+  and a light pull is slower. The ship doesn't turn or tilt. (Before 2026-11-28 it was LT left and RT
+  right at 25 m/s; a layout learned since then needs **Reset to default**, as below.)
 - **Layout changed on 2026-11-27:** before that date RB and RT both stepped back, LB and LT both stepped
   forward, and holding a step button for 1.5 s returned to Random. A standard gamepad layout learned on
   your computer before then still overrides the new one. To get the new one, pick the Standard gamepad
