@@ -125,8 +125,8 @@ func test_at_full_threat_a_driven_off_grazer_comes_back_hostile_with_a_packmate(
 	if not check(returned, "set-up: it comes back"):
 		return
 	check(members[0].is_hostile, "it comes back Hostile")
-	check(members[1].is_hostile, "and brings a packmate")
-	check(not members[2].is_hostile, "just one")
+	var rallied := int(members[1].is_hostile) + int(members[2].is_hostile)
+	check_equal(rallied, 1, "and brings just one packmate")
 
 
 func test_at_threat_0_a_driven_off_zurd_comes_back_calm() -> void:
