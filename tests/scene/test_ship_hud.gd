@@ -97,6 +97,7 @@ func test_an_off_screen_sculpture_holding_a_launched_object_gets_a_marker() -> v
 	check(not marker.is_empty(), "a sculpture behind the ship is marked")
 	if marker.is_empty():
 		return
+	check(not marker.on_screen, "as off screen")
 	var screen := (hud.get_node(^"Canvas") as Control).size
 	var at: Vector2 = marker.position
 	check(Rect2(Vector2.ZERO, screen).has_point(at), "inside the frame")
@@ -104,10 +105,16 @@ func test_an_off_screen_sculpture_holding_a_launched_object_gets_a_marker() -> v
 	check(edge_gap < screen.y * 0.05, "hugging its edge")
 
 
-func test_an_on_screen_sculpture_has_no_marker() -> void:
+func test_an_on_screen_sculpture_gets_a_marker_above_it() -> void:
 	var mass := await _make_sculpture(Vector3(0.0, 100.0, -60.0), true)
 	await wait_frames(2)
-	check(_marker_for(mass).is_empty(), "a sculpture in view isn't marked")
+	var marker := _marker_for(mass)
+	if not check(not marker.is_empty(), "a sculpture in view is marked too"):
+		return
+	check(marker.on_screen, "as on screen")
+	var middle := get_viewport().get_camera_3d().unproject_position(mass.get_global_center_of_mass())
+	var at: Vector2 = marker.position
+	check(absf(at.x - middle.x) < 1.0 and at.y < middle.y, "floating just above its middle")
 
 
 func test_a_sculpture_with_no_launched_object_has_no_marker() -> void:
