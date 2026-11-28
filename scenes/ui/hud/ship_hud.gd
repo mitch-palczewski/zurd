@@ -5,8 +5,10 @@ extends CanvasLayer
 ## - A compass: a faint lower arc of an ellipse hugging the top of the view, with an "N" riding it.
 ##   The arc covers north up to 90° to either side. Past that the N stays at the arc's end and fades.
 ##   North is the direction the ship faced when it spawned.
-## - Sculpture markers: a small yellow diamond on the edge of the frame for every sculpture holding
-##   an object the player launched, while it's off screen. Closer ones are more see-through.
+## - Sculpture markers: a small yellow diamond for every sculpture holding an object the player
+##   launched. Off screen it sits on the edge of the frame toward the sculpture; on screen it floats
+##   just above the sculpture's middle (plan 2026-11-28-detach-grazing-markers-strafe). Closer ones are
+##   more see-through.
 
 @export var ship: Node3D
 @export var camera: Camera3D
@@ -39,6 +41,8 @@ extends CanvasLayer
 @export var marker_size: float = 14.0
 ## Gap between a marker and the screen's edge, in pixels at 1080 lines tall.
 @export var marker_margin: float = 14.0
+## How far above an on-screen sculpture's middle its marker floats, in pixels at 1080 lines tall.
+@export var marker_lift: float = 24.0
 ## Opacity at [member near_distance] or closer, and at [member far_distance] or farther.
 @export var near_alpha: float = 0.2
 @export var far_alpha: float = 1.0
@@ -160,7 +164,7 @@ func _draw_compass(screen: Vector2, ui_scale: float) -> void:
 # SCULPTURE MARKERS
 # ==============================================================================
 
-## The markers being shown: one {mass, position, alpha} per off-screen sculpture holding a launched
+## The markers being shown: one {mass, position, alpha, on_screen} per sculpture holding a launched
 ## object.
 func get_markers() -> Array[Dictionary]:
 	return _markers
@@ -189,10 +193,10 @@ func _update_markers() -> void:
 			continue
 		var point := mass.get_global_center_of_mass()
 		var edge: Variant = _get_edge_point(point, screen, inset)
-		if edge == null:
-			continue
+		var on_screen := edge == null
+		var at: Vector2 = camera.unproject_position(point) - Vector2(0.0, marker_lift * ui_scale) if on_screen else edge
 		var distance := camera.global_position.distance_to(point)
-		_markers.append({"mass": mass, "position": edge, "alpha": get_marker_alpha(distance)})
+		_markers.append({"mass": mass, "position": at, "alpha": get_marker_alpha(distance), "on_screen": on_screen})
 
 
 ## The point on the frame's edge (inset by [param inset]) toward [param point], or null when the
