@@ -1,4 +1,9 @@
-# EK test branch (`tinker/pursuit-zurds`)
+# EK test branch (`tinker/zurds-raiders`)
+
+**This is the Raiders variant** of the EK test branch `tinker/pursuit-zurds`: the same game as that
+branch on 2026-11-28 (commit `e8c096a`), plus the Raiders blend below. It's one of three tougher-Zurd
+variants (plan `claude/plans/2026-11-28-tougher-zurds-variants-plan.md`); the Thieves blend is on
+`tinker/pursuit-zurds` and isn't here.
 
 An experimental branch of zurd, built up over playtests from 2026-11-22 to 2026-11-27. It is shared so
 collaborators can pull it and try it. **It is not merged into `main`**, and nothing here is agreed for
@@ -12,7 +17,7 @@ describe.
 
 ## How to try it
 
-1. `git fetch` then `git checkout tinker/pursuit-zurds`.
+1. `git fetch` then `git checkout tinker/zurds-raiders`.
 2. Open the project in the Godot 4.7.2 .NET editor and press **Build** (the C# lidar code is unchanged,
    but the editor may want a build after switching branches).
 3. Press **F5**. On the main menu, pick the **EK Test** world.
@@ -44,6 +49,17 @@ describe.
 
   Role tints are off. The swat squares and the corner testing list stay.
 - A swat throws a Zurd about 76 m and stuns it for 2 s.
+- **Raiders (added 2026-11-28):** Zurds press the sculptures harder as the Threat Level rises. There's
+  no change at Threat 0, and the full effect comes at Threat 5.
+  - **Harder to drive off:** bold Zurds take 3–5 swats (2–4 at Threat 0), stuns last 1.2 s instead of
+    2 s, and driven-off Zurds come back after 12 s instead of 20 s. Timid ones still flee at one swat.
+  - **Wider interest:** Grazers see 220 m instead of 150 m, and their packs hunt within 350 m instead
+    of 250 m.
+  - **Pack raids:** when one Grazer turns Hostile, its whole pack may turn Hostile and raid the largest
+    sculpture within its hunt range. Each Zurd takes its own piece and ignores loose objects until the
+    sculpture is gone. The chance is the Threat Level divided by 5.
+  - **Flanking:** a Hostile Zurd heading for a sculpture on screen may first slip out of view beside
+    it, then dive in once it's within 40 m.
 
 **Ship and controls**
 - Faster ship with snappier steering, and an idle float camera when nobody touches the controls.

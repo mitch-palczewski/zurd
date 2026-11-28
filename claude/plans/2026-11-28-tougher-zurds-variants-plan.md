@@ -220,3 +220,8 @@ A test of swatting skill.
     sculpture. Then it dives straight in once it's within 40 m.
 24. **Chance:** *Proposed:* a chance of the Threat factor per approach, so at Threat 0 they fly
     straight in as today.
+
+## Blend 2: built (2026-11-28)
+
+- On `tinker/zurds-raiders` (from `e8c096a`): A3 `fde62e3`, A4 `41f1262`, B6 `ce2e93d`, B9 `b42d0ca`. All 264 tests pass. Not pushed.
+- Built notes: when every piece of the raided sculpture is claimed, the extra raiders go for a claimed piece too, so the whole pack swarms it. Flanking uses the base hunting speed, and a Zurd dives once it's within 40 m of its target, reaches the flank point, or the sculpture leaves the screen.
