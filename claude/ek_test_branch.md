@@ -1,4 +1,9 @@
-# EK test branch (`tinker/pursuit-zurds`)
+# EK test branch (`tinker/zurds-duelists`)
+
+**This is the Duelists variant** of the EK test branch `tinker/pursuit-zurds`: the same game as that
+branch on 2026-11-28 (commit `e8c096a`), plus the Duelists blend below. It's one of three tougher-Zurd
+variants (plan `claude/plans/2026-11-28-tougher-zurds-variants-plan.md`); the Thieves blend is on
+`tinker/pursuit-zurds` and the Raiders blend on `tinker/zurds-raiders`, and neither is here.
 
 An experimental branch of zurd, built up over playtests from 2026-11-22 to 2026-11-27. It is shared so
 collaborators can pull it and try it. **It is not merged into `main`**, and nothing here is agreed for
@@ -12,7 +17,7 @@ describe.
 
 ## How to try it
 
-1. `git fetch` then `git checkout tinker/pursuit-zurds`.
+1. `git fetch` then `git checkout tinker/zurds-duelists`.
 2. Open the project in the Godot 4.7.2 .NET editor and press **Build** (the C# lidar code is unchanged,
    but the editor may want a build after switching branches).
 3. Press **F5**. On the main menu, pick the **EK Test** world.
@@ -44,6 +49,19 @@ describe.
 
   Role tints are off. The swat squares and the corner testing list stay.
 - A swat throws a Zurd about 76 m and stuns it for 2 s.
+- **Duelists (added 2026-11-28):** Zurds test your swatting as the Threat Level rises. There's no
+  change at Threat 0, and the full effect comes at Threat 5.
+  - **Harder to drive off:** bold Zurds take 3–5 swats (2–4 at Threat 0), stuns last 1.2 s instead of
+    2 s, and driven-off Zurds come back after 12 s instead of 20 s. Timid ones still flee at one swat.
+  - **Charging the ship:** a Hostile Zurd with nothing to eat may charge the ship.
+    - it bumps it once within 15 m, with a shove and a small shake
+    - it bounces back 60 m, and may charge again after 8 s
+    - at most 3 charge at once, and a swat stops a charge
+  - **Dodging:** a Zurd that isn't timid may dart sideways out of a swat volley's path. The chance is
+    its boldness times the Threat Level divided by 5. It can't dodge again for 2 s, so a quick second
+    volley catches it.
+  - **Grudges:** a driven-off Zurd may come back Hostile instead of calm, and a Grazer brings one
+    packmate with it.
 
 **Ship and controls**
 - Faster ship with snappier steering, and an idle float camera when nobody touches the controls.
