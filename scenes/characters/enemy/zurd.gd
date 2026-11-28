@@ -4,8 +4,8 @@ extends CharacterBody3D
 ## A Zurd (Zurd Core Design Doc §5, §6, §12). Its role ([ZurdRole]) gives it a home and what angers
 ## it most; its temperament ([ZurdTemperament]) makes it an individual. It has its own anger
 ## ([ZurdAnger]), raised by what it perceives itself, and turns Hostile from it.
-## Passive, it decides object by object whether to eat the loose objects it sees (more often the
-## angrier it is), goes after those at an easy pace and eats them slowly. Otherwise it keeps to its
+## Passive, it grazes every loose object it sees that has been loose a while, going after them at an
+## easy pace and eating them slowly. Otherwise it keeps to its
 ## home: a Shadow to its spot around the ship in the players' view (swooping back when it has been
 ## out of view), a Grazer to its pack, a Sentinel circling the landmark or sculpture it watches.
 ## Hostile, it hunts by role: a Shadow the loose objects nearest the ship, a Grazer around its pack
@@ -54,8 +54,9 @@ const CRUISE_GROUND_CHECK := 0.5
 @export_group("Passive")
 ## Seconds a Passive Zurd takes to eat a bite (a Hostile one takes the mouth's eat_duration).
 @export var passive_eat_time: float = 3.0
-## How long a Passive Zurd keeps its decision to eat an object or leave it, before deciding again.
-@export var appetite_recheck: float = 20.0
+## A Passive Zurd grazes every loose object it sees once the object has been loose this long (plan
+## 2026-11-28-detach-grazing-markers-strafe), so fresh launches have time to join a sculpture.
+@export var graze_delay: float = 20.0
 
 @export_group("Feeding")
 ## Least speed a launched object needs, flying into the Zurd, to count as thrown to it. Food the Zurd
@@ -249,11 +250,8 @@ var _expel_knock_left: float = 0.0
 var _expel_drift_time: float = 10.0
 var _expel_shrink: float = -1.0
 var _expel_visual_scale: Vector3 = Vector3.ONE
-## Game time, for appetite decisions.
+## Game time.
 var _time: float = 0.0
-## A Passive Zurd's decisions about objects it has seen: object -> [eat it?, decided until]. Untyped
-## keys, because an object may have been freed.
-var _appetite: Dictionary = {}
 ## Mess it has noticed (loose objects and sculptures), so each angers it once. Untyped keys.
 var _noticed: Dictionary = {}
 ## Mess in view at its last look.
@@ -356,10 +354,6 @@ func set_role(new_role: ZurdRole) -> void:
 func get_role_name() -> String:
 	return role.role_name if role else "Zurd"
 
-
-## How much it wants food: its greed when calm, rising to 1 at full anger.
-func get_appetite() -> float:
-	return lerpf(temperament.greed, 1.0, anger.value)
 
 
 ## True when [param point] is in its sight.
@@ -535,16 +529,11 @@ func _physics_process(delta: float) -> void:
 		_process_home(delta)
 
 
-## Whether this Zurd, while Passive, wants to eat [param obj]: decided with its appetite the first
-## time it considers the object, and again once the decision is [member appetite_recheck] old.
+## Whether this Zurd, while Passive, wants to eat [param obj]: every loose object it sees, once it has
+## been loose for [member graze_delay], so calm Zurds keep grazing the world clean and fresh launches
+## still have time to join a sculpture (plan 2026-11-28-detach-grazing-markers-strafe).
 func wants_to_eat(obj: Node3D) -> bool:
-	var decision: Array = _appetite.get(obj, [])
-	if decision.is_empty() or _time >= decision[1]:
-		decision = [randf() < get_appetite(), _time + appetite_recheck]
-		_appetite[obj] = decision
-		if _appetite.size() > 64:
-			_forget_freed(_appetite)
-	return decision[0]
+	return ObjectTracker.get_loose_age(obj) >= graze_delay
 
 
 ## Turns the Zurd Hostile or calms it. A driven-off Zurd can't turn Hostile until it's back. A Hostile
