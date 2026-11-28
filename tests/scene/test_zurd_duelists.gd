@@ -27,6 +27,66 @@ func test_zurds_get_harder_to_drive_off_as_the_threat_rises() -> void:
 	check(bold.get_away_time() < bold.away_time, "and driven-off Zurds come back sooner")
 
 
+func test_at_full_threat_a_hostile_zurd_charges_bumps_and_bounces_back() -> void:
+	await _setup()
+	_set_threat(5)
+	var zurd := _hostile_zurd(Vector3(60.0, 0.0, -60.0))
+	var charged := await wait_until(func() -> bool: return zurd.is_charging(), 5.0)
+	if not check(charged, "with nothing to eat it charges the ship"):
+		return
+	var start := ship.global_position
+	var bumped := await wait_until(func() -> bool: return ship.flight_controller.is_shaking(), 10.0)
+	check(bumped, "and bumps it")
+	check(zurd.is_bouncing_back(), "then bounces back")
+	await wait_physics(10)
+	check(ship.global_position.distance_to(start) > 0.1, "the bump shoves the ship")
+	var away := await wait_until(func() -> bool: return not zurd.is_bouncing_back(), 10.0)
+	check(away and zurd.global_position.distance_to(ship.global_position) >= zurd.bounce_back_distance - 5.0, "to bounce_back_distance")
+	await wait_seconds(1.0)
+	check(not zurd.is_charging(), "and waits before charging again")
+
+
+func test_only_max_charging_zurds_charge_at_once() -> void:
+	await _setup()
+	_set_threat(5)
+	director.max_charging = 1
+	var first := _hostile_zurd(Vector3(100.0, 0.0, -80.0))
+	var second := _hostile_zurd(Vector3(-100.0, 0.0, -80.0))
+	var most := 0
+	for frame in 300:
+		await wait_physics(1)
+		most = maxi(most, director.get_charging_count())
+	check_equal(most, 1, "one charger at most")
+	check(first.is_charging() or second.is_charging() or first.is_bouncing_back() or second.is_bouncing_back(), "set-up: one charged")
+
+
+func test_a_swat_stops_a_charge() -> void:
+	await _setup()
+	_set_threat(5)
+	var zurd := _hostile_zurd(Vector3(100.0, 0.0, -80.0))
+	if not check(await wait_until(func() -> bool: return zurd.is_charging(), 5.0), "set-up: charging"):
+		return
+	zurd.drive_off_swats = 3
+	zurd.take_swat(Vector3.RIGHT * 20.0)
+	check(not zurd.is_charging() and zurd.is_stunned(), "a swat stuns it and stops the charge")
+
+
+func test_at_threat_0_zurds_dont_charge() -> void:
+	await _setup()
+	var zurd := _hostile_zurd(Vector3(60.0, 0.0, -60.0))
+	await wait_seconds(3.0)
+	check(not zurd.is_charging(), "no charge at Threat 0")
+
+
+## A Hostile Grazer at [param offset] from the ship, kept Hostile for the test.
+func _hostile_zurd(offset: Vector3) -> Zurd:
+	var zurd := director.spawn_zurd(ship.global_position + offset)
+	zurd.hostile_cooldown = 1000.0
+	zurd.anger.value = 1.0
+	zurd.set_hostile(true)
+	return zurd
+
+
 ## Puts the Threat at [param level], held there: no decay and no Pursuit waves.
 func _set_threat(level: int) -> void:
 	var threat := director.threat

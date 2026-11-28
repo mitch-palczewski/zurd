@@ -147,6 +147,10 @@ class GrazerPack:
 ## spot just out of view, [member grazer_return_distance] from the ship.
 @export var neighbour_catch_up_distance: float = 600.0
 
+@export_group("Duelists")
+## At most this many Zurds charge the ship at once (plan 2026-11-28-tougher-zurds-variants, Blend 3).
+@export var max_charging: int = 3
+
 @export_group("Testing")
 ## Shows the testing HUD (the Zurds nearest the ship and their anger), for playtests.
 @export var show_testing_hud: bool = true
@@ -311,6 +315,21 @@ func get_threat_level() -> int:
 ## scale with it (plan 2026-11-28-tougher-zurds-variants).
 func get_threat_factor() -> float:
 	return float(get_threat_level()) / float(ZurdThreat.MAX_LEVEL)
+
+
+## How many Zurds are charging the ship (plan 2026-11-28-tougher-zurds-variants, Blend 3).
+func get_charging_count() -> int:
+	var count := 0
+	for zurd in get_zurds():
+		if zurd.is_charging():
+			count += 1
+	return count
+
+
+## True while another Zurd may charge the ship: the Threat has risen and fewer than
+## [member max_charging] are charging.
+func may_charge_ship() -> bool:
+	return get_threat_factor() > 0.0 and get_charging_count() < max_charging
 
 
 func get_threat_score() -> float:

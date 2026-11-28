@@ -91,6 +91,11 @@ const CONTROLS: Array[StringName] = [
 ## Time for the bank to ease most of the way to where the turn input puts it.
 @export var bank_ease_time: float = 0.6
 
+@export_group("Knocks")
+## How fast a knock's push fades (per second). A Zurd charging the ship knocks it (plan
+## 2026-11-28-tougher-zurds-variants, Blend 3).
+@export var knock_slowdown: float = 4.0
+
 @export_group("Collision Interaction")
 @export var push_force: float = 12.0
 @export var min_impact_speed: float = 2.0
@@ -121,6 +126,11 @@ var _idle_time: float = 0.0
 var _float_time: float = 0.0
 var _float_seed: float = 0.0
 var _base_cockpit_position: Vector3 = Vector3.ZERO
+## A knock's push, fading, and its shake: time left, length and size.
+var _knock_velocity: Vector3 = Vector3.ZERO
+var _shake_left: float = 0.0
+var _shake_time: float = 0.0
+var _shake_size: float = 0.0
 
 
 func setup(player_ship: CharacterBody3D, player_cockpit: Node3D, player_camera: Camera3D) -> void:
@@ -160,6 +170,9 @@ func _process_flight(delta: float) -> void:
 
 	vertical_speed = _limit_vertical_speed(_lift * rise_speed, delta)
 	ship.velocity = -ship.global_basis.z * forward_speed + Vector3.UP * vertical_speed + _get_float_velocity(delta)
+	ship.velocity += _knock_velocity
+	_knock_velocity *= exp(-knock_slowdown * delta)
+	_shake_left = maxf(_shake_left - delta, 0.0)
 	var pre_slide_velocity := ship.velocity
 	ship.move_and_slide()
 
@@ -283,7 +296,30 @@ func _update_bob() -> void:
 	var swell := 0.65 * wave + 0.35 * sin(TAU * hover_bob_frequency * 0.63 * _hover_time + 1.1)
 	var height := lerpf(hover_bob_height, float_swell_height, float_amount)
 	var bob := lerpf(wave, swell, float_amount) * height * hover_amount
-	cockpit.position = _base_cockpit_position + Vector3(0.0, bob, 0.0)
+	cockpit.position = _base_cockpit_position + Vector3(0.0, bob, 0.0) + _get_shake()
+
+
+## Knocks the ship: [param push] is added to its velocity and fades, and the view shakes for
+## [param shake_time] seconds by up to [param shake_size] metres. The shake only moves the cockpit
+## sideways and up and down; the view never pitches or rolls.
+func knock(push: Vector3, shake_time: float = 0.0, shake_size: float = 0.0) -> void:
+	_knock_velocity += push
+	if shake_time > 0.0 and shake_size > 0.0:
+		_shake_time = shake_time
+		_shake_left = shake_time
+		_shake_size = shake_size
+
+
+## True while a knock still shakes the view.
+func is_shaking() -> bool:
+	return _shake_left > 0.0
+
+
+func _get_shake() -> Vector3:
+	if _shake_left <= 0.0:
+		return Vector3.ZERO
+	var strength := _shake_size * _shake_left / maxf(_shake_time, 0.001)
+	return Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * strength
 
 
 func _handle_collisions(pre_slide_velocity: Vector3, delta: float) -> void:

@@ -72,6 +72,22 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var full_threat_stun_time: float = 1.2
 @export var full_threat_away_time: float = 12.0
 
+@export_group("Ship Charge")
+## A Hostile Zurd with nothing to eat that can see the ship may charge it (plan
+## 2026-11-28-tougher-zurds-variants, Blend 3): every this many seconds it tries, with a chance of the
+## Threat factor, while the director allows another charger.
+@export var charge_roll_interval: float = 2.0
+## It bumps the ship once it's this close (plus its own body radius).
+@export var charge_reach: float = 15.0
+## After a bump it bounces back this far from the ship, then may charge again after the cooldown.
+@export var bounce_back_distance: float = 60.0
+@export var charge_cooldown: float = 8.0
+## The bump at Threat 5 (scaled by the Threat factor): a shove away from the Zurd (m/s) and a shake
+## (seconds, metres).
+@export var bump_speed: float = 6.0
+@export var bump_shake_time: float = 0.3
+@export var bump_shake_size: float = 0.15
+
 @export_group("Hits")
 ## Boldness below which a Zurd is timid: one swat drives it off and calms it.
 @export_range(0.0, 1.0) var timid_below: float = 0.3
@@ -253,6 +269,12 @@ var _has_cruise: bool = false
 var _cruise_ground_left: float = 0.0
 ## A launched object thrown to it, which it eats before anything else.
 var _caught: Node3D = null
+## Ship charge: charging, bouncing back after a bump, seconds to its next try and before it may try
+## again.
+var _charging: bool = false
+var _bouncing_back: bool = false
+var _charge_roll_left: float = 0.0
+var _charge_wait: float = 0.0
 ## The Threat factor it last followed (see [method _follow_threat]).
 var _threat_seen: float = 0.0
 ## Its own overlay, recoloured as its behaviour changes.
@@ -433,6 +455,7 @@ func _physics_process(delta: float) -> void:
 	if is_hostile:
 		hostile_time += delta
 	_hit_cooldown_left -= delta
+	_charge_wait = maxf(_charge_wait - delta, 0.0)
 	_follow_threat()
 	anger.update(delta)
 	_update_hostility()
@@ -476,6 +499,11 @@ func _physics_process(delta: float) -> void:
 		_look_timer = sight_component.look_interval
 		_notice_mess()
 		_target = _choose_target()
+	if _target:
+		_charging = false
+		_bouncing_back = false
+	else:
+		_update_charge(delta)
 
 	var caught := _target != null and _target == _caught
 	var eat_speed := mouth_component.eat_duration / maxf(passive_eat_time, 0.01)
@@ -488,6 +516,8 @@ func _physics_process(delta: float) -> void:
 		movement_component.process_eating(self, _target, mouth_component.get_mouth_position(), delta)
 	elif _target:
 		movement_component.process_hunt(self, _target, delta, -1.0 if is_hostile or caught else movement_component.feeding_speed)
+	elif _charging or _bouncing_back:
+		_process_charge(delta)
 	else:
 		_process_home(delta)
 
@@ -652,6 +682,72 @@ func catch_object(obj: RigidBody3D) -> void:
 	obj.linear_velocity = velocity
 	if director:
 		director.claim(self, obj, true)
+
+
+## True while it charges the ship.
+func is_charging() -> bool:
+	return _charging
+
+
+## True while it bounces back from the ship after a bump.
+func is_bouncing_back() -> bool:
+	return _bouncing_back
+
+
+## Ship charge (plan 2026-11-28-tougher-zurds-variants, Blend 3): a Hostile Zurd with nothing to eat
+## that can see the ship tries every [member charge_roll_interval], with a chance of the Threat factor,
+## while the director allows another charger.
+func _update_charge(delta: float) -> void:
+	if not is_hostile or is_calming:
+		_charging = false
+		return
+	if _charging or _bouncing_back:
+		return
+	_charge_roll_left -= delta
+	if _charge_roll_left > 0.0 or _charge_wait > 0.0:
+		return
+	_charge_roll_left = charge_roll_interval
+	var ship := _get_ship()
+	if ship == null or director == null or not director.may_charge_ship() or not can_see(ship.global_position):
+		return
+	_charging = randf() < get_threat_factor()
+
+
+## Flies at the ship and bumps it once close, then bounces back [member bounce_back_distance] from it.
+func _process_charge(delta: float) -> void:
+	var ship := _get_ship() as PlayerShip
+	if ship == null:
+		_end_charge()
+		_process_home(delta)
+		return
+	var away := global_position - ship.global_position
+	away.y = 0.0
+	if away.length_squared() < 0.01:
+		away = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+	away = away.normalized()
+	var distance := global_position.distance_to(ship.global_position)
+	if _bouncing_back:
+		if distance >= bounce_back_distance:
+			_bouncing_back = false
+			return
+		movement_component.process_fly_to(self, ship.global_position + away * (bounce_back_distance + 10.0), movement_component.hunting_speed, delta, ship.velocity)
+		return
+	if distance <= charge_reach + get_body_radius():
+		var factor := get_threat_factor()
+		ship.flight_controller.knock(-away * bump_speed * factor, bump_shake_time, bump_shake_size * factor)
+		_charging = false
+		_bouncing_back = true
+		_charge_wait = charge_cooldown
+		return
+	movement_component.process_fly_to(self, ship.global_position, movement_component.hunting_speed, delta, ship.velocity)
+
+
+## Stops a charge or a bounce back; a stopped charge still waits its cooldown.
+func _end_charge() -> void:
+	if _charging:
+		_charge_wait = charge_cooldown
+	_charging = false
+	_bouncing_back = false
 
 
 ## A cloud formed where it can see it (Zurd Core Design Doc §12.5): it drops its target and its
@@ -965,6 +1061,7 @@ func _tumble(delta: float) -> void:
 
 
 func _drop_target() -> void:
+	_end_charge()
 	_target = null
 	_look_timer = 0.0
 	if director:
@@ -977,6 +1074,8 @@ func _set_state(hostile: bool) -> void:
 	is_calming = false
 	if hostile == is_hostile:
 		return
+	if not hostile:
+		_end_charge()
 	is_hostile = hostile
 	hostile_time = 0.0
 	_look_timer = 0.0
