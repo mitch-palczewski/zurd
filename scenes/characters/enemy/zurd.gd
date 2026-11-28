@@ -64,6 +64,11 @@ const CRUISE_GROUND_CHECK := 0.5
 ## How much faster than a Hostile bite it eats an object thrown to it.
 @export var catch_eat_speed: float = 4.0
 
+@export_group("Threat")
+## Seconds a Hostile bite takes at Threat 5; at Threat 0 it takes the mouth's eat_duration (plan
+## 2026-11-28-tougher-zurds-variants, Blend 1).
+@export var full_threat_bite_time: float = 1.75
+
 @export_group("Hits")
 ## Boldness below which a Zurd is timid: one swat drives it off and calms it.
 @export_range(0.0, 1.0) var timid_below: float = 0.3
@@ -390,6 +395,15 @@ func get_hunting_speed() -> float:
 	return movement_component.hunting_speed * lerpf(1.0, boost, get_threat_factor())
 
 
+## How fast its Hostile bites go, as a multiple of the mouth's own [member ZurdMouthComponent.eat_duration]:
+## 1 at Threat 0, rising with the Threat Level until a bite takes [member full_threat_bite_time] at
+## Threat 5. Passive bites and caught food are unchanged.
+func get_hostile_eat_speed() -> float:
+	var own := mouth_component.eat_duration
+	var bite := lerpf(own, minf(full_threat_bite_time, own), get_threat_factor())
+	return own / maxf(bite, 0.01)
+
+
 ## Makes it [param new_size] (1 is the Zurd as built), at most [member max_size] (Zurd Core Design Doc
 ## §12.4). Its mesh, body, mouth, hit area and labels scale together, its speeds fall with size and
 ## the swats that drive it off rise. The body node itself stays unscaled: Godot advises against
@@ -456,7 +470,7 @@ func _physics_process(delta: float) -> void:
 	if caught:
 		eat_speed = catch_eat_speed
 	elif is_hostile:
-		eat_speed = 1.0
+		eat_speed = get_hostile_eat_speed()
 	mouth_component.set_target(_target, eat_speed)
 	if _target and mouth_component.is_eating():
 		movement_component.process_eating(self, _target, mouth_component.get_mouth_position(), delta)

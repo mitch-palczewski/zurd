@@ -23,6 +23,16 @@ func test_hostile_zurds_hunt_faster_as_the_threat_rises() -> void:
 	check(middle > own and middle < own * grazer.role.full_threat_hunt_boost, "in between at Threat 2")
 
 
+func test_hostile_bites_get_faster_as_the_threat_rises() -> void:
+	await _setup()
+	var grazer := director.spawn_zurd(ship.global_position + Vector3(300.0, 0.0, 0.0))
+	await wait_physics(1)
+	check_equal(grazer.get_hostile_eat_speed(), 1.0, "at Threat 0 a Hostile bite takes the mouth's own time")
+	_set_threat(5)
+	var bite := grazer.mouth_component.eat_duration / grazer.get_hostile_eat_speed()
+	check_near(bite, grazer.full_threat_bite_time, 0.01, "at Threat 5 it takes full_threat_bite_time")
+
+
 ## Puts the Threat at [param level], held there: no decay and no Pursuit waves.
 func _set_threat(level: int) -> void:
 	var threat := director.threat
