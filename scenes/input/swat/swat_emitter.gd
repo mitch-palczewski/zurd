@@ -18,6 +18,10 @@ extends Node3D
 ## free.
 @export var stamina: LaunchStamina
 
+## Volleys fired by every emitter, so each volley has its own number (plan
+## 2026-11-28-tougher-zurds-variants, Blend 3: Zurds dodge a volley at most once).
+static var _volley: int = 0
+
 
 func _ready() -> void:
 	EventBus.swat_requested.connect(_on_swat_requested)
@@ -45,6 +49,7 @@ func _on_swat_requested(screen_uv: Vector2) -> void:
 	var tan_per_unit: float = tan(deg_to_rad(spread_degrees)) / maxf(_get_max_extent(slots), 0.001)
 	var jitter_tan: float  = tan(deg_to_rad(jitter_degrees))
 	var formation_center: Vector3 = ray_origin + aim * muzzle_offset
+	_volley += 1
 
 	for slot in slots:
 		var jitter: Vector2 = Vector2.from_angle(randf() *TAU) * sqrt(randf()) * jitter_tan
@@ -68,6 +73,7 @@ func _fire(start: Vector3, direction: Vector3, up_hint: Vector3) -> void:
 		projectile.queue_free()
 		return 
 
+	projectile.volley = _volley
 	projectile.launch(start, direction, up_hint, projectile_speed, max_range)
 
 func _build_slots() -> Array[Vector2]:

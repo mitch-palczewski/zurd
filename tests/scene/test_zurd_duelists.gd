@@ -78,6 +78,55 @@ func test_at_threat_0_zurds_dont_charge() -> void:
 	check(not zurd.is_charging(), "no charge at Threat 0")
 
 
+func test_at_full_threat_a_bold_zurd_dodges_a_volley() -> void:
+	await _setup()
+	_set_threat(5)
+	var zurd := await _zurd_ahead(1.0)
+	EventBus.swat_requested.emit(Vector2(0.5, 0.5))
+	var dodged := await wait_until(func() -> bool: return zurd.is_dodging(), 1.0)
+	check(dodged, "it darts aside")
+	await wait_seconds(1.0)
+	check_equal(zurd.swats, 0, "and the volley misses it")
+
+
+func test_a_quick_second_volley_catches_a_dodger() -> void:
+	await _setup()
+	_set_threat(5)
+	var zurd := await _zurd_ahead(1.0)
+	EventBus.swat_requested.emit(Vector2(0.5, 0.5))
+	await wait_until(func() -> bool: return zurd.is_dodging(), 1.0)
+	await wait_until(func() -> bool: return not zurd.is_dodging(), 1.0)
+	# Aim the second volley at where it went.
+	var camera := get_viewport().get_camera_3d()
+	var at := camera.unproject_position(zurd.global_position) / get_viewport().get_visible_rect().size
+	EventBus.swat_requested.emit(at)
+	var hit := await wait_until(func() -> bool: return zurd.swats > 0, 1.5)
+	check(hit, "it can't dodge again so soon")
+
+
+func test_timid_zurds_and_threat_0_dont_dodge() -> void:
+	await _setup()
+	var calm := await _zurd_ahead(1.0)
+	EventBus.swat_requested.emit(Vector2(0.5, 0.5))
+	check(await wait_until(func() -> bool: return calm.swats > 0, 1.5), "at Threat 0 the volley hits")
+	calm.queue_free()
+	_set_threat(5)
+	var timid := await _zurd_ahead(0.0)
+	EventBus.swat_requested.emit(Vector2(0.5, 0.5))
+	var hit := await wait_until(func() -> bool: return timid.is_driven_off() or timid.swats > 0, 1.5)
+	check(hit, "a timid Zurd is hit even at Threat 5")
+
+
+## A calm Zurd held still 50 m straight ahead of the ship, with [param boldness].
+func _zurd_ahead(boldness: float) -> Zurd:
+	var zurd := director.spawn_zurd(ship.global_position - ship.global_basis.z * 50.0)
+	zurd.movement_component.wander_speed = 0.0
+	zurd.temperament.boldness = boldness
+	await wait_physics(2)
+	zurd.drive_off_swats = 4
+	return zurd
+
+
 ## A Hostile Grazer at [param offset] from the ship, kept Hostile for the test.
 func _hostile_zurd(offset: Vector3) -> Zurd:
 	var zurd := director.spawn_zurd(ship.global_position + offset)
