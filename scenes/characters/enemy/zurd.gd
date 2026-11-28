@@ -102,20 +102,6 @@ const CRUISE_GROUND_CHECK := 0.5
 ## Pulses per second of its red while latched.
 @export var latch_pulse_rate: float = 3.0
 
-@export_group("Flanking")
-## A Hostile Zurd heading for a sculpture on screen may flank it (plan
-## 2026-11-28-tougher-zurds-variants, Blend 2), with a chance of the Threat factor per approach: it
-## flies to a point just outside the camera's view beside the sculpture, then dives straight in once
-## it's within this distance of its target (or reaches the point).
-@export var flank_dive_distance: float = 40.0
-## Farthest the flank point may be from the sculpture; with no point out of view that close, it
-## flies straight in.
-@export var flank_reach: float = 300.0
-## How far outside the view's edge the flank point is.
-@export var flank_margin: float = 15.0
-## Seconds between updates of the flank point as the view moves.
-@export var flank_refresh: float = 1.0
-
 @export_group("Ship Charge")
 ## A Hostile Zurd with nothing to eat that can see the ship may charge it (plan
 ## 2026-11-28-tougher-zurds-variants, Blend 3): every this many seconds it tries, with a chance of the
@@ -331,14 +317,6 @@ var _ship_roll_left: float = 0.0
 var _ship_attack_wait: float = 0.0
 ## The Threat factor it last followed (see [method _follow_threat]).
 var _threat_seen: float = 0.0
-## The sculpture its pack is raiding, or null.
-var _raid_mass: SculptureMass = null
-## Flanking: whether it's on its way to the flank point, the point, the target it decided for, and
-## seconds to the point's next update.
-var _flanking: bool = false
-var _flank_point: Vector3 = Vector3.ZERO
-var _flank_target: Node3D = null
-var _flank_refresh_left: float = 0.0
 ## Ship charge: charging, bouncing back after a bump, seconds to its next try and before it may try
 ## again.
 var _charging: bool = false
@@ -411,7 +389,7 @@ func setup(new_role: ZurdRole, rng: RandomNumberGenerator) -> void:
 func set_role(new_role: ZurdRole) -> void:
 	role = new_role
 	if sight_component:
-		_apply_threat_sight()
+		sight_component.sight_radius = role.sight_radius
 	_apply_anger_settings()
 	_look_timer = 0.0
 	if is_inside_tree():
@@ -512,8 +490,7 @@ func get_hostile_eat_speed() -> float:
 	return own / maxf(bite, 0.01)
 
 
-## When the Threat Level changes, the swats that drive it off, its sight and a Grazer's hunt radius
-## follow it.
+## When the Threat Level changes, the swats that drive it off follow it.
 func _follow_threat() -> void:
 	var factor := get_threat_factor()
 	if factor == _threat_seen:
@@ -521,17 +498,6 @@ func _follow_threat() -> void:
 	_threat_seen = factor
 	_update_drive_off_swats()
 	_update_health_bar()
-	_apply_threat_sight()
-	if director and pack_index >= 0:
-		hunt_radius = lerpf(director.pack_hunt_radius, director.full_threat_pack_hunt_radius, get_blend_factor(ZurdBlends.Blend.RAIDERS))
-
-
-## Its sight radius: its role's, widening to the role's full_threat_sight_radius at Threat 5.
-func _apply_threat_sight() -> void:
-	if not sight_component or not role:
-		return
-	var widest := role.full_threat_sight_radius if role.full_threat_sight_radius > 0.0 else role.sight_radius
-	sight_component.sight_radius = lerpf(role.sight_radius, widest, get_blend_factor(ZurdBlends.Blend.RAIDERS))
 
 
 ## How long a swat stuns it: [member stun_time] at Threat 0, falling to
@@ -637,8 +603,6 @@ func _physics_process(delta: float) -> void:
 		_stealing = false
 	if _target and mouth_component.is_eating():
 		movement_component.process_eating(self, _target, mouth_component.get_mouth_position(), delta)
-	elif _target and _update_flank(delta, caught):
-		movement_component.process_fly_to(self, _flank_point, movement_component.hunting_speed, delta)
 	elif _target:
 		var hunt_speed := movement_component.feeding_speed
 		if _stealing:
@@ -928,99 +892,6 @@ func _end_ship_attack() -> void:
 	_ship_attack_wait = latch_cooldown
 
 
-## Joins its pack's raid on [param mass] (plan 2026-11-28-tougher-zurds-variants, Blend 2): it turns
-## Hostile and goes for a piece of the sculpture, ignoring loose objects until the raid ends. A
-## driven-off Zurd or one chasing a cloud stays out of it.
-func join_raid(mass: SculptureMass) -> void:
-	if is_driven_off() or is_chasing_cloud():
-		return
-	_raid_mass = mass
-	anger.value = maxf(anger.value, anger.hostile_threshold)
-	set_hostile(true)
-	_look_timer = 0.0
-
-
-func leave_raid() -> void:
-	_raid_mass = null
-	_look_timer = 0.0
-
-
-## True while it's in its pack's raid.
-func is_raiding() -> bool:
-	return is_instance_valid(_raid_mass)
-
-
-## The sculpture it's raiding, or null.
-func get_raid() -> SculptureMass:
-	return _raid_mass if is_raiding() else null
-
-
-## True while it flies to a flank point before diving at its target.
-func is_flanking() -> bool:
-	return _flanking
-
-
-## Where it's flanking to (meaningful while [method is_flanking]).
-func get_flank_point() -> Vector3:
-	return _flank_point
-
-
-## Decides, once per new target, whether to flank it, and keeps the flank going until it's time to
-## dive. Returns true while it should fly to the flank point.
-func _update_flank(delta: float, caught: bool) -> bool:
-	if _target != _flank_target:
-		_flank_target = _target
-		_flanking = false
-		var camera := get_viewport().get_camera_3d()
-		if is_hostile and not caught and _target is MassPiece and camera and camera.is_position_in_frustum(_target.global_position) \
-				and global_position.distance_to(_target.global_position) > flank_dive_distance and randf() < get_blend_factor(ZurdBlends.Blend.RAIDERS):
-			_flank_point = _find_flank_point(camera, _target.global_position)
-			_flanking = _flank_point.is_finite()
-			_flank_refresh_left = flank_refresh
-	if not _flanking:
-		return false
-	var camera := get_viewport().get_camera_3d()
-	var to_target := global_position.distance_to(_target.global_position)
-	if not is_hostile or camera == null or not camera.is_position_in_frustum(_target.global_position) \
-			or to_target <= flank_dive_distance or global_position.distance_to(_flank_point) <= flank_margin:
-		_flanking = false
-		return false
-	_flank_refresh_left -= delta
-	if _flank_refresh_left <= 0.0:
-		_flank_refresh_left = flank_refresh
-		var point := _find_flank_point(camera, _target.global_position)
-		if point.is_finite():
-			_flank_point = point
-	return true
-
-
-## A point beside [param at], on the side of the view it's nearer, just outside [param camera]'s view;
-## or INF when there's none within [member flank_reach].
-func _find_flank_point(camera: Camera3D, at: Vector3) -> Vector3:
-	var right := camera.global_basis.x
-	right.y = 0.0
-	if right.length_squared() < 0.0001:
-		return Vector3.INF
-	right = right.normalized()
-	var side := 1.0 if (at - camera.global_position).dot(right) >= 0.0 else -1.0
-	var step := 10.0
-	var distance := step
-	while distance <= flank_reach:
-		var point := at + right * side * distance + Vector3.UP * 10.0
-		if not _is_near_view(camera, point, flank_margin):
-			return point
-		distance += step
-	return Vector3.INF
-
-
-## True when [param at] is inside [param camera]'s view or within [param margin] of it.
-static func _is_near_view(camera: Camera3D, at: Vector3, margin: float) -> bool:
-	for plane in camera.get_frustum():
-		if plane.distance_to(at) > margin:
-			return false
-	return true
-
-
 ## True while it darts aside from a swat volley.
 func is_dodging() -> bool:
 	return _dodge_left > 0.0
@@ -1245,10 +1116,6 @@ func _find_hostile_target(is_free: Callable) -> Node3D:
 					return piece
 			return sight_component.find_hostile_target(global_position, tolerated, is_free)
 		_:
-			if is_raiding():
-				# Its own piece if one is free, else any: the whole pack swarms the sculpture.
-				var raided := sight_component.find_piece_of(_raid_mass, global_position, is_free)
-				return raided if raided else sight_component.find_piece_of(_raid_mass, global_position)
 			return sight_component.find_area_target(global_position, pack_center, maxf(hunt_radius, pack_radius), is_free)
 
 
