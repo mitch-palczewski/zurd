@@ -64,6 +64,14 @@ const CRUISE_GROUND_CHECK := 0.5
 ## How much faster than a Hostile bite it eats an object thrown to it.
 @export var catch_eat_speed: float = 4.0
 
+@export_group("Threat")
+## At Threat 5 (plan 2026-11-28-tougher-zurds-variants, Blends 2 and 3): the swats that drive off a bold
+## Zurd (min, max by boldness), a swat's stun and the time a driven-off Zurd stays away. Each moves
+## there from its Threat 0 value as the Threat Level rises. A timid Zurd still flees at one swat.
+@export var full_threat_bold_swats: Vector2i = Vector2i(3, 5)
+@export var full_threat_stun_time: float = 1.2
+@export var full_threat_away_time: float = 12.0
+
 @export_group("Hits")
 ## Boldness below which a Zurd is timid: one swat drives it off and calms it.
 @export_range(0.0, 1.0) var timid_below: float = 0.3
@@ -245,6 +253,8 @@ var _has_cruise: bool = false
 var _cruise_ground_left: float = 0.0
 ## A launched object thrown to it, which it eats before anything else.
 var _caught: Node3D = null
+## The Threat factor it last followed (see [method _follow_threat]).
+var _threat_seen: float = 0.0
 ## Its own overlay, recoloured as its behaviour changes.
 var _look_material: StandardMaterial3D
 ## Seconds until a hit counts again.
@@ -378,6 +388,33 @@ func get_speed_factor() -> float:
 	return pow(size, -size_slowdown)
 
 
+## The director's Threat factor: 0 at Threat 0 (and with no director), 1 at Threat 5.
+func get_threat_factor() -> float:
+	return director.get_threat_factor() if director else 0.0
+
+
+## When the Threat Level changes, the swats that drive it off follow it.
+func _follow_threat() -> void:
+	var factor := get_threat_factor()
+	if factor == _threat_seen:
+		return
+	_threat_seen = factor
+	_update_drive_off_swats()
+	_update_health_bar()
+
+
+## How long a swat stuns it: [member stun_time] at Threat 0, falling to
+## [member full_threat_stun_time] at Threat 5.
+func get_stun_time() -> float:
+	return lerpf(stun_time, full_threat_stun_time, get_threat_factor())
+
+
+## How long it stays away once driven off: [member away_time] at Threat 0, falling to
+## [member full_threat_away_time] at Threat 5.
+func get_away_time() -> float:
+	return lerpf(away_time, full_threat_away_time, get_threat_factor())
+
+
 ## Makes it [param new_size] (1 is the Zurd as built), at most [member max_size] (Zurd Core Design Doc
 ## §12.4). Its mesh, body, mouth, hit area and labels scale together, its speeds fall with size and
 ## the swats that drive it off rise. The body node itself stays unscaled: Godot advises against
@@ -396,6 +433,7 @@ func _physics_process(delta: float) -> void:
 	if is_hostile:
 		hostile_time += delta
 	_hit_cooldown_left -= delta
+	_follow_threat()
 	anger.update(delta)
 	_update_hostility()
 	_report_anger()
@@ -646,7 +684,9 @@ func _apply_anger_settings() -> void:
 ## Swats that drive it off: by boldness, plus one per [member growth_per_swat] it has grown since it
 ## spawned. A timid Zurd still flees at the first.
 func _update_drive_off_swats() -> void:
-	drive_off_swats = temperament.get_drive_off_swats(timid_below, bold_swats)
+	var factor := get_threat_factor()
+	var swat_range := Vector2i(roundi(lerpf(bold_swats.x, full_threat_bold_swats.x, factor)), roundi(lerpf(bold_swats.y, full_threat_bold_swats.y, factor)))
+	drive_off_swats = temperament.get_drive_off_swats(timid_below, swat_range)
 	if growth_per_swat > 0.0 and not temperament.is_timid(timid_below):
 		drive_off_swats += floori(maxf(size - temperament.body, 0.0) / growth_per_swat + 0.0001)
 
@@ -904,7 +944,7 @@ func _end_cloud_chase() -> void:
 
 
 func _stun(push: Vector3) -> void:
-	_stun_left = stun_time
+	_stun_left = get_stun_time()
 	_knock_back(push)
 
 
@@ -968,7 +1008,7 @@ func _process_retreat(delta: float) -> void:
 	var offset := global_position - away_from
 	if Vector2(offset.x, offset.z).length() >= retreat_distance:
 		_retreating = false
-		_away_left = away_time
+		_away_left = get_away_time()
 		_away_spot = global_position
 		return
 	movement_component.process_retreat(self, away_from, delta, _retreat_tilt)
