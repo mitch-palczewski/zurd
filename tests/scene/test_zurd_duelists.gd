@@ -117,6 +117,48 @@ func test_timid_zurds_and_threat_0_dont_dodge() -> void:
 	check(hit, "a timid Zurd is hit even at Threat 5")
 
 
+func test_at_full_threat_a_driven_off_grazer_comes_back_hostile_with_a_packmate() -> void:
+	await _setup()
+	_set_threat(5)
+	var members := await _grudge_pack()
+	var returned := await wait_until(func() -> bool: return not members[0].is_driven_off(), 10.0)
+	if not check(returned, "set-up: it comes back"):
+		return
+	check(members[0].is_hostile, "it comes back Hostile")
+	check(members[1].is_hostile, "and brings a packmate")
+	check(not members[2].is_hostile, "just one")
+
+
+func test_at_threat_0_a_driven_off_zurd_comes_back_calm() -> void:
+	await _setup()
+	var members := await _grudge_pack()
+	var returned := await wait_until(func() -> bool: return not members[0].is_driven_off(), 30.0)
+	if not check(returned, "set-up: it comes back"):
+		return
+	check(not members[0].is_hostile and not members[1].is_hostile, "calm, alone")
+
+
+## A calm pack of three Grazers 150 m from the ship, its first just driven off; driven-off Zurds
+## retreat only 40 m and stay away briefly.
+func _grudge_pack() -> Array[Zurd]:
+	var center := ship.global_position + Vector3(150.0, 0.0, 0.0)
+	var index := director.add_pack(center)
+	var members: Array[Zurd] = []
+	for i in 3:
+		var zurd := director.spawn_zurd(center + Vector3(i * 15.0, 0.0, 10.0 + i * 30.0), director.grazer_role)
+		director.join_pack(zurd, index)
+		zurd.retreat_distance = 40.0
+		zurd.away_time = 1.0
+		zurd.full_threat_away_time = 1.0
+		members.append(zurd)
+	await wait_physics(2)
+	for zurd in members:
+		zurd.anger.value = 0.0
+	members[0].drive_off_swats = 1
+	members[0].take_swat(Vector3.RIGHT * 20.0)
+	return members
+
+
 ## A calm Zurd held still 50 m straight ahead of the ship, with [param boldness].
 func _zurd_ahead(boldness: float) -> Zurd:
 	var zurd := director.spawn_zurd(ship.global_position - ship.global_basis.z * 50.0)

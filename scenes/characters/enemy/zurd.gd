@@ -1197,9 +1197,22 @@ func _forget_freed(memory: Dictionary) -> void:
 			memory.erase(obj)
 
 
+## Back from being driven off. With a chance of the Threat factor it holds a grudge (plan
+## 2026-11-28-tougher-zurds-variants, Blend 3): it comes back Hostile, and a Grazer turns one packmate
+## Hostile with it.
 func _come_back() -> void:
 	swats = 0
 	_update_health_bar()
+	if randf() < get_threat_factor():
+		provoke()
+		if director and pack_index >= 0:
+			director.rally_packmate(self)
+
+
+## Turns it Hostile now, its anger raised to the hostile threshold. A driven-off Zurd ignores it.
+func provoke() -> void:
+	anger.value = maxf(anger.value, anger.hostile_threshold)
+	set_hostile(true)
 
 
 func _get_ship() -> Node3D:

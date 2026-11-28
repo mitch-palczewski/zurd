@@ -317,6 +317,20 @@ func get_threat_factor() -> float:
 	return float(get_threat_level()) / float(ZurdThreat.MAX_LEVEL)
 
 
+## A Zurd back with a grudge brings one more (plan 2026-11-28-tougher-zurds-variants, Blend 3): its
+## nearest packmate that is calm and around turns Hostile. Returns it, or null if there's none.
+func rally_packmate(zurd: Zurd) -> Zurd:
+	var nearest: Zurd = null
+	for member in get_pack_members(zurd.pack_index):
+		if member == zurd or member.is_hostile or member.is_driven_off() or member.is_chasing_cloud():
+			continue
+		if nearest == null or member.global_position.distance_to(zurd.global_position) < nearest.global_position.distance_to(zurd.global_position):
+			nearest = member
+	if nearest:
+		nearest.provoke()
+	return nearest
+
+
 ## How many Zurds are charging the ship (plan 2026-11-28-tougher-zurds-variants, Blend 3).
 func get_charging_count() -> int:
 	var count := 0
