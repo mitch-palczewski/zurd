@@ -26,9 +26,9 @@ The game reads **actions**, never keys or buttons directly. Each controller is b
 
 | Action | What it does | Keyboard / mouse | Standard gamepad (8BitDo) |
 |---|---|---|---|
-| `launch_station_prev` | Previous object | J | Right bumper (button 10) or right trigger (axis 5) |
+| `launch_station_next` | Step up to the next object | L | Right or left bumper (RB button 10, LB button 9) |
+| `launch_station_prev` | Step down to the previous object | J | Right or left trigger (RT axis 5, LT axis 4) |
 | `launch_station_fire` | Station launch | K | not bound (see below) |
-| `launch_station_next` | Next object | L | Left bumper (button 9) or left trigger (axis 4) |
 
 **Utility** (keyboard only)
 
@@ -45,9 +45,20 @@ them.
 
 - **The two launch buttons:** the pilot launch and the station launch fire the same selected object. On
   the standard gamepad only the pilot launch is bound, so one press fires exactly one object.
-- **Choosing an object:** previous and next step through the objects, shown on the cockpit pedestal.
-  "Random" comes first. **Holding previous or next for 1.5 s** jumps back to Random. A selection stays
-  until someone changes it.
+- **The pedestal** in the cockpit always shows the object the next launch will fire.
+- **Random (the default):** each launch fires the object shown, then a new random object appears.
+- **Locking an object:** **hold a launch button for 1.2 s.** The press launches as usual, and at 1.2 s
+  the object it launched is locked in. A thin gold ring appears around the pedestal, and every launch
+  fires that object. **Hold launch for 1.2 s again** to unlock and go back to Random. If the press
+  couldn't launch (a stamina lockout), the hold locks the object on the pedestal.
+- **Stepping:** the bumpers step up and the triggers step down through every object, from the one
+  shown, wrapping around.
+  - In Random, the object you step to fires once, then Random carries on.
+  - While locked, it becomes the locked object.
+- **Layout changed on 2026-11-27:** before that date RB and RT both stepped back, LB and LT both stepped
+  forward, and holding a step button for 1.5 s returned to Random. A standard gamepad layout learned on
+  your computer before then still overrides the new one. To get the new one, pick the Standard gamepad
+  on the Controller Setup screen and press **Reset to default**.
 - **Launch stamina:** each launch fills a shared meter by 13, and each swat by 6. A full meter locks
   launching for 5 s, and the ship's bottom pulses red. During that time swats still work, but only one
   every 0.75 s.

@@ -29,6 +29,18 @@ const MIN_SCALE := 0.01
 ## fully under the floor.
 @export var sink_depth: float = 0.14
 
+@export_group("Lock Sign")
+## A thin ring around the pedestal's top while the selection is locked (plan 2026-11-27-pedestal-lock).
+## A placeholder look.
+@export var lock_color: Color = Color(1.0, 0.8, 0.25, 0.6)
+## The ring's inner radius and its width.
+@export var lock_radius: float = 0.064
+@export var lock_width: float = 0.005
+## Height of the ring above the pedestal's base: just over the disc's top.
+@export var lock_height: float = 0.121
+## Time for the ring to fade in or out.
+@export var lock_fade_time: float = 0.15
+
 @onready var pedestal: Node3D = $Pedestal
 @onready var turntable: Node3D = $Pedestal/Turntable
 
@@ -40,8 +52,10 @@ var _shown_scene: PackedScene
 ## without meshes.
 var _copies: Dictionary[PackedScene, Node3D] = {}
 var _tween: Tween
-## Stands in for a scene while the Random slot is shown, so it goes through the same transitions.
-var _random_marker := PackedScene.new()
+var _lock_ring: MeshInstance3D
+var _lock_material: StandardMaterial3D
+var _lock_tween: Tween
+var _locked: bool = false
 
 
 func _ready() -> void:
@@ -49,7 +63,7 @@ func _ready() -> void:
 	pedestal.position.y = -sink_depth
 	pedestal.visible = false
 	turntable.scale = Vector3.ONE * MIN_SCALE
-	_copies[_random_marker] = _build_random_icon()
+	_build_lock_ring()
 
 
 func _process(delta: float) -> void:
@@ -66,14 +80,31 @@ func show_object(scene: PackedScene) -> void:
 	_retarget()
 
 
-## Shows the Random slot's icon on the pedestal.
-func show_random() -> void:
-	show_object(_random_marker)
+## The scene the preview shows (or is turning to); null while it is hidden or hiding.
+func get_shown_scene() -> PackedScene:
+	return _target_scene
 
 
-## True while the Random slot's icon is what the preview ends on.
-func is_showing_random() -> bool:
-	return _target_scene == _random_marker
+## Shows or hides the lock sign: a thin ring around the pedestal's top, fading in or out.
+func set_locked(locked: bool) -> void:
+	if locked == _locked:
+		return
+	_locked = locked
+	if _lock_tween:
+		_lock_tween.kill()
+	_lock_tween = create_tween()
+	if locked:
+		_lock_ring.visible = true
+	var alpha := lock_color.a if locked else 0.0
+	var fade := _lock_tween.tween_property(_lock_material, "albedo_color:a", alpha, lock_fade_time)
+	fade.set_trans(Tween.TRANS_SINE)
+	if not locked:
+		_lock_tween.tween_callback(_lock_ring.hide)
+
+
+## True while the lock sign is on (or fading in).
+func is_lock_shown() -> bool:
+	return _locked
 
 
 ## Shrinks the object away, then sinks the pedestal into the floor.
@@ -125,21 +156,27 @@ func _swap_copy(scene: PackedScene) -> void:
 	turntable.rotation.y = 0.0
 
 
-## The Random slot's icon: a placeholder "?" that always faces the camera, until it gets its own art.
-func _build_random_icon() -> Node3D:
-	var icon := Label3D.new()
-	icon.name = "RandomIcon"
-	icon.text = "?"
-	icon.font_size = 128
-	icon.outline_size = 24
-	icon.pixel_size = box_size * 1.2 / icon.font_size
-	icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	icon.modulate = Color(1.0, 0.85, 0.2)
-	icon.outline_modulate = Color(0.1, 0.05, 0.0)
-	icon.position.y = hover_height + box_size * 0.5
-	icon.visible = false
-	turntable.add_child(icon)
-	return icon
+## The lock sign: a thin flat ring around the disc, hidden until the selection is locked.
+func _build_lock_ring() -> void:
+	var torus := TorusMesh.new()
+	torus.inner_radius = lock_radius
+	torus.outer_radius = lock_radius + lock_width
+	torus.rings = 48
+	torus.ring_segments = 8
+	_lock_material = StandardMaterial3D.new()
+	_lock_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_lock_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_lock_material.albedo_color = Color(lock_color, 0.0)
+	_lock_ring = MeshInstance3D.new()
+	_lock_ring.name = "LockRing"
+	_lock_ring.mesh = torus
+	_lock_ring.material_override = _lock_material
+	_lock_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lock_ring.position.y = lock_height
+	# Thin enough to lie flat as a ring around the disc.
+	_lock_ring.scale = Vector3(1.0, 0.3, 1.0)
+	_lock_ring.visible = false
+	pedestal.add_child(_lock_ring)
 
 
 ## A visual-only copy of [param scene], fitted to [member box_size] and standing [member hover_height]

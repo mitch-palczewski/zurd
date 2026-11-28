@@ -75,6 +75,12 @@ func get_object_count() -> int:
 	return catalog.size() if catalog else 0
 
 
+## A random usable catalog index, each equally likely (like a random launch); -1 when there is none.
+func pick_random_index() -> int:
+	var entry := _pick_random_entry()
+	return catalog.get_usable_entries().find(entry) if entry else -1
+
+
 ## The scene of the catalog's usable entry at [param index], or null when it's out of range.
 func get_object_scene(index: int) -> PackedScene:
 	var entry: ObjectCatalogEntry = catalog.get_entry(index) if catalog else null

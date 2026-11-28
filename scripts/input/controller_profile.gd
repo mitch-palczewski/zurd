@@ -51,10 +51,12 @@ static func create_built_in() -> Array[ControllerProfile]:
 		&"ship_sink": [button(JOY_BUTTON_B)],
 		&"ship_launch": [button(JOY_BUTTON_X)],
 		&"ship_swat_ahead": [button(JOY_BUTTON_A)],
-		&"launch_station_prev": [button(JOY_BUTTON_RIGHT_SHOULDER), axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)],
+		# On the arcade stick each bumper sits above its trigger: the bumpers step up the object list,
+		# the triggers down (plan 2026-11-27-pedestal-lock).
+		&"launch_station_prev": [axis(JOY_AXIS_TRIGGER_RIGHT, 1.0), axis(JOY_AXIS_TRIGGER_LEFT, 1.0)],
 		# X launches for both players on this layout, and one press must fire only one object.
 		&"launch_station_fire": [],
-		&"launch_station_next": [button(JOY_BUTTON_LEFT_SHOULDER), axis(JOY_AXIS_TRIGGER_LEFT, 1.0)],
+		&"launch_station_next": [button(JOY_BUTTON_RIGHT_SHOULDER), button(JOY_BUTTON_LEFT_SHOULDER)],
 	}
 	return [
 		ControllerProfile.new(STANDARD_GAMEPAD, "Standard gamepad", standard_bindings),

@@ -1,6 +1,6 @@
 # Launch pedestal: always show the next object, hold launch to lock it
 
-Experimental EK test build (`tinker/pursuit-zurds`), not merged into `main`. **Status: approved 2026-11-27, building.** Previous build for comparison: `ek-test-ec17619`.
+Experimental EK test build (`tinker/pursuit-zurds`), not merged into `main`. **Status: built 2026-11-27, not yet committed.** Previous build for comparison: `ek-test-ec17619`.
 
 **Before building:**
 - Save this as `claude/plans/2026-11-27-pedestal-lock-plan.md`, plus a copy in `.claude/plan-log/` with an
@@ -83,6 +83,8 @@ keeping an object they liked takes several presses of the selection buttons. The
 4. **`scripts/input/controller_profile.gd`** (standard gamepad):
    - `launch_station_next` = RB and LB buttons (up). `launch_station_prev` = RT and LT trigger axes
      (down).
+   - **As built:** the LB/LT pair moved too, so on the gamepad the bumpers step up and the triggers step
+     down.
    - **Saved layouts:** a standard layout learned earlier on a computer overrides this. The docs say to
      press *Reset to default*.
 5. **Docs:**

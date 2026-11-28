@@ -25,8 +25,8 @@ func test_the_8bitdo_arcade_stick_layout() -> void:
 	check_equal(bindings[&"ship_sink"], [button.call(JOY_BUTTON_B)], "B descends")
 	check_equal(bindings[&"ship_launch"], [button.call(JOY_BUTTON_X)], "X launches")
 	check_equal(bindings[&"ship_swat_ahead"], [button.call(JOY_BUTTON_A)], "A swats")
-	check_equal(bindings[&"launch_station_prev"], [button.call(JOY_BUTTON_RIGHT_SHOULDER), trigger.call(JOY_AXIS_TRIGGER_RIGHT)], "RB and RT scroll left")
-	check_equal(bindings[&"launch_station_next"], [button.call(JOY_BUTTON_LEFT_SHOULDER), trigger.call(JOY_AXIS_TRIGGER_LEFT)], "LB and LT scroll right")
+	check_equal(bindings[&"launch_station_next"], [button.call(JOY_BUTTON_RIGHT_SHOULDER), button.call(JOY_BUTTON_LEFT_SHOULDER)], "RB and LB step up the objects")
+	check_equal(bindings[&"launch_station_prev"], [trigger.call(JOY_AXIS_TRIGGER_RIGHT), trigger.call(JOY_AXIS_TRIGGER_LEFT)], "RT and LT step down")
 
 
 func test_saved_profile_loads_back_the_same() -> void:
