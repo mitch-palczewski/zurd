@@ -26,6 +26,24 @@ func test_zurds_get_harder_to_drive_off_as_the_threat_rises() -> void:
 	check(bold.get_away_time() < bold.away_time, "and driven-off Zurds come back sooner")
 
 
+func test_grazers_see_and_hunt_wider_as_the_threat_rises() -> void:
+	await _setup()
+	var pack := director.add_pack(ship.global_position + Vector3(300.0, 0.0, 0.0))
+	var grazer := director.spawn_zurd(ship.global_position + Vector3(300.0, 0.0, 0.0), director.grazer_role)
+	director.join_pack(grazer, pack)
+	var shadow := director.spawn_zurd(ship.global_position + Vector3(0.0, 0.0, -300.0), director.shadow_role)
+	await wait_physics(1)
+	var sight := grazer.sight_component.sight_radius
+	var hunt := grazer.hunt_radius
+	var shadow_sight := shadow.sight_component.sight_radius
+	check_equal(sight, grazer.role.sight_radius, "at Threat 0 a Grazer sees as far as its role says")
+	_set_threat(5)
+	await wait_physics(2)
+	check(grazer.sight_component.sight_radius > sight, "at Threat 5 it sees farther")
+	check(grazer.hunt_radius > hunt, "and its pack hunts wider")
+	check_equal(shadow.sight_component.sight_radius, shadow_sight, "other roles see as far as before")
+
+
 ## Puts the Threat at [param level], held there: no decay and no Pursuit waves.
 func _set_threat(level: int) -> void:
 	var threat := director.threat

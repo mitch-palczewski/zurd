@@ -315,7 +315,7 @@ func setup(new_role: ZurdRole, rng: RandomNumberGenerator) -> void:
 func set_role(new_role: ZurdRole) -> void:
 	role = new_role
 	if sight_component:
-		sight_component.sight_radius = role.sight_radius
+		_apply_threat_sight()
 	_apply_anger_settings()
 	_look_timer = 0.0
 	if is_inside_tree():
@@ -393,7 +393,8 @@ func get_threat_factor() -> float:
 	return director.get_threat_factor() if director else 0.0
 
 
-## When the Threat Level changes, the swats that drive it off follow it.
+## When the Threat Level changes, the swats that drive it off, its sight and a Grazer's hunt radius
+## follow it.
 func _follow_threat() -> void:
 	var factor := get_threat_factor()
 	if factor == _threat_seen:
@@ -401,6 +402,17 @@ func _follow_threat() -> void:
 	_threat_seen = factor
 	_update_drive_off_swats()
 	_update_health_bar()
+	_apply_threat_sight()
+	if director and pack_index >= 0:
+		hunt_radius = lerpf(director.pack_hunt_radius, director.full_threat_pack_hunt_radius, factor)
+
+
+## Its sight radius: its role's, widening to the role's full_threat_sight_radius at Threat 5.
+func _apply_threat_sight() -> void:
+	if not sight_component or not role:
+		return
+	var widest := role.full_threat_sight_radius if role.full_threat_sight_radius > 0.0 else role.sight_radius
+	sight_component.sight_radius = lerpf(role.sight_radius, widest, get_threat_factor())
 
 
 ## How long a swat stuns it: [member stun_time] at Threat 0, falling to

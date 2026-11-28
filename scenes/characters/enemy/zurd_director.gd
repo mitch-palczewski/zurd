@@ -74,6 +74,9 @@ class GrazerPack:
 @export var pack_radius: float = 60.0
 ## How far around its pack's middle a Hostile Grazer hunts: loose objects first, then sculptures.
 @export var pack_hunt_radius: float = 250.0
+## The pack hunt radius at Threat 5; it widens from [member pack_hunt_radius] as the Threat Level
+## rises (plan 2026-11-28-tougher-zurds-variants, Blend 2).
+@export var full_threat_pack_hunt_radius: float = 350.0
 ## A pack smells loose objects this far from its middle and heads for the nearest. With none, it roams
 ## to a spot within this distance.
 @export var pack_scent: float = 600.0

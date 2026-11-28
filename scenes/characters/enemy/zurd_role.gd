@@ -30,6 +30,9 @@ enum Home {
 @export_group("Sight")
 ## Radius of its sight cylinder (Zurd Core Design Doc §4).
 @export var sight_radius: float = 150.0
+## Its sight radius at Threat 5; it widens from [member sight_radius] as the Threat Level rises. 0
+## keeps it unchanged (plan 2026-11-28-tougher-zurds-variants, Blend 2).
+@export var full_threat_sight_radius: float = 0.0
 
 @export_group("Anger")
 ## Mess (loose objects, and sculptures when they count) it tolerates in view: noticing more adds
