@@ -6,8 +6,21 @@ extends Node
 ## Fired after an object starts being tracked.
 signal object_registered(obj: Node3D)
 
+## Meta on a loose body: the physics frame it was first tracked, for [method get_loose_age].
+const LOOSE_SINCE_META := &"loose_since_frame"
+
 ## List of currently active objects.
 var active_objects: Array[Node3D] = []
+
+
+## Seconds of game time since [param obj] was first tracked as a loose body (plan
+## 2026-11-28-detach-grazing-markers-strafe: calm Zurds graze only objects loose for a while). 0 for
+## anything else.
+func get_loose_age(obj: Node3D) -> float:
+	if obj == null or not obj.has_meta(LOOSE_SINCE_META):
+		return 0.0
+	var frames := Engine.get_physics_frames() - int(obj.get_meta(LOOSE_SINCE_META))
+	return float(frames) / float(Engine.physics_ticks_per_second)
 
 
 ## Registers a new object to be tracked.
@@ -16,6 +29,8 @@ var active_objects: Array[Node3D] = []
 func register_object(obj: Node3D) -> void:
 	if not active_objects.has(obj):
 		active_objects.append(obj)
+		if obj is RigidBody3D and not obj.has_meta(LOOSE_SINCE_META):
+			obj.set_meta(LOOSE_SINCE_META, Engine.get_physics_frames())
 		if not obj.tree_exited.is_connected(_on_object_tree_exited.bind(obj)):
 			obj.tree_exited.connect(_on_object_tree_exited.bind(obj), CONNECT_ONE_SHOT)
 		object_registered.emit(obj)

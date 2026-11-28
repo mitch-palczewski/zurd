@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
 
 ## The Zurds in the game world (Zurd Core Design Doc §5, §6, §12): the starting cast, feeding and
-## appetite, each Zurd's own anger and Hostility, the roles' homes and hunting (Grazer packs, Shadows
+## grazing, each Zurd's own anger and Hostility, the roles' homes and hunting (Grazer packs, Shadows
 ## swooping back into view), Sentinels finding settled sculptures, swats by boldness, ramming,
 ## objects thrown to a Zurd, growth, the cloud chase, and the space Zurds keep around each other and
 ## the ship. The world has no terrain unless a test needs it. The ship hovers at the origin's height
@@ -169,7 +169,7 @@ func test_shadow_out_of_view_swoops_back() -> void:
 func test_passive_zurd_feeds_on_loose_objects_it_sees() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
-	zurd.temperament.greed = 1.0
+	zurd.graze_delay = 0.0
 	var food := spawn_object(OTHER, AREA + Vector3(30.0, 0.0, 0.0))
 	var out_of_sight := spawn_object(OTHER, AREA + Vector3(0.0, 0.0, zurd.sight_component.sight_radius + 50.0))
 	var food_ref: WeakRef = weakref(food)
@@ -191,50 +191,30 @@ func test_passive_zurd_feeds_on_loose_objects_it_sees() -> void:
 	check(is_instance_valid(out_of_sight), "it leaves an object out of sight alone")
 
 
-func test_appetite_rises_with_its_anger() -> void:
-	await _setup()
-	var zurd := _spawn_still_zurd(AREA)
-	# Decisions last appetite_recheck; 0 makes each one due again on the next frame.
-	zurd.appetite_recheck = 0.0
-	zurd.anger.decay_rate = 0.0
-	var objects: Array[Node3D] = []
-	for i in 400:
-		objects.append(Node3D.new())
-	var greed := zurd.temperament.greed
-	var share := float(objects.filter(func(obj: Node3D) -> bool: return zurd.wants_to_eat(obj)).size()) / objects.size()
-	check(share >= greed - 0.1 and share <= greed + 0.1, "calm, a Zurd eats about its greed's share of what it sees (%.0f%%, greed %.0f%%)" % [share * 100.0, greed * 100.0])
-	await wait_physics(1)
-	zurd.anger.value = 1.0
-	check(objects.all(func(obj: Node3D) -> bool: return zurd.wants_to_eat(obj)), "at full anger it wants to eat them all")
-	for obj in objects:
-		obj.free()
-
-
-func test_declined_objects_wait_for_a_second_look() -> void:
+func test_calm_zurds_graze_every_object_once_it_has_been_loose_a_while() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
 	zurd.temperament.greed = 0.0
-	zurd.appetite_recheck = 3.0
+	zurd.graze_delay = 2.0
 	var food := spawn_object(OTHER, AREA + Vector3(30.0, 0.0, 0.0))
 	await wait_seconds(1.0)
-	check(zurd.get_target() == null and is_instance_valid(food), "a Passive Zurd that decided against an object leaves it alone")
-	zurd.temperament.greed = 1.0
-	var reconsidered := await wait_until(func() -> bool: return zurd.get_target() == food, zurd.appetite_recheck + 1.0)
-	check(reconsidered, "after appetite_recheck it decides again (and now wants it)")
+	check(zurd.get_target() == null and is_instance_valid(food), "a fresh object is left alone")
+	var grazing := await wait_until(func() -> bool: return zurd.get_target() == food, 3.0)
+	check(grazing, "once it has been loose for graze_delay, even a Zurd with no greed goes for it")
+	check(not zurd.is_hostile, "while staying Passive")
 
 
-func test_hostile_zurds_eat_what_they_declined() -> void:
+func test_hostile_zurds_eat_fresh_objects_too() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
-	zurd.temperament.greed = 0.0
-	zurd.appetite_recheck = 1000.0
+	zurd.graze_delay = 1000.0
 	zurd.anger.decay_rate = 0.0
-	var spurned := spawn_object(OTHER, AREA + Vector3(30.0, 0.0, 0.0))
+	var fresh := spawn_object(OTHER, AREA + Vector3(30.0, 0.0, 0.0))
 	await wait_seconds(1.0)
-	check(zurd.get_target() == null, "set-up: the Passive Zurd decided against the object")
+	check(zurd.get_target() == null, "set-up: the Passive Zurd leaves the fresh object alone")
 	zurd.anger.value = 1.0
-	var hunted := await wait_until(func() -> bool: return zurd.is_hostile and zurd.get_target() == spurned, 2.0)
-	check(hunted, "once Hostile, it goes after the object anyway")
+	var hunted := await wait_until(func() -> bool: return zurd.is_hostile and zurd.get_target() == fresh, 2.0)
+	check(hunted, "once Hostile, it goes after it anyway")
 
 
 # ==============================================================================
@@ -517,7 +497,7 @@ func test_a_bold_zurd_takes_more_swats_and_gets_angrier() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
 	_set_boldness(zurd, 1.0)
-	zurd.temperament.greed = 1.0
+	zurd.graze_delay = 0.0
 	zurd.away_time = 2.0
 	check_equal(zurd.drive_off_swats, zurd.bold_swats.y, "the boldest Zurd takes the most swats")
 	var stunned := watch(EventBus.zurd_stunned)
@@ -698,7 +678,7 @@ func test_zurds_keep_out_of_the_ships_space() -> void:
 	var out := await wait_until(func() -> bool: return idle.global_position.distance_to(ship.global_position) >= space * 0.85, 6.0)
 	check(out, "a Zurd inside the space around the ship is pushed out of it")
 	var hungry := _spawn_still_zurd(ship.global_position + Vector3(0.0, 0.0, 90.0))
-	hungry.temperament.greed = 1.0
+	hungry.graze_delay = 0.0
 	var food := spawn_object(OTHER, ship.global_position + Vector3(0.0, 0.0, 20.0))
 	var fetched := await wait_until_freed(food, 25.0)
 	check(fetched, "but one may dip in for food there")
