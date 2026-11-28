@@ -20,6 +20,8 @@ const CONTROLS: Array[StringName] = [
 	&"ship_reverse",
 	&"ship_turn_left",
 	&"ship_turn_right",
+	&"ship_strafe_left",
+	&"ship_strafe_right",
 	&"ship_rise",
 	&"ship_sink",
 	&"ship_launch",
@@ -45,6 +47,9 @@ const CONTROLS: Array[StringName] = [
 ## Turn speed at full input, in degrees per second.
 @export_range(0.0, 180.0, 0.1, "degrees") var max_turn_rate_degrees: float = 45.0
 @export var rise_speed: float = 5.0
+## Sideways speed at a full strafe input (plan 2026-11-28-detach-grazing-markers-strafe). The triggers
+## are analog, so a light pull strafes slower. The ship doesn't turn or roll as it strafes.
+@export var max_strafe_speed: float = 25.0
 
 @export_group("Altitude")
 ## Closest the ship may sink toward the ground (Environment layer) below it.
@@ -119,6 +124,8 @@ var float_amount: float = 0.0
 var _thrust: float = 0.0
 var _turn: float = 0.0
 var _lift: float = 0.0
+## Eased strafe input: positive is right.
+var _strafe: float = 0.0
 var _hover_time: float = 0.0
 ## Seconds since any control was last used.
 var _idle_time: float = 0.0
@@ -158,9 +165,11 @@ func _process_flight(delta: float) -> void:
 	var thrust_input := Input.get_axis(&"ship_reverse", &"ship_forward")
 	var turn_input := Input.get_axis(&"ship_turn_right", &"ship_turn_left")
 	var lift_input := Input.get_axis(&"ship_sink", &"ship_rise")
-	var has_input := thrust_input != 0.0 or turn_input != 0.0 or lift_input != 0.0
+	var strafe_input := Input.get_axis(&"ship_strafe_left", &"ship_strafe_right")
+	var has_input := thrust_input != 0.0 or turn_input != 0.0 or lift_input != 0.0 or strafe_input != 0.0
 
 	_ease_inputs(thrust_input, turn_input, lift_input, delta)
+	_strafe = move_toward(_strafe, strafe_input, delta / maxf(input_ramp_time, 0.001))
 	_apply_thrust(delta)
 	_apply_turn(delta)
 	_update_bank(delta)
@@ -170,6 +179,7 @@ func _process_flight(delta: float) -> void:
 
 	vertical_speed = _limit_vertical_speed(_lift * rise_speed, delta)
 	ship.velocity = -ship.global_basis.z * forward_speed + Vector3.UP * vertical_speed + _get_float_velocity(delta)
+	ship.velocity += ship.global_basis.x * _strafe * max_strafe_speed
 	ship.velocity += _knock_velocity
 	_knock_velocity *= exp(-knock_slowdown * delta)
 	_shake_left = maxf(_shake_left - delta, 0.0)

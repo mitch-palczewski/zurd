@@ -50,6 +50,23 @@ func test_coasts_to_a_hover() -> void:
 	check_near(horizontal.length(), 0.0, 0.001, "and stays where it is until it starts to float")
 
 
+func test_strafes_sideways_without_turning() -> void:
+	var facing := ship.global_rotation.y
+	var start := ship.global_position
+	hold(&"ship_strafe_right")
+	await wait_seconds(flight.input_ramp_time + 0.5)
+	var sideways := ship.velocity.dot(ship.global_basis.x)
+	check_near(sideways, flight.max_strafe_speed, 0.5, "holding strafe right moves the ship to its right at max_strafe_speed")
+	check_near(ship.global_rotation.y, facing, 0.001, "without turning")
+	check_near(ship.global_basis.y, Vector3.UP, 0.001, "or tilting")
+	check((ship.global_position - start).dot(ship.global_basis.x) > 1.0, "it has moved right")
+	release(&"ship_strafe_right")
+	hold(&"ship_strafe_left")
+	await wait_seconds(flight.input_ramp_time * 2.0 + 0.5)
+	check(ship.velocity.dot(ship.global_basis.x) < -flight.max_strafe_speed * 0.9, "strafe left goes the other way")
+	release(&"ship_strafe_left")
+
+
 func test_turns_at_its_turn_rate_without_tilting() -> void:
 	hold(&"ship_turn_left")
 	await wait_seconds(flight.input_ramp_time + 0.1)
