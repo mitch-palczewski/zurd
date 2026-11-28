@@ -72,6 +72,20 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var full_threat_stun_time: float = 1.2
 @export var full_threat_away_time: float = 12.0
 
+@export_group("Flanking")
+## A Hostile Zurd heading for a sculpture on screen may flank it (plan
+## 2026-11-28-tougher-zurds-variants, Blend 2), with a chance of the Threat factor per approach: it
+## flies to a point just outside the camera's view beside the sculpture, then dives straight in once
+## it's within this distance of its target (or reaches the point).
+@export var flank_dive_distance: float = 40.0
+## Farthest the flank point may be from the sculpture; with no point out of view that close, it
+## flies straight in.
+@export var flank_reach: float = 300.0
+## How far outside the view's edge the flank point is.
+@export var flank_margin: float = 15.0
+## Seconds between updates of the flank point as the view moves.
+@export var flank_refresh: float = 1.0
+
 @export_group("Hits")
 ## Boldness below which a Zurd is timid: one swat drives it off and calms it.
 @export_range(0.0, 1.0) var timid_below: float = 0.3
@@ -257,6 +271,12 @@ var _caught: Node3D = null
 var _threat_seen: float = 0.0
 ## The sculpture its pack is raiding, or null.
 var _raid_mass: SculptureMass = null
+## Flanking: whether it's on its way to the flank point, the point, the target it decided for, and
+## seconds to the point's next update.
+var _flanking: bool = false
+var _flank_point: Vector3 = Vector3.ZERO
+var _flank_target: Node3D = null
+var _flank_refresh_left: float = 0.0
 ## Its own overlay, recoloured as its behaviour changes.
 var _look_material: StandardMaterial3D
 ## Seconds until a hit counts again.
@@ -500,6 +520,8 @@ func _physics_process(delta: float) -> void:
 	mouth_component.set_target(_target, eat_speed)
 	if _target and mouth_component.is_eating():
 		movement_component.process_eating(self, _target, mouth_component.get_mouth_position(), delta)
+	elif _target and _update_flank(delta, caught):
+		movement_component.process_fly_to(self, _flank_point, movement_component.hunting_speed, delta)
 	elif _target:
 		movement_component.process_hunt(self, _target, delta, -1.0 if is_hostile or caught else movement_component.feeding_speed)
 	else:
@@ -693,6 +715,72 @@ func is_raiding() -> bool:
 ## The sculpture it's raiding, or null.
 func get_raid() -> SculptureMass:
 	return _raid_mass if is_raiding() else null
+
+
+## True while it flies to a flank point before diving at its target.
+func is_flanking() -> bool:
+	return _flanking
+
+
+## Where it's flanking to (meaningful while [method is_flanking]).
+func get_flank_point() -> Vector3:
+	return _flank_point
+
+
+## Decides, once per new target, whether to flank it, and keeps the flank going until it's time to
+## dive. Returns true while it should fly to the flank point.
+func _update_flank(delta: float, caught: bool) -> bool:
+	if _target != _flank_target:
+		_flank_target = _target
+		_flanking = false
+		var camera := get_viewport().get_camera_3d()
+		if is_hostile and not caught and _target is MassPiece and camera and camera.is_position_in_frustum(_target.global_position) \
+				and global_position.distance_to(_target.global_position) > flank_dive_distance and randf() < get_threat_factor():
+			_flank_point = _find_flank_point(camera, _target.global_position)
+			_flanking = _flank_point.is_finite()
+			_flank_refresh_left = flank_refresh
+	if not _flanking:
+		return false
+	var camera := get_viewport().get_camera_3d()
+	var to_target := global_position.distance_to(_target.global_position)
+	if not is_hostile or camera == null or not camera.is_position_in_frustum(_target.global_position) \
+			or to_target <= flank_dive_distance or global_position.distance_to(_flank_point) <= flank_margin:
+		_flanking = false
+		return false
+	_flank_refresh_left -= delta
+	if _flank_refresh_left <= 0.0:
+		_flank_refresh_left = flank_refresh
+		var point := _find_flank_point(camera, _target.global_position)
+		if point.is_finite():
+			_flank_point = point
+	return true
+
+
+## A point beside [param at], on the side of the view it's nearer, just outside [param camera]'s view;
+## or INF when there's none within [member flank_reach].
+func _find_flank_point(camera: Camera3D, at: Vector3) -> Vector3:
+	var right := camera.global_basis.x
+	right.y = 0.0
+	if right.length_squared() < 0.0001:
+		return Vector3.INF
+	right = right.normalized()
+	var side := 1.0 if (at - camera.global_position).dot(right) >= 0.0 else -1.0
+	var step := 10.0
+	var distance := step
+	while distance <= flank_reach:
+		var point := at + right * side * distance + Vector3.UP * 10.0
+		if not _is_near_view(camera, point, flank_margin):
+			return point
+		distance += step
+	return Vector3.INF
+
+
+## True when [param at] is inside [param camera]'s view or within [param margin] of it.
+static func _is_near_view(camera: Camera3D, at: Vector3, margin: float) -> bool:
+	for plane in camera.get_frustum():
+		if plane.distance_to(at) > margin:
+			return false
+	return true
 
 
 ## A cloud formed where it can see it (Zurd Core Design Doc §12.5): it drops its target and its

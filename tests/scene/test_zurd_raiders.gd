@@ -93,6 +93,40 @@ func test_at_threat_0_packs_dont_raid() -> void:
 	check(not members[1].is_hostile and not members[2].is_hostile, "packmates stay as they were")
 
 
+func test_at_full_threat_a_zurd_flanks_a_sculpture_on_screen_then_dives() -> void:
+	await _setup()
+	var camera := get_viewport().get_camera_3d()
+	var ahead := -ship.global_basis.z
+	var mass := await _make_sculpture(ship.global_position + ahead * 150.0, 3)
+	check(camera.is_position_in_frustum(mass.get_global_center_of_mass()), "set-up: the sculpture is on screen")
+	_set_threat(5)
+	var members := _make_pack(mass.get_global_center_of_mass() + Vector3(0.0, 0.0, -150.0), 1)
+	var zurd := members[0]
+	zurd.anger.value = 1.0
+	zurd.set_hostile(true)
+	var flanked := await wait_until(func() -> bool: return zurd.is_flanking(), 5.0)
+	if not check(flanked, "it flanks the sculpture"):
+		return
+	check(not camera.is_position_in_frustum(zurd.get_flank_point()), "by a point outside the view")
+	var dove := await wait_until(func() -> bool: return not zurd.is_flanking(), 20.0)
+	check(dove, "then dives in")
+	check(zurd.get_target() is MassPiece, "at the sculpture")
+
+
+func test_at_threat_0_zurds_fly_straight_in() -> void:
+	await _setup()
+	var ahead := -ship.global_basis.z
+	var mass := await _make_sculpture(ship.global_position + ahead * 150.0, 3)
+	var members := _make_pack(mass.get_global_center_of_mass() + Vector3(0.0, 0.0, -150.0), 1)
+	var zurd := members[0]
+	zurd.anger.value = 1.0
+	zurd.set_hostile(true)
+	var hunting := await wait_until(func() -> bool: return zurd.get_target() is MassPiece, 5.0)
+	check(hunting, "set-up: it goes for the sculpture")
+	await wait_physics(10)
+	check(not zurd.is_flanking(), "no flanking at Threat 0")
+
+
 ## A pack of [param count] Grazers at [param center], held still and calm.
 func _make_pack(center: Vector3, count: int) -> Array[Zurd]:
 	var index := director.add_pack(center)
