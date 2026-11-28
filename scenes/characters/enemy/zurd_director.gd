@@ -185,6 +185,8 @@ var _sentinel_timer: float = 0.0
 ## been freed.
 var _sentinel_patrol_at: Dictionary = {}
 var _sniff_timer: float = 0.0
+## Clouds formed in this world so far, for the testing HUD.
+var clouds_made: int = 0
 ## The Threat Level; null until [method start_threat].
 var threat: ZurdThreat
 var _reported_threat: int = 0
@@ -833,6 +835,7 @@ func _try_steal(obj: RigidBody3D, ship: Node3D) -> void:
 ## A new cloud (Zurd Core Design Doc §12.5): every Zurd that can see it gives chase, except those
 ## driven off.
 func _on_cloud_formed(mass: SculptureMass) -> void:
+	clouds_made += 1
 	if cloud_blast_enabled:
 		cloud_blast()
 		return

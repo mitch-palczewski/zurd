@@ -2,7 +2,7 @@ extends CanvasLayer
 
 ## Playtest-only readout of the Zurds (Zurd Core Design Doc §12.1): the Zurds nearest the ship with
 ## their role, state and anger, their average as the nearby anger, how many of each role there are
-## and how many are Hostile, and how many settled sculptures have a Sentinel. The [ZurdDirector] adds
+## and how many are Hostile, and how many clouds the players have made. The [ZurdDirector] adds
 ## it as its child when its show_testing_hud is on.
 
 const BAR_LENGTH := 10
@@ -40,8 +40,6 @@ func _process(_delta: float) -> void:
 	var role_counts := PackedStringArray()
 	for role_name in roles:
 		role_counts.append("%s %d" % [role_name.to_lower(), roles[role_name]])
-	var settled := _director.get_sculptures().filter(func(mass: SculptureMass) -> bool: return _director.is_settled(mass))
-	var watched := settled.filter(func(mass: SculptureMass) -> bool: return zurds.any(func(zurd: Zurd) -> bool: return zurd.home_sculpture == mass)).size()
 
 	var lines := PackedStringArray([
 		"ZURDS (testing)",
@@ -53,7 +51,7 @@ func _process(_delta: float) -> void:
 		"nearby anger  %s %.2f" % [_bar(nearby), nearby],
 		"hostile  %d of %d   (driven off: %d)" % [hostile, zurds.size(), away],
 		"   ".join(role_counts),
-		"settled sculptures  %d   (with a sentinel: %d)" % [settled.size(), watched],
+		"clouds made  %d" % _director.clouds_made,
 		"",
 	])
 	if _director.is_calm():
