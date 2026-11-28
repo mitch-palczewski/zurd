@@ -16,10 +16,10 @@ The game reads **actions**, never keys or buttons directly. Each controller is b
 | `ship_reverse` | Fly backward | S | Left stick down, or D-pad down |
 | `ship_turn_left` | Turn left | A | Left stick left, or D-pad left |
 | `ship_turn_right` | Turn right | D | Left stick right, or D-pad right |
-| `ship_rise` | Rise | Shift | Top face button (Y, Godot button 3) |
-| `ship_sink` | Sink | Ctrl | Right face button (B, button 1) |
-| `ship_launch` | Pilot launch: fires the launch station's current selection | Space | Left face button (X, button 2) |
-| `ship_swat_ahead` | Swat straight ahead | E | Bottom face button (A, button 0) |
+| `ship_rise` | Rise | Shift | X (Godot button 2) |
+| `ship_sink` | Sink | Ctrl | A (button 0) |
+| `ship_launch` | Pilot launch: fires the launch station's current selection | Space | B (button 1) |
+| `ship_swat_ahead` | Swat straight ahead | E | Y (button 3) |
 | `ship_swat` | Swat at the mouse cursor | Left mouse button | (mouse only) |
 
 **Launch station**
@@ -38,8 +38,22 @@ The game reads **actions**, never keys or buttons directly. Each controller is b
 | `dev_form_cloud` | Dev cheat: the sculpture nearest the ship becomes a cloud at once | F9 |
 
 Button and axis numbers are Godot's, as the Controller Setup screen shows them ("Button 3", "Axis 5 +").
-Face buttons are named by position, because 8BitDo and Nintendo-style pads print different letters on
-them.
+
+The letters are the ones printed on the **8BitDo arcade stick**. They match Godot's button names. The
+stick's buttons sit in two rows:
+
+```
+Top row:     X (rise)    Y (swat)     RB (previous)   LB (next)
+Bottom row:  A (sink)    B (launch)   RT (previous)   LT (next)
+```
+
+On a pad that prints Nintendo-style letters, the letters won't match. Go by the Controller Setup screen,
+which lights up each control as you press it.
+
+**Layout changed on 2026-11-27.** Before that date launch was X, swat A, rise Y and sink B. A standard
+gamepad layout learned on your computer before then (saved in `controller_config.json`) still overrides
+the new one. To get the new layout, pick the Standard gamepad on the Controller Setup screen and press
+**Reset to default**.
 
 ## How the controls behave
 

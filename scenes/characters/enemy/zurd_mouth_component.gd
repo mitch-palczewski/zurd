@@ -14,6 +14,9 @@ signal bite_taken(obj: Node3D)
 ## Seconds a target must stay in the mouth to be eaten at normal speed: a Hostile Zurd's bite
 ## (Sculpture-Mass Design Doc "Eat duration").
 @export var eat_duration: float = 3.0
+## How much longer a bite off a combined fused object (several matching objects grown into one)
+## takes than off a single one (plan 2026-11-27-controls-closeness-toughness-glow).
+@export var combined_toughness: float = 1.15
 @export var owner_body: CharacterBody3D
 
 var active_target: Node3D = null
@@ -34,8 +37,19 @@ func _physics_process(delta: float) -> void:
 
 	_is_eating = true
 	_eat_time += delta * _eat_speed
-	if _eat_time >= eat_duration:
+	if _eat_time >= get_bite_duration():
 		_eat_target()
+
+
+## Seconds the current target needs in the mouth at normal speed: [member eat_duration], times
+## [member combined_toughness] for a combined object fused into a sculpture.
+func get_bite_duration() -> float:
+	if not is_instance_valid(active_target):
+		return eat_duration
+	var piece := active_target as MassPiece
+	if piece and piece.parts and piece.parts.count() > 1:
+		return eat_duration * combined_toughness
+	return eat_duration
 
 
 ## Makes [param obj] the target (null for none). [param eat_speed] scales how fast it's eaten: 1 is

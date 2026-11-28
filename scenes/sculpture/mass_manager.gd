@@ -30,6 +30,10 @@ const CHEAT_CATALOG := "res://data/object_catalog.tres"
 ## weighs the same as each fused object. Higher counts it as that many objects, so masses get
 ## knocked around more.
 @export_range(0.0, 10.0, 0.05, "or_greater") var fuse_push: float = 1.0
+## How much closer (centre to centre) an object moves to the fused object it touched as it fuses, so
+## sculptures sit tighter. 0.1 = 10% closer, overlapping a little (fused shapes don't collide with
+## each other). Plan 2026-11-27-controls-closeness-toughness-glow.
+@export_range(0.0, 0.5, 0.01) var fuse_closeness: float = 0.1
 ## How much an off-centre fuse spins the mass. 0 = no spin (the Design Doc's simplification),
 ## 1 = roughly physical.
 @export_range(0.0, 10.0, 0.05, "or_greater") var fuse_spin: float = 0.0
@@ -55,7 +59,8 @@ const CHEAT_CATALOG := "res://data/object_catalog.tres"
 ## How close a fusing object must be to a fused object to count as touching it (structure links).
 @export var neighbor_margin: float = 0.25
 ## How far a fused object that grows must push into a neighbour before the neighbour breaks off.
-## Neighbours it already pushed into this far before growing stay.
+## Neighbours it already pushed into this far before growing stay. The overlap two objects got from
+## fusing closer ([member fuse_closeness]) doesn't count.
 @export var growth_break_depth: float = 0.1
 
 @export_group("Cloud")
@@ -365,6 +370,10 @@ func _fuse(body: RigidBody3D, mass: SculptureMass, touched: MassPiece) -> MassPi
 	if neighbors.is_empty() and not mass.pieces.is_empty():
 		# Always link to something, so the structure stays connected.
 		neighbors.append(mass.get_closest_piece(body.global_position))
+	var anchor: MassPiece = touched if touched and touched.mass == mass else null
+	if anchor == null and not neighbors.is_empty():
+		anchor = neighbors[0]
+	_pull_closer(body, anchor)
 
 	var old_center := mass.get_global_center_of_mass()
 	var hit_velocity := body.linear_velocity - mass.linear_velocity
@@ -373,6 +382,8 @@ func _fuse(body: RigidBody3D, mass: SculptureMass, touched: MassPiece) -> MassPi
 	var piece := mass.add_piece(body)
 	for neighbor in neighbors:
 		piece.link(neighbor)
+		if fuse_closeness > 0.0:
+			piece.set_fuse_overlap(neighbor)
 	_became_this_batch[body] = piece
 	body.queue_free()
 
@@ -384,6 +395,27 @@ func _fuse(body: RigidBody3D, mass: SculptureMass, touched: MassPiece) -> MassPi
 	mass.refresh()
 	_spin_from_hit(mass, piece.get_center() - old_center, hit_velocity, reduced_weight)
 	return piece
+
+
+## Moves [param body] [member fuse_closeness] of the way toward [param anchor]'s centre, centre to
+## centre, before it fuses.
+func _pull_closer(body: RigidBody3D, anchor: MassPiece) -> void:
+	if anchor == null or fuse_closeness <= 0.0:
+		return
+	var offset := anchor.get_center() - get_body_center(body)
+	body.global_position += offset * fuse_closeness
+
+
+## The middle of [param body]'s collision shapes (its own position if it has none), measured the same
+## way as [method MassPiece.get_center].
+static func get_body_center(body: Node3D) -> Vector3:
+	var sum := Vector3.ZERO
+	var count := 0
+	for child in body.get_children():
+		if child is CollisionShape3D:
+			sum += (child as CollisionShape3D).global_position
+			count += 1
+	return sum / count if count > 0 else body.global_position
 
 
 ## Changes [param mass]'s velocity for [param body] joining it: the weighted average of the two
@@ -549,7 +581,8 @@ func _break_overlapped(piece: MassPiece, old_size: float) -> void:
 
 
 ## Fused objects of [param piece]'s mass that it now pushes into by more than
-## [member growth_break_depth], but didn't at [param old_size].
+## [member growth_break_depth], but didn't at [param old_size]. Both are measured beyond the overlap
+## the pair got from fusing closer ([method MassPiece.get_fuse_overlap]).
 func _find_grown_into(piece: MassPiece, old_size: float) -> Array[MassPiece]:
 	var old_boxes := piece.get_boxes(old_size)
 	var new_boxes := piece.get_boxes(piece.parts.get_size())
@@ -558,8 +591,9 @@ func _find_grown_into(piece: MassPiece, old_size: float) -> Array[MassPiece]:
 		if other == piece:
 			continue
 		var other_boxes := other.get_boxes(other.parts.get_size())
-		if (MassPiece.get_overlap(new_boxes, other_boxes) > growth_break_depth
-				and MassPiece.get_overlap(old_boxes, other_boxes) <= growth_break_depth):
+		var limit := growth_break_depth + piece.get_fuse_overlap(other)
+		if (MassPiece.get_overlap(new_boxes, other_boxes) > limit
+				and MassPiece.get_overlap(old_boxes, other_boxes) <= limit):
 			found.append(other)
 	return found
 

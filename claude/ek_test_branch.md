@@ -43,9 +43,14 @@ the reasoning and the values chosen.
 
 **Ship and controls**
 - Faster ship with snappier steering, and an idle float camera when nobody touches the controls.
-- Layout for the 8BitDo arcade stick. There's a swat button, a longer swat, and hold-for-random on the
-  launch station, which always shows its selection. Every binding, and how to remap your own hardware,
-  is in [ek_test_controls.md](ek_test_controls.md).
+- Layout for the 8BitDo arcade stick: B launches, Y swats, X rises, A sinks (changed 2026-11-27). There's
+  a longer swat, and hold-for-random on the launch station, which always shows its selection. Every
+  binding, and how to remap your own hardware, is in [ek_test_controls.md](ek_test_controls.md).
+- The cockpit floor leans up to 10° into turns. The view stays level.
+- A minimal HUD:
+  - A compass N rides a faint arc along the top of the view.
+  - Small yellow diamonds on the frame's edge point to off-screen sculptures holding objects you
+    launched. They're fainter up close.
 - **Launch stamina** replaces the launch cooldown:
   - Each launch adds 13 to a meter, and each swat adds 6. The meter drains steadily.
   - Filling the meter locks launching for 5 s. The ship's bottom pulses red, and swats are limited to
@@ -54,6 +59,9 @@ the reasoning and the values chosen.
 
 **Sculptures and clouds**
 - The sculpture flashes yellow for 0.1 s when an object you launched joins it.
+- Objects sit 10% closer (centre to centre) to what they stick to.
+- Every sculpture has a soft white glow around it that pulses slowly between 12% and 20% opacity.
+- A combined object (matching objects grown into one) takes Zurds 15% longer to bite.
 - **Cloud payoff:** when a cloud forms, the whole world pulses super-saturated three times (0.4 s on,
   0.4 s off).
 - **Cloud blast:** Zurds within 300 m are knocked away. Calm Grazers stay. The rest drift away dazed for

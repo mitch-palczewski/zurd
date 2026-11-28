@@ -13,6 +13,8 @@ var mass: SculptureMass
 var shapes: Array[CollisionShape3D] = []
 ## Pieces this one was touching when it fused (Design Doc §4.8). Links always go both ways.
 var neighbors: Dictionary[MassPiece, bool] = {}
+## Per neighbour, how far the two pushed into each other when they fused (see [method set_fuse_overlap]).
+var fuse_overlaps: Dictionary[MassPiece, float] = {}
 
 ## How many objects' worth this piece is, and its size (Design Doc §4.10).
 var parts: ObjectParts
@@ -82,7 +84,24 @@ func unlink_all() -> void:
 	for other in neighbors:
 		if is_instance_valid(other):
 			other.neighbors.erase(self)
+			other.fuse_overlaps.erase(self)
 	neighbors.clear()
+	fuse_overlaps.clear()
+
+
+## Remembers how far this piece and [param other] push into each other right after fusing (the
+## [member MassManager.fuse_closeness] pull), on both pieces, so growth only counts overlap beyond it.
+func set_fuse_overlap(other: MassPiece) -> void:
+	if other == null or other == self or parts == null or other.parts == null:
+		return
+	var overlap := maxf(get_overlap(get_boxes(parts.get_size()), other.get_boxes(other.parts.get_size())), 0.0)
+	fuse_overlaps[other] = overlap
+	other.fuse_overlaps[self] = overlap
+
+
+## The overlap with [param other] that fusing closer gave the pair, or 0.
+func get_fuse_overlap(other: MassPiece) -> float:
+	return fuse_overlaps.get(other, 0.0)
 
 
 ## Centre of the piece's collision shapes, in global space.
