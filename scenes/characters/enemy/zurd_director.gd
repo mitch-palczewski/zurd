@@ -45,6 +45,9 @@ class GrazerPack:
 	## The neighbour pack: it roams around the ship instead of the disc, and catches up when left
 	## behind (plan 2026-11-24-never-alone-grazers).
 	var follows_ship: bool = false
+	## The sculpture the pack is raiding, or null (plan 2026-11-28-tougher-zurds-variants, Blend 2).
+	var raid: SculptureMass = null
+	var raiding: bool = false
 
 
 @export var zurd_scene: PackedScene
@@ -74,6 +77,9 @@ class GrazerPack:
 @export var pack_radius: float = 60.0
 ## How far around its pack's middle a Hostile Grazer hunts: loose objects first, then sculptures.
 @export var pack_hunt_radius: float = 250.0
+## The pack hunt radius at Threat 5; it widens from [member pack_hunt_radius] as the Threat Level
+## rises (plan 2026-11-28-tougher-zurds-variants, Blend 2).
+@export var full_threat_pack_hunt_radius: float = 350.0
 ## A pack smells loose objects this far from its middle and heads for the nearest. With none, it roams
 ## to a spot within this distance.
 @export var pack_scent: float = 600.0
@@ -187,6 +193,7 @@ func _ready() -> void:
 	_rng.randomize()
 	EventBus.object_launched.connect(_on_object_launched)
 	EventBus.cloud_formed.connect(_on_cloud_formed)
+	EventBus.zurd_state_changed.connect(_on_raid_check)
 	if show_testing_hud and testing_hud_scene:
 		add_child(testing_hud_scene.instantiate())
 	if spawn_at_start and threat_enabled:
@@ -201,6 +208,7 @@ func _physics_process(delta: float) -> void:
 	_drop_stale_claims()
 	_check_sculptures()
 	_update_packs(delta)
+	_update_raids()
 	if _calm_left > 0.0:
 		_calm_left -= delta
 		_return_grazers(delta)
@@ -444,6 +452,69 @@ func _is_spot_blocked(at: Vector3) -> bool:
 	query.transform = Transform3D(Basis.IDENTITY, at)
 	query.collision_mask = 1
 	return not world.direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## Pack raids (plan 2026-11-28-tougher-zurds-variants, Blend 2): when a Grazer turns Hostile, with a
+## chance of the Threat factor (rolled once per raid) its whole pack raids the largest sculpture within
+## its hunt radius. Every member turns Hostile and goes for its own piece of it. No sculpture, no raid.
+func _on_raid_check(node: Node3D, hostile: bool) -> void:
+	var zurd := node as Zurd
+	if not hostile or zurd == null or zurd.role != grazer_role or zurd.pack_index < 0 or zurd.pack_index >= _packs.size():
+		return
+	if get_raid(zurd.pack_index):
+		return
+	var factor := get_threat_factor()
+	if factor <= 0.0 or _rng.randf() >= factor:
+		return
+	var target := find_raid_target(_packs[zurd.pack_index].center, zurd.hunt_radius)
+	if target:
+		start_raid(zurd.pack_index, target)
+
+
+## The largest live sculpture whose middle is within [param radius] of [param center] (flat), or null.
+func find_raid_target(center: Vector3, radius: float) -> SculptureMass:
+	var best: SculptureMass = null
+	for mass in get_sculptures():
+		if not _is_live_sculpture(mass) or _flat_distance(center, mass.get_global_center_of_mass()) > radius:
+			continue
+		if best == null or mass.get_part_count() > best.get_part_count():
+			best = mass
+	return best
+
+
+## Sends pack [param index] to raid [param mass].
+func start_raid(index: int, mass: SculptureMass) -> void:
+	_packs[index].raid = mass
+	_packs[index].raiding = true
+	for member in get_pack_members(index):
+		member.join_raid(mass)
+
+
+## The sculpture pack [param index] is raiding, or null.
+func get_raid(index: int) -> SculptureMass:
+	if index < 0 or index >= _packs.size() or not _packs[index].raiding or not is_instance_valid(_packs[index].raid):
+		return null
+	return _packs[index].raid
+
+
+## A raid ends when its sculpture is gone (eaten, or a cloud) or no member is still on it: all driven
+## off or calmed.
+func _update_raids() -> void:
+	for i in _packs.size():
+		if not _packs[i].raiding:
+			continue
+		var mass := get_raid(i)
+		var on := false
+		if mass and _is_live_sculpture(mass):
+			for member in get_pack_members(i):
+				if member.is_raiding() and member.is_hostile and not member.is_driven_off():
+					on = true
+					break
+		if not on:
+			_packs[i].raid = null
+			_packs[i].raiding = false
+			for member in get_pack_members(i):
+				member.leave_raid()
 
 
 ## A Zurd turning Hostile raises the Threat, unless it's a Pursuit Zurd: reinforcements would

@@ -220,3 +220,54 @@ A test of swatting skill.
     sculpture. Then it dives straight in once it's within 40 m.
 24. **Chance:** *Proposed:* a chance of the Threat factor per approach, so at Threat 0 they fly
     straight in as today.
+
+## Blend 2: built (2026-11-28)
+
+- On `tinker/zurds-raiders` (from `e8c096a`): A3 `fde62e3`, A4 `41f1262`, B6 `ce2e93d`, B9 `b42d0ca`. All 264 tests pass. Not pushed.
+- Built notes: when every piece of the raided sculpture is claimed, the extra raiders go for a claimed piece too, so the whole pack swarms it. Flanking uses the base hunting speed, and a Zurd dives once it's within 40 m of its target, reaches the flank point, or the sculpture leaves the screen.
+
+## Blend 3: detailed questions (answered 2026-11-28: all proposals accepted)
+
+**Branch**
+25. Blend 3 goes on `tinker/zurds-duelists`, from `e8c096a`, without Thieves or Raiders. Its build
+    is `ek-duelists`. *Proposed: yes.*
+
+**A3: harder to drive off**
+26. The same as Raiders: 3–5 swats, 1.2 s stuns and 12 s away at Threat 5, rising from today's values.
+    *Proposed: yes.*
+
+**B7: bumping only** (no stamina drain, no latching)
+27. **How it happens:** a Hostile Zurd with nothing to eat that sees the ship may charge it.
+    *Proposed:*
+    - the chance is the Threat factor, rolled every 2 s
+    - it charges at its hunting speed and bumps the ship once on reaching it (within 15 m)
+    - it bounces back about 60 m and may charge again after 8 s
+    - at most 3 charge at once
+28. **Strength:** *Proposed:* a 6 m/s shove away from the Zurd plus a 0.3 s shake, both scaled by the
+    Threat factor. A swat or a ram during the charge stuns it as usual.
+
+**B8: dodging**
+29. **Who:** *Proposed:* any Zurd that isn't timid. Per volley, the chance of a dodge is its boldness
+    times the Threat factor, so the boldest dodge every volley at Threat 5.
+30. **The move:** *Proposed:*
+    - when a swat volley comes within 25 m and is heading at it, it darts about 12 m sideways, across
+      the volley's path, in 0.3 s
+    - one dodge per volley
+    - 2 s before it can dodge again, so a quick second volley can catch it
+31. **Look:** *Proposed:* no extra colour. The sidestep itself shows it.
+
+**B10: grudges**
+32. **Coming back angry:** *Proposed:* with a chance of the Threat factor, a driven-off Zurd comes back
+    Hostile, with its anger at the hostile threshold, instead of calm.
+33. **Bringing one more:** *Proposed:*
+    - a Grazer with a grudge turns one packmate Hostile as it returns
+    - Shadows and Sentinels come back alone, with nothing new spawned
+    - Pursuit Zurds never come back, as today
+34. **After it's back:** *Proposed:* it behaves like any Hostile Zurd, which includes charging the
+    ship.
+
+## Blend 3: built (2026-11-28)
+
+- On `tinker/zurds-duelists` (from `e8c096a`): A3 `3980507` (same change as on Raiders), B7 bump-only `17f53e4`, B8 `2584b81`, B10 `f780ef5` (test fix `c4b8cc0`), build `ek-duelists-c4b8cc0`. All 267 tests pass (the flaky cloud-chase test passed on a rerun). Not pushed.
+- Changed while building: the dodge starts when a projectile is within 60 m (planned 25 m) and darts 12 m plus the Zurd's body radius in 0.2 s (planned 0.3 s). A Zurd's body radius is about 6 m and a volley reaches a Zurd 50 m away in about a quarter of a second, so the planned dodge was always hit.
+- Built notes: a charge uses the base hunting speed. A grudge turns the returning Zurd's nearest calm packmate Hostile.
