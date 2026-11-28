@@ -100,9 +100,10 @@ func test_a_swat_knocks_a_latched_zurd_off() -> void:
 	await _setup()
 	_set_threat(5)
 	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0))
-	zurd.drive_off_swats = 3
 	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
 		return
+	# Set now: the Threat-follow on its first frame recomputes the swats that drive it off.
+	zurd.drive_off_swats = 3
 	zurd.take_swat(Vector3.RIGHT * 20.0)
 	check(not zurd.is_latched() and zurd.is_stunned(), "a swat knocks it off, stunned")
 
