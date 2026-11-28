@@ -1,12 +1,14 @@
 # EK test branch (`tinker/pursuit-zurds`)
 
-An experimental branch of zurd, built up over playtests from 2026-11-22 to 2026-11-25. It is shared so
+An experimental branch of zurd, built up over playtests from 2026-11-22 to 2026-11-27. It is shared so
 collaborators can pull it and try it. **It is not merged into `main`**, and nothing here is agreed for
 the main game yet. Treat it as a proposal to play, not a decision.
 
 The team docs (`README.md`, `CLAUDE.md`, `claude/ONBOARDING.md`, the design docs) still describe `main`.
-The plans in `claude/plans/` dated 2026-11-22 to 2026-11-25 describe each change on this branch, with
-the reasoning and the values chosen.
+The plans in `claude/plans/` dated 2026-11-22 to 2026-11-26 describe each change on this branch, with
+the reasoning and the values chosen. A change tried on 2026-11-27 (tighter sculptures, a sculpture glow,
+tougher combined objects and a new button layout) was fully reverted, so the game is as those plans
+describe.
 
 ## How to try it
 
@@ -14,9 +16,11 @@ the reasoning and the values chosen.
 2. Open the project in the Godot 4.7.2 .NET editor and press **Build** (the C# lidar code is unchanged,
    but the editor may want a build after switching branches).
 3. Press **F5**. On the main menu, pick the **EK Test** world.
-4. Run the tests as usual (How to run in `CLAUDE.md`). Two tests fail now and then and pass on a rerun:
-   `test_zurds_that_see_a_new_cloud_chase_it_then_go_home` and
-   `test_pursuit_zurds_spawn_near_the_ship_out_of_view`.
+4. Run the tests as usual (How to run in `CLAUDE.md`). Two tests are flaky and pass on a rerun:
+   - `test_zurds_that_see_a_new_cloud_chase_it_then_go_home` fails on about half of runs. A Zurd that
+     ends its chase close to home wanders instead of flying back, so the test's "heads home" check fails.
+     The game itself is fine.
+   - `test_pursuit_zurds_spawn_near_the_ship_out_of_view` fails now and then.
 
 ## What's different from `main`
 
