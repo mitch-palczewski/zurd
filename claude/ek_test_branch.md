@@ -1,4 +1,11 @@
-# EK test branch (`tinker/pursuit-zurds`)
+# EK test branch (`tinker/zurds-blends`)
+
+**This branch holds all three tougher-Zurd blends in one build** (plan
+`claude/plans/2026-11-28-blend-menu-buttons-plan.md`). The main menu has one button per blend: **EK Test —
+Thieves**, **EK Test — Raiders** and **EK Test — Duelists**. Each turns its blend on and loads the EK Test
+world; every other world plays with no blend. The Zurd list in the corner shows which blend is on.
+The blends also have a branch each (`tinker/pursuit-zurds`, `tinker/zurds-raiders`,
+`tinker/zurds-duelists`), and the game here matches them.
 
 An experimental branch of zurd, built up over playtests from 2026-11-22 to 2026-11-28. It is shared so
 collaborators can pull it and try it. **It is not merged into `main`**, and nothing here is agreed for
@@ -12,15 +19,17 @@ describe.
 
 ## How to try it
 
-1. `git fetch` then `git checkout tinker/pursuit-zurds`.
+1. `git fetch` then `git checkout tinker/zurds-blends`.
 2. Open the project in the Godot 4.7.2 .NET editor and press **Build** (the C# lidar code is unchanged,
    but the editor may want a build after switching branches).
-3. Press **F5**. On the main menu, pick the **EK Test** world.
+3. Press **F5**. On the main menu, pick one of the three **EK Test** buttons.
 4. Run the tests as usual (How to run in `CLAUDE.md`). Two tests are flaky and pass on a rerun:
    - `test_zurds_that_see_a_new_cloud_chase_it_then_go_home` fails on about half of runs. A Zurd that
      ends its chase close to home wanders instead of flying back, so the test's "heads home" check fails.
      The game itself is fine.
    - `test_pursuit_zurds_spawn_near_the_ship_out_of_view` fails now and then.
+   - `test_missing_grazers_return_during_the_calm_out_of_view` failed once in a build on 2026-11-28 and
+     passed five reruns.
 
 ## What's different from `main`
 
@@ -45,6 +54,8 @@ describe.
 
   Role tints are off. The swat squares and the corner testing list stay.
 - A swat throws a Zurd about 76 m and stuns it for 2 s.
+- **Three blends (2026-11-28),** one at a time, picked on the main menu. Each gets harder as the Threat
+  Level rises, with no change at Threat 0.
 - **Thieves (added 2026-11-28):** Hostile Zurds get harder as the Threat Level rises. There's no
   change at Threat 0, and the full effect comes at Threat 5. Plan:
   `claude/plans/2026-11-28-tougher-zurds-variants-plan.md`.
@@ -58,6 +69,30 @@ describe.
     - it lets go after 8 s
     - a swat knocks it off
     - at most 3 latch on at once
+- **Raiders (added 2026-11-28):** Zurds press the sculptures harder as the Threat Level rises. There's
+  no change at Threat 0, and the full effect comes at Threat 5.
+  - **Harder to drive off:** bold Zurds take 3–5 swats (2–4 at Threat 0), stuns last 1.2 s instead of
+    2 s, and driven-off Zurds come back after 12 s instead of 20 s. Timid ones still flee at one swat.
+  - **Wider interest:** Grazers see 220 m instead of 150 m, and their packs hunt within 350 m instead
+    of 250 m.
+  - **Pack raids:** when one Grazer turns Hostile, its whole pack may turn Hostile and raid the largest
+    sculpture within its hunt range. Each Zurd takes its own piece and ignores loose objects until the
+    sculpture is gone. The chance is the Threat Level divided by 5.
+  - **Flanking:** a Hostile Zurd heading for a sculpture on screen may first slip out of view beside
+    it, then dive in once it's within 40 m.
+- **Duelists (added 2026-11-28):** Zurds test your swatting as the Threat Level rises. There's no
+  change at Threat 0, and the full effect comes at Threat 5.
+  - **Harder to drive off:** bold Zurds take 3–5 swats (2–4 at Threat 0), stuns last 1.2 s instead of
+    2 s, and driven-off Zurds come back after 12 s instead of 20 s. Timid ones still flee at one swat.
+  - **Charging the ship:** a Hostile Zurd with nothing to eat may charge the ship.
+    - it bumps it once within 15 m, with a shove and a small shake
+    - it bounces back 60 m, and may charge again after 8 s
+    - at most 3 charge at once, and a swat stops a charge
+  - **Dodging:** a Zurd that isn't timid may dart sideways out of a swat volley's path. The chance is
+    its boldness times the Threat Level divided by 5. It can't dodge again for 2 s, so a quick second
+    volley catches it.
+  - **Grudges:** a driven-off Zurd may come back Hostile instead of calm, and a Grazer brings one
+    packmate with it.
 
 **Ship and controls**
 - Faster ship with snappier steering, and an idle float camera when nobody touches the controls.
