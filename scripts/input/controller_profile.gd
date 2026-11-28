@@ -13,6 +13,8 @@ const ACTIONS: Array[StringName] = [
 	&"ship_reverse",
 	&"ship_turn_left",
 	&"ship_turn_right",
+	&"ship_strafe_left",
+	&"ship_strafe_right",
 	&"ship_rise",
 	&"ship_sink",
 	&"ship_launch",
@@ -47,16 +49,18 @@ static func create_built_in() -> Array[ControllerProfile]:
 		&"ship_reverse": [axis(JOY_AXIS_LEFT_Y, 1.0), button(JOY_BUTTON_DPAD_DOWN)],
 		&"ship_turn_left": [axis(JOY_AXIS_LEFT_X, -1.0), button(JOY_BUTTON_DPAD_LEFT)],
 		&"ship_turn_right": [axis(JOY_AXIS_LEFT_X, 1.0), button(JOY_BUTTON_DPAD_RIGHT)],
+		# The triggers strafe, LT left and RT right (plan 2026-11-28-detach-grazing-markers-strafe).
+		&"ship_strafe_left": [axis(JOY_AXIS_TRIGGER_LEFT, 1.0)],
+		&"ship_strafe_right": [axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)],
 		&"ship_rise": [button(JOY_BUTTON_Y)],
 		&"ship_sink": [button(JOY_BUTTON_B)],
 		&"ship_launch": [button(JOY_BUTTON_X)],
 		&"ship_swat_ahead": [button(JOY_BUTTON_A)],
-		# On the arcade stick each bumper sits above its trigger: the bumpers step up the object list,
-		# the triggers down (plan 2026-11-27-pedestal-lock).
-		&"launch_station_prev": [axis(JOY_AXIS_TRIGGER_RIGHT, 1.0), axis(JOY_AXIS_TRIGGER_LEFT, 1.0)],
+		# With the triggers strafing, RB steps up the object list and LB down.
+		&"launch_station_prev": [button(JOY_BUTTON_LEFT_SHOULDER)],
 		# X launches for both players on this layout, and one press must fire only one object.
 		&"launch_station_fire": [],
-		&"launch_station_next": [button(JOY_BUTTON_RIGHT_SHOULDER), button(JOY_BUTTON_LEFT_SHOULDER)],
+		&"launch_station_next": [button(JOY_BUTTON_RIGHT_SHOULDER)],
 	}
 	return [
 		ControllerProfile.new(STANDARD_GAMEPAD, "Standard gamepad", standard_bindings),

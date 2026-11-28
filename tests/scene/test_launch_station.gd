@@ -190,16 +190,20 @@ func test_locked_stepping_changes_the_locked_object() -> void:
 	check(launched.size() == 2 and launched.all(func(item: Array) -> bool: return item[0].scene_file_path == locked.resource_path), "which every launch fires")
 
 
-func test_bumpers_step_up_and_triggers_step_down() -> void:
+func test_rb_steps_up_and_lb_steps_down() -> void:
 	const PAD := 7
 	Controllers.connect_device(PAD, "Test Pad", "test-pad")
 	var count := launcher.get_object_count()
 	var controls: Array = [
 		[_pad_button(PAD, JOY_BUTTON_RIGHT_SHOULDER, true), _pad_button(PAD, JOY_BUTTON_RIGHT_SHOULDER, false), 1, "RB"],
-		[_pad_trigger(PAD, JOY_AXIS_TRIGGER_RIGHT, 1.0), _pad_trigger(PAD, JOY_AXIS_TRIGGER_RIGHT, 0.0), -1, "RT"],
-		[_pad_button(PAD, JOY_BUTTON_LEFT_SHOULDER, true), _pad_button(PAD, JOY_BUTTON_LEFT_SHOULDER, false), 1, "LB"],
-		[_pad_trigger(PAD, JOY_AXIS_TRIGGER_LEFT, 1.0), _pad_trigger(PAD, JOY_AXIS_TRIGGER_LEFT, 0.0), -1, "LT"],
+		[_pad_button(PAD, JOY_BUTTON_LEFT_SHOULDER, true), _pad_button(PAD, JOY_BUTTON_LEFT_SHOULDER, false), -1, "LB"],
 	]
+	var before_triggers := station.selected_index
+	Input.parse_input_event(_pad_trigger(PAD, JOY_AXIS_TRIGGER_RIGHT, 1.0))
+	await wait_frames(3)
+	Input.parse_input_event(_pad_trigger(PAD, JOY_AXIS_TRIGGER_RIGHT, 0.0))
+	await wait_frames(3)
+	check_equal(station.selected_index, before_triggers, "the triggers don't step: they strafe")
 	for control: Array in controls:
 		var before := station.selected_index
 		Input.parse_input_event(control[0])
@@ -208,8 +212,8 @@ func test_bumpers_step_up_and_triggers_step_down() -> void:
 		Input.parse_input_event(control[1])
 		await wait_frames(3)
 		check_equal(station.selected_index, wrapi(before + control[2], 0, count), "%s steps %s once on release" % [control[3], "up" if control[2] > 0 else "down"])
-	# A long hold of RB locks without stepping; one of LT unlocks.
-	for control: Array in [controls[0], controls[3]]:
+	# A long hold of RB locks without stepping; one of LB unlocks.
+	for control: Array in [controls[0], controls[1]]:
 		var before := station.selected_index
 		var was_locked := station.is_locked
 		Input.parse_input_event(control[0])
