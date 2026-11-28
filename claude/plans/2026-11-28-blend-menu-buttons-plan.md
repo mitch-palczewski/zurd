@@ -73,3 +73,8 @@ blends without swapping builds.
 3. One blend at a time? Or should blends be combinable, for example with check boxes?
 4. Should the testing HUD show which blend is on?
 5. Is the build name `ek-blends` OK?
+
+## Outcome (2026-11-28)
+
+- **Dropped:** the team settled on one combination (Thieves + Duelists), so the `Blends` switch and the three EK Test buttons were removed.
+- **Deleted:** the `tinker/zurds-blends` branch and the `ek-blends` build. Its merged code was the starting point for the final build.

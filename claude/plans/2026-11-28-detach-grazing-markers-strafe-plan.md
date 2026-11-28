@@ -116,3 +116,7 @@ Status: approved 2026-11-28: yes to every proposal. Question 7 is read as the sc
 10. Keyboard keys Z (left) and C (right)?
 11. With the triggers taken, should RB step up and LB step down, with holding either bumper still
     locking?
+
+## Outcome (2026-11-28)
+
+- **Kept:** all four changes are in the final EK build on `tinker/pursuit-zurds`.

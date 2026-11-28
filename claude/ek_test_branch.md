@@ -1,11 +1,4 @@
-# EK test branch (`tinker/zurds-blends`)
-
-**This branch holds all three tougher-Zurd blends in one build** (plan
-`claude/plans/2026-11-28-blend-menu-buttons-plan.md`). The main menu has one button per blend: **EK Test —
-Thieves**, **EK Test — Raiders** and **EK Test — Duelists**. Each turns its blend on and loads the EK Test
-world; every other world plays with no blend. The Zurd list in the corner shows which blend is on.
-The blends also have a branch each (`tinker/pursuit-zurds`, `tinker/zurds-raiders`,
-`tinker/zurds-duelists`), and the game here matches them.
+# EK test branch (`tinker/pursuit-zurds`)
 
 An experimental branch of zurd, built up over playtests from 2026-11-22 to 2026-11-28. It is shared so
 collaborators can pull it and try it. **It is not merged into `main`**, and nothing here is agreed for
@@ -19,10 +12,10 @@ describe.
 
 ## How to try it
 
-1. `git fetch` then `git checkout tinker/zurds-blends`.
+1. `git fetch` then `git checkout tinker/pursuit-zurds`.
 2. Open the project in the Godot 4.7.2 .NET editor and press **Build** (the C# lidar code is unchanged,
    but the editor may want a build after switching branches).
-3. Press **F5**. On the main menu, pick one of the three **EK Test** buttons.
+3. Press **F5**. On the main menu, pick the **EK Test** world.
 4. Run the tests as usual (How to run in `CLAUDE.md`). Two tests are flaky and pass on a rerun:
    - `test_zurds_that_see_a_new_cloud_chase_it_then_go_home` fails on about half of runs. A Zurd that
      ends its chase close to home wanders instead of flying back, so the test's "heads home" check fails.
@@ -54,40 +47,21 @@ describe.
 
   Role tints are off. The swat squares and the corner testing list stay.
 - A swat throws a Zurd about 76 m and stuns it for 2 s.
-- **Three blends (2026-11-28),** one at a time, picked on the main menu. Each gets harder as the Threat
-  Level rises, with no change at Threat 0.
-- **Thieves (added 2026-11-28):** Hostile Zurds get harder as the Threat Level rises. There's no
-  change at Threat 0, and the full effect comes at Threat 5. Plan:
-  `claude/plans/2026-11-28-tougher-zurds-variants-plan.md`.
-  - They hunt faster: 30 to 45 m/s, and Pursuit Zurds 70 to 80 m/s.
-  - Their bites are faster: 3 s to 1.75 s.
-  - The nearest Hostile Zurd within 150 m of the ship may **steal a fresh launch**. The chance is
-    the Threat Level divided by 5.
-  - A Hostile Zurd with nothing to eat may **latch onto the ship** within 15 m:
-    - it pulses red, fills the launch stamina meter (8 a second at Threat 5) and bumps the ship every
-      1.5 s
-    - it lets go after 8 s
-    - a swat knocks it off
-    - at most 3 latch on at once
-- **Raiders (added 2026-11-28):** Zurds press the sculptures harder as the Threat Level rises. There's
-  no change at Threat 0, and the full effect comes at Threat 5.
+- **Tougher Zurds (2026-11-28):** the Thieves and Duelists behaviours together (plan
+  `claude/plans/2026-11-28-final-thieves-duelists-plan.md`). They all rise with the Threat Level: no
+  change at Threat 0, the full effect at Threat 5.
+  - **Faster:** Hostile Zurds hunt at 45 m/s instead of 30 (Pursuit Zurds 80 instead of 70), and their
+    bites take 1.75 s instead of 3.
+  - **Launch stealing:** the nearest Hostile Zurd within 150 m of the ship may fly at a fresh launch and
+    eat it. The chance is the Threat Level divided by 5.
+  - **Ship attacks:** a Hostile Zurd with nothing to eat that can see the ship may attack it. Each
+    attack is a coin flip:
+    - **latch on:** it pulses red, fills the launch stamina meter (8 a second at Threat 5), bumps the
+      ship every 1.5 s, and lets go after 8 s
+    - **charge:** it bumps the ship once with a shove and a small shake, then bounces back 60 m
+    - at most 3 attack at once, of either kind, and a swat knocks a Zurd off or stops its charge
   - **Harder to drive off:** bold Zurds take 3–5 swats (2–4 at Threat 0), stuns last 1.2 s instead of
     2 s, and driven-off Zurds come back after 12 s instead of 20 s. Timid ones still flee at one swat.
-  - **Wider interest:** Grazers see 220 m instead of 150 m, and their packs hunt within 350 m instead
-    of 250 m.
-  - **Pack raids:** when one Grazer turns Hostile, its whole pack may turn Hostile and raid the largest
-    sculpture within its hunt range. Each Zurd takes its own piece and ignores loose objects until the
-    sculpture is gone. The chance is the Threat Level divided by 5.
-  - **Flanking:** a Hostile Zurd heading for a sculpture on screen may first slip out of view beside
-    it, then dive in once it's within 40 m.
-- **Duelists (added 2026-11-28):** Zurds test your swatting as the Threat Level rises. There's no
-  change at Threat 0, and the full effect comes at Threat 5.
-  - **Harder to drive off:** bold Zurds take 3–5 swats (2–4 at Threat 0), stuns last 1.2 s instead of
-    2 s, and driven-off Zurds come back after 12 s instead of 20 s. Timid ones still flee at one swat.
-  - **Charging the ship:** a Hostile Zurd with nothing to eat may charge the ship.
-    - it bumps it once within 15 m, with a shove and a small shake
-    - it bounces back 60 m, and may charge again after 8 s
-    - at most 3 charge at once, and a swat stops a charge
   - **Dodging:** a Zurd that isn't timid may dart sideways out of a swat volley's path. The chance is
     its boldness times the Threat Level divided by 5. It can't dodge again for 2 s, so a quick second
     volley catches it.
@@ -128,6 +102,22 @@ describe.
 - **Cloud blast:** Zurds within 300 m are knocked away. Calm Grazers stay. The rest drift away dazed for
   8–12 s, then shrink away. Threat resets, and a 30 s calm follows, after which the cast is topped up.
 
+## Tried and dropped (2026-11-28)
+
+The tougher Zurds came out of a playtest of three blends, each built on its own branch and then all in
+one build behind main-menu buttons. The team kept **Thieves** and **Duelists** and combined them as
+described above. The rest was deleted. These plans record what was tried and the values used:
+- `claude/plans/2026-11-28-tougher-zurds-variants-plan.md`: the three blends, the questions asked and
+  how each was built.
+  - **Thieves:** faster hunting and bites, launch stealing, latching onto the ship.
+  - **Raiders (dropped):** harder to drive off, Grazers seeing 220 m and hunting within 350 m, whole
+    packs raiding the largest sculpture nearby, and Zurds flanking on-screen sculptures from outside the
+    view. Only harder to drive off survives, because Duelists has it too.
+  - **Duelists:** harder to drive off, charging the ship, dodging, grudges.
+- `claude/plans/2026-11-28-blend-menu-buttons-plan.md` (dropped): one build with an EK Test button per
+  blend, switched by a `Blends` autoload. It was removed once the team settled on one combination.
+- `claude/plans/2026-11-28-final-thieves-duelists-plan.md`: how Thieves and Duelists were combined.
+  Latching and charging became a coin flip under one cap.
 ## Dev cheat
 
 - **F9** turns the sculpture nearest the ship into a cloud at once, or makes one ahead if there's none,

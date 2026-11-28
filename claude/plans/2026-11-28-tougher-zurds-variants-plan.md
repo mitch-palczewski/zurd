@@ -271,3 +271,9 @@ A test of swatting skill.
 - On `tinker/zurds-duelists` (from `e8c096a`): A3 `3980507` (same change as on Raiders), B7 bump-only `17f53e4`, B8 `2584b81`, B10 `f780ef5` (test fix `c4b8cc0`), build `ek-duelists-c4b8cc0`. All 267 tests pass (the flaky cloud-chase test passed on a rerun). Not pushed.
 - Changed while building: the dodge starts when a projectile is within 60 m (planned 25 m) and darts 12 m plus the Zurd's body radius in 0.2 s (planned 0.3 s). A Zurd's body radius is about 6 m and a volley reaches a Zurd 50 m away in about a quarter of a second, so the planned dodge was always hit.
 - Built notes: a charge uses the base hunting speed. A grudge turns the returning Zurd's nearest calm packmate Hostile.
+
+## Outcome (2026-11-28)
+
+- **Kept:** Thieves and Duelists, combined on `tinker/pursuit-zurds` (plan 2026-11-28-final-thieves-duelists).
+- **Dropped:** Raiders: wider Grazer interest, pack raids and flanking. Its harder-to-drive-off option stays, because Duelists has it too.
+- **Deleted:** the branches `tinker/zurds-raiders` and `tinker/zurds-duelists`, and their builds.
