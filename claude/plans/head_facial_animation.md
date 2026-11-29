@@ -10,10 +10,17 @@ animation, authored in Blender, exported as `.glb`, and triggered from code in G
 >   to match the project convention (gameplay = GDScript; C# is lidar-only). The
 >   `AnimationTree` / `StateMachine` / `OneShot` / `Blend2` API is identical in GDScript. The
 >   original C# listing from this spec is preserved at the bottom for reference.
-> - **Do not attach the GLB post-importer** (`scripts/import/glb_post_importer.gd`) to
->   `head.glb`: it rebuilds mesh-only static/rigid bodies and would strip the armature, bone
->   animations, and blend shapes. It is opt-in per file, so a fresh import is safe by default.
->   Keep `head.glb` under `scenes/characters/head/`, **not** in `assets/models/`.
+> - **Put `head.glb` in `assets/models/characters/`** (see `assets/models/README.md`). The GLB
+>   post-importer (`scripts/import/glb_post_importer.gd`) is the project's default for every
+>   scene import, and the folder decides what it does. In `characters/` it only saves copies of
+>   the mesh and vertex-colour material (`assets/meshes/head.res`,
+>   `assets/materials/objects/head_mat*.res`) and returns the imported scene unchanged, so the
+>   armature, bone animations and blend shapes are kept. Never put it in `objects/` or
+>   `scenery/`: those generate a rigid or static scene with a convex collider, rebuilt from the
+>   bare meshes with no skeleton or animations. Don't change the import script in the Import
+>   dock; leave the project default.
+> - The wrapper scene and scripts live next to each other in `scenes/characters/head/` (a script
+>   attached to a scene lives next to that scene).
 
 ## 1. The setup at a glance
 
@@ -23,7 +30,7 @@ animation, authored in Blender, exported as `.glb`, and triggered from code in G
 - **One file:** `head.glb` holds the mesh, facial skeleton, materials and every action. A
   single non-humanoid character needs no separate animation library and no retargeting.
 - **Commit the `.glb`, not just the `.blend`,** so everyone gets identical imports whether or
-  not they have Blender open.
+  not they have Blender open. Export it to `assets/models/characters/head.glb`.
 - **In Godot:** a wrapper scene whose `AnimationTree` layers expression, talking and blinking,
   driven by a small API: `set_expression()`, `set_talking()`, `blink()`.
 
@@ -96,8 +103,9 @@ one click.
 ## 5. Godot: import
 
 ```
+res://assets/models/characters/
+    head.glb      # source, committed (the importer keeps its rig; mesh/material copies only)
 res://scenes/characters/head/
-    head.glb      # source, committed (NO import script attached)
     head.tscn     # wrapper scene: what the game uses
     head.gd       # the controller
     head_clips.gd # clip-name constants
@@ -108,7 +116,8 @@ res://scenes/characters/head/
 - Import Rest as RESET on.
 - Remove Immutable Tracks on.
 - Trimming off; it can collapse held-pose clips.
-- **Leave the import script empty** (do not attach `glb_post_importer.gd`).
+- **Leave the import script at the project default** (`glb_post_importer.gd`). In
+  `assets/models/characters/` it leaves the rig alone. Don't clear it or swap it per file.
 
 ### Advanced Import Settings (double-click the file)
 - Set Loop Mode per clip: Linear for `idle`, `talk_loop` and the expression poses; None for
