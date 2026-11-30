@@ -11,7 +11,9 @@ sky_material = SubResource("PanoramaSkyMaterial_sxtq4")
 
 [sub_resource type="Environment" id="Environment_s1lny"]
 background_mode = 2
+background_energy_multiplier = 0.25
 sky = SubResource("Sky_oh0aj")
+ambient_light_energy = 3.92
 volumetric_fog_density = 0.0
 volumetric_fog_albedo = Color(0.7254902, 1, 1, 1)
 

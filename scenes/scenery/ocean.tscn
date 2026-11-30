@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/scenery/ocean.gd" id="1_ocean"]
+[ext_resource type="Material" path="res://assets/materials/scenery/ocean.tres" id="2_ocean"]
+
+[node name="Ocean" type="Node3D" unique_id=1820459301]
+script = ExtResource("1_ocean")
+material = ExtResource("2_ocean")

@@ -10,7 +10,8 @@ const ZURD_SCENE := "res://scenes/characters/enemy/zurd.tscn"
 const PROJECTILE_SCENE := "res://scenes/input/swat/swat_projectile.tscn"
 ## Scenes that build on base_world.tscn. The sandbox ones may be removed one day; then they're
 ## skipped.
-const SANDBOX_WORLD := "res://sandbox/world/idea_large_world.tscn"
+const OCEAN_WORLD := "res://scenes/world/zurd_world04.tscn"
+const SANDBOX_WORLD :="res://sandbox/world/idea_large_world.tscn"
 const SCULPTURE_TEST_SCENE := "res://sandbox/test_sculpture_mass.tscn"
 const PARTS: Array[String] = [
 	"Environment/WorldEnvironment",
@@ -61,6 +62,14 @@ func test_worlds_built_on_the_base_keep_their_additions() -> void:
 	check(zurd_world.has_node(^"GameSystems/MassManager") and zurd_world.has_node(^"Actors/Ship/PlayerShip"), "with the base world's layout")
 	check(zurd_world.has_node(^"Terrain"), "and keeps its terrain")
 	zurd_world.free()
+
+	var ocean_world := (load(OCEAN_WORLD) as PackedScene).instantiate()
+	check(ocean_world is BaseWorld and ocean_world.has_node(^"Actors/Ship/PlayerShip"), "the ocean world builds on the base world")
+	check(ocean_world.get_node_or_null(^"Ocean") is Ocean, "and has its ocean")
+	var ocean_director := ocean_world.get_node_or_null(^"GameSystems/ZurdDirector") as ZurdDirector
+	if check(ocean_director != null, "and the Zurd director"):
+		check_equal(ocean_director.sentinel_count, 0, "with no Sentinels, since it has no landmarks")
+	ocean_world.free()
 
 	if ResourceLoader.exists(SANDBOX_WORLD):
 		var sandbox_world := (load(SANDBOX_WORLD) as PackedScene).instantiate()
