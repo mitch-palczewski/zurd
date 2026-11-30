@@ -7,6 +7,51 @@ first; this document covers the *tech stack* and *how to work in it*.
 
 ---
 
+## What's new (pulled 2026-11-29)
+
+47 commits landed on `main` between 2026-11-01 and 2026-11-20 (`eef8d9e..1e891dc`, all by
+Mitch). If you last pulled before November, these are the changes that matter:
+
+- **New way of working with Claude** (see [../CLAUDE.md](../CLAUDE.md), *Workflow*): no
+  major code change without a reviewed plan in `claude/plans/YYYY-MM-DD-<topic>-plan.md`;
+  start each build from a clean `git status`; run the tests before committing code. Design
+  docs moved to `claude/design/` (living specs, cited by section in code comments); finished
+  plans move to `claude/plans/archive/`.
+- **Automated tests** (`tests/`, 21 test files): one headless command runs them all in about
+  half a minute. See [First run](#first-run-step-by-step) step 8.
+- **Ship controls rebuilt** ("fish in water" flight): W/S forward/back, A/D turn, Shift/Ctrl
+  rise/sink. The old pitch/yaw/boost actions are gone. A **launch station** (J/K/L) lets you
+  pick an object on a cockpit pedestal before launching it.
+- **Controllers per device:** the new `Controllers` autoload gives each gamepad or arcade kit
+  its own profile; the new **Controller setup** screen learns the arcade kit's layout.
+- **Object catalog** (`data/object_catalog.tres`): the list of launchable objects, with
+  groups. A new launchable model needs an entry (*Sync with rigid scenes*).
+- **GLB importer is now the project default** (`[importer_defaults]` in `project.godot`).
+  The folder under `assets/models/` decides what gets generated: `objects/` → a rigid scene
+  with an exact convex-hull collider, `scenery/` → a static scene, anything else (e.g.
+  `characters/`) → meshes and materials only. Models outside `assets/models/` are left alone.
+- **Zurds overhauled, now at iteration 2.1:** three roles (Shadow, Grazer, Sentinel), each Zurd
+  with its own anger and temperament, Grazer packs, feeding, growth, swats that depend on
+  boldness, and a cloud chase. A `ZurdDirector` spawns the cast. See the Zurds section below.
+- **Sculptures combine and become clouds:** matching objects combine into one bigger object
+  instead of fusing; a finished sculpture turns into a cloud that rises into a slow gyre in
+  the sky (`CloudSky`).
+- **Worlds restructured:** `base_world.tscn` is split into `Environment`, `GameSystems`,
+  `Input` and `Actors`. The toroidal (wrapping) world was removed. Worlds are now
+  `zurd_world01` (main: procedural terrain), `zurd_world02` (in progress: scenery, a reflecting
+  pool, mega trees and a sky canopy) and `zurd_world03` (a copy of world02's layout with a half
+  pipe and a bigger grove).
+- **Performance settings:** the new `Graphics` autoload and a *Performance* panel in the main
+  menu (presets Low/Medium/High, resolution, shadows, reflections, sky canopy, AA, frame
+  limit). F3 shows a frame-rate counter.
+- **Lidar calibration** got a sensor check, touch-and-hold targets and a wall choice (all C#).
+  Touches still don't reach gameplay.
+- **Smaller changes:** the main menu has images and a Controllers section; the window now
+  opens at 1900×1060; physics layers have names in Project Settings; `.editorconfig` now sets
+  tabs; `sandbox/test_wall_rig.tscn` mocks up the three projected walls.
+
+---
+
 ## What you're building
 
 A multiplayer immersive game where guests steer a trans-dimensional trophy room through a
@@ -108,8 +153,9 @@ builds the C# project (needs internet once). You need to install these applicati
 5. **Press F5** (Play). You'll boot → main menu → press *Start* → the world loads. The menu
    also has a **Lidar Setup** entry (only needed for the physical install).
 6. **Controls:** **W/S** forward/back, **A/D** turn, **Shift/Ctrl** rise/sink, **Space**
-   launches a random object. **Left-click** swats a Zurd (the first swats stun it; the third
-   drives it away for a while). A gamepad works too (left stick or d-pad; Y/A or the triggers to
+   launches a random object. **Left-click** swats a Zurd (a timid one flees after one swat; a
+   bolder one is stunned by each swat until it has taken 2–4, then it's driven away for a
+   while). A gamepad works too (left stick or d-pad; Y/A or the triggers to
    rise/sink; B to launch). The launch station is **J/L** (or LB/RB) to show and choose an
    object, which appears on a pedestal in the cockpit, and **K** (or X) to launch it; with no
    object shown, K launches a random one from the right side. Input actions:
@@ -175,19 +221,29 @@ builds the C# project (needs internet once). You need to install these applicati
   the preview hides 5 s after the last press. Then it's back to random objects
   (`launch_selection_changed`, null on hide). Each `StationActivity` reports a station going
   active or empty (`station_activity_changed`).
-- **Zurds** (`scenes/characters/enemy/`, designed in `claude/design/Zurd Core Design Doc.md`):
-  they push players to build sculptures instead of scattering objects. A `ZurdDirector` (in
-  `GameSystems`) keeps one shared **anger**: it rises when objects are launched past a mess limit,
-  sculptures grow past a size limit, or Zurds are attacked; launching under the limits holds it;
-  it falls once the players stop. The angrier, the more Zurds turn **Hostile** (nearest the mess
-  first) and hunt loose objects, then large sculptures; **Passive** Zurds roam near the ship and
-  only nibble a loose object they drift into. Swats stun a Zurd, and the third drives it away
-  for a while; ramming counts as a swat; a launched object only stuns it, then it eats that
-  object. `Zurd` (`class_name Zurd`, a `CharacterBody3D`) delegates to components:
-  `ZurdSightComponent` (what it sees and goes after), `ZurdMovementComponent` (wander, hunt,
-  hold while eating, stun, retreat) and `ZurdMouthComponent` (eats what stays in its mouth).
-  This component pattern is the intended style for new actors. A placeholder health bar, a red
-  tint for Hostile and a testing HUD (anger, Zurds, mess) are there for playtests.
+- **Zurds** (`scenes/characters/enemy/`, designed in `claude/design/Zurd Core Design Doc.md`
+  §12; iteration 2.1): they push players to build sculptures instead of scattering objects.
+  Every Zurd has a **role**, a `ZurdRole` resource in `data/zurd_roles/`: **Shadows** follow the
+  ship and swoop back when they fall out of view, **Grazers** roam in packs over a grazing area,
+  heading for loose objects, and **Sentinels** watch landmarks and sculptures. Each Zurd also
+  rolls a **temperament** from its role (temper, patience, greed, boldness, curiosity, pace,
+  starting size) and keeps its **own anger** (`ZurdAnger`): it rises when the Zurd sees mess past
+  a limit, sees the ship launch, sees its watched sculpture grow too big, or is swatted or
+  rammed, and it falls over time and as the Zurd eats. Past a threshold the Zurd turns
+  **Hostile** (red tint) and hunts what it can see, by role; calm, it is **Passive** and decides
+  per object whether to eat (its *appetite* grows with greed and anger). Swats depend on
+  boldness: a timid Zurd flees after one, a bolder one takes 2–4 (more as it grows), each
+  stunning it. A launched object that hits a Zurd is caught and eaten, which calms it. Zurds
+  **grow** with every part they eat and slow down as they get bigger. When a cloud forms, the
+  Zurds that see it **chase** it, bounce off and give up. The **`ZurdDirector`** (in
+  `GameSystems`) spawns the cast when the world starts, runs the Grazer packs, keeps one Zurd
+  per target, and sends Sentinels to sculptures that have settled. `Zurd` (`class_name Zurd`, a
+  `CharacterBody3D`) delegates to components: `ZurdSightComponent` (what it sees and goes after),
+  `ZurdMovementComponent` (wander, hunt, hold while eating, stun, retreat, keeping clear of the
+  ground, other Zurds and the ship) and `ZurdMouthComponent` (eats what stays in its mouth). This
+  component pattern is the intended style for new actors. Placeholder role tints, health and
+  anger bars, and a testing HUD (the Zurds nearest the ship, their roles, states and anger) are
+  there for playtests.
 - **GLB post-importer** (`scripts/import/glb_post_importer.gd`): a `@tool`
   `EditorScenePostImport` script, set as the project's default for scene imports, so a new
   model needs no setup. It only handles models under `assets/models/`, and the folder you drop
@@ -239,7 +295,8 @@ builds the C# project (needs internet once). You need to install these applicati
   the scene. Its material is `assets/materials/terrain.tres`. The older `TileableTerrain`
   prototype is in `sandbox/world/`.
 - **`sandbox/`:** a scratch area for playtesting (`test_sculpture_mass`, `TestLidarTouch`,
-  and old terrain and map prototypes in `world/`). Not part of the shipped game: the export
+  `test_wall_rig` (a mock-up of the three projected walls), and old terrain and map prototypes
+  in `world/`). Not part of the shipped game: the export
   presets exclude it, and the main menu hides entries whose scene isn't in the build.
 - **`tests/`:** the automated tests ([../tests/README.md](../tests/README.md)). `unit/` tests
   run without the game world; `scene/` tests load `zurd_world01.tscn`, without Zurds unless a test asks for them. Each
@@ -252,8 +309,10 @@ builds the C# project (needs internet once). You need to install these applicati
 New contributors hit these — they are known and not yet fixed:
 
 1. **Lidar touches don't reach gameplay yet** (see Lidar input above). Use the mouse to swat.
-2. **Zurds are at their first iteration.** Two states, placeholder looks and no sounds; their
-   numbers are starting points to tune at playtests (the director's Inspector).
+2. **Zurds are at iteration 2.1.** Roles, anger, packs, growth and the cloud chase work, but
+   there are still two states, no killing, placeholder looks and no sounds. Their numbers are
+   starting points to tune at playtests (the role resources and the director's Inspector).
+   Objectives, which would ramp up the difficulty, don't exist yet.
 3. **Nothing despawns.** Long sessions pile up loose objects and clouds; there's no object
    budget (the Zurds eating the mess should keep loose objects in check). The world never resets
    between groups, by design.
