@@ -155,6 +155,21 @@ func test_at_full_threat_a_hostile_zurd_charges_bumps_and_bounces_back() -> void
 	check(not zurd.is_charging(), "and waits before charging again")
 
 
+func test_a_charge_flies_at_the_threat_boosted_hunting_speed() -> void:
+	await _setup()
+	_set_threat(5)
+	var zurd := _hostile_zurd(Vector3(90.0, 0.0, -90.0), 0.0)
+	if not check(await wait_until(func() -> bool: return zurd.is_charging(), 5.0), "set-up: charging"):
+		return
+	var fastest := 0.0
+	while zurd.is_charging() and zurd.global_position.distance_to(ship.global_position) > 60.0:
+		await wait_physics(1)
+		fastest = maxf(fastest, zurd.velocity.length())
+	check(fastest > zurd.movement_component.hunting_speed * 1.2,
+			"at Threat 5 a charge is faster than the Zurd's own hunting speed (%.0f m/s, own %.0f)" % [fastest, zurd.movement_component.hunting_speed])
+	check(fastest <= zurd.get_hunting_speed() + 1.0, "up to its Threat-boosted hunting speed (%.0f m/s)" % zurd.get_hunting_speed())
+
+
 func test_latches_and_charges_share_one_cap() -> void:
 	await _setup()
 	_set_threat(5)

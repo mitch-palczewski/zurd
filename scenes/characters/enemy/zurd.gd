@@ -886,7 +886,8 @@ func is_bouncing_back() -> bool:
 	return _bouncing_back
 
 
-## Flies at the ship and bumps it once close, then bounces back [member bounce_back_distance] from it.
+## Flies at the ship at its hunting speed (rising with the Threat Level, [method get_hunting_speed])
+## and bumps it once close, then bounces back [member bounce_back_distance] from it.
 func _process_charge(delta: float) -> void:
 	var ship := _get_ship() as PlayerShip
 	if ship == null:
@@ -903,7 +904,7 @@ func _process_charge(delta: float) -> void:
 		if distance >= bounce_back_distance:
 			_bouncing_back = false
 			return
-		movement_component.process_fly_to(self, ship.global_position + away * (bounce_back_distance + 10.0), movement_component.hunting_speed, delta, ship.velocity)
+		movement_component.process_fly_to(self, ship.global_position + away * (bounce_back_distance + 10.0), get_hunting_speed(), delta, ship.velocity)
 		return
 	if distance <= charge_reach + get_body_radius():
 		var factor := get_threat_factor()
@@ -912,7 +913,7 @@ func _process_charge(delta: float) -> void:
 		_bouncing_back = true
 		_charge_wait = charge_cooldown
 		return
-	movement_component.process_fly_to(self, ship.global_position, movement_component.hunting_speed, delta, ship.velocity)
+	movement_component.process_fly_to(self, ship.global_position, get_hunting_speed(), delta, ship.velocity)
 
 
 ## Stops a charge or a bounce back; a stopped charge still waits its cooldown.
