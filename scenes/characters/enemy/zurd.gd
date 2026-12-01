@@ -166,8 +166,9 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var pursuit_sweep_speed: float = 0.35
 
 @export_group("Fleeing")
-## How steeply a driven-off Zurd climbs or dives as it flees (min, max; 1 is 45 degrees).
-@export var retreat_climb: Vector2 = Vector2(0.25, 0.6)
+## How steeply a driven-off Zurd climbs or dives as it flees (min, max; 1 is 45 degrees). Shallow,
+## so it stays in the players' view a little longer (plan 2026-12-01-pre-merge-prune).
+@export var retreat_climb: Vector2 = Vector2(0.05, 0.15)
 
 @export_group("Look")
 ## Its colour says what it's doing, nothing else (plan 2026-11-25-zurd-colour-only). Placeholder

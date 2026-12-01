@@ -107,11 +107,17 @@ func test_a_driven_off_zurd_climbs_or_dives() -> void:
 	var zurd := director.spawn_zurd(ship.global_position + Vector3(120.0, 0.0, 0.0))
 	await wait_physics(2)
 	zurd.drive_off_swats = 1
+	# Far enough that it is still fleeing when the measurement ends.
+	zurd.retreat_distance = 1000.0
 	zurd.take_swat(Vector3.RIGHT)
 	await wait_seconds(zurd.drive_off_throw_time)
-	var start := zurd.global_position.y
+	var start := zurd.global_position
 	await wait_seconds(2.0)
-	check(absf(zurd.global_position.y - start) >= 5.0, "it leaves at an angle (%.1f m)" % (zurd.global_position.y - start))
+	var rise := zurd.global_position.y - start.y
+	var across := Vector2(zurd.global_position.x - start.x, zurd.global_position.z - start.z).length()
+	check(absf(rise) >= 5.0, "it leaves at an angle (%.1f m)" % rise)
+	check(absf(rise) <= across * zurd.retreat_climb.y * 1.5 + 1.0,
+			"a shallow one, so it stays in view a little longer (%.1f m up or down over %.0f m)" % [rise, across])
 
 
 func _setup() -> void:
