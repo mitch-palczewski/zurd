@@ -1,6 +1,6 @@
 extends Node3D
 
-## Throwaway mock-up of the exhibit's three projected walls (claude/plans/2026-11-17-wall-rig-mockup-plan.md).
+## Throwaway mock-up of the exhibit's three projected walls (claude/plans/archive/2026-11-17-wall-rig-mockup-plan.md).
 ## zurd_world02 runs in a background viewport and you fly the ship as usual. Its picture goes onto
 ## three wall screens in a small room, in one of three ways (Tab cycles them):
 ## - Three cameras: one per wall, each cut to the wall's exact shape as seen from the sweet spot.

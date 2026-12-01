@@ -2,7 +2,7 @@
 class_name Ocean
 extends Node3D
 
-## Open sea to the horizon in every direction (plan claude/plans/2026-11-26-ocean-world-plan.md).
+## Open sea to the horizon in every direction (plan claude/plans/archive/2026-11-26-ocean-world-plan.md).
 ## Sea level is this node's height; where it sits across (X and Z) doesn't matter.[br]
 ## Nothing here is infinite: the surface and the floor follow the camera. The surface is one grid,
 ## evenly spaced near the middle and ever coarser out to [member reach]. It moves to the camera's
