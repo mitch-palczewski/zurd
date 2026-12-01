@@ -30,7 +30,7 @@ func test_a_new_cloud_throws_every_zurd_away_from_the_ship() -> void:
 	manager.cloud_threshold_count = 3
 	var blasts := watch(EventBus.cloud_blast)
 	var zurds: Array[Zurd] = []
-	for role in [director.grazer_role, director.sentinel_role, director.shadow_role]:
+	for role in [director.grazer_role, director.shadow_role, director.pursuit_role]:
 		zurds.append(director.spawn_zurd(_ahead(80.0) + Vector3(randf_range(-20.0, 20.0), 0.0, 0.0), role))
 	zurds[0].anger.value = 1.0
 	await wait_physics(3)
@@ -53,7 +53,7 @@ func test_a_new_cloud_throws_every_zurd_away_from_the_ship() -> void:
 
 
 func test_a_thrown_zurd_out_of_view_drifts_for_its_time_then_shrinks_away() -> void:
-	var behind := director.spawn_zurd(_behind(80.0), director.sentinel_role)
+	var behind := director.spawn_zurd(_behind(80.0), director.shadow_role)
 	behind.blast_drift_time = Vector2(2.5, 2.5)
 	await wait_physics(1)
 	check(not camera.is_position_in_frustum(behind.global_position), "set-up: it starts out of view")
@@ -67,7 +67,7 @@ func test_a_thrown_zurd_out_of_view_drifts_for_its_time_then_shrinks_away() -> v
 
 
 func test_a_thrown_zurd_is_knocked_dazed_then_drifts_off() -> void:
-	var ahead := director.spawn_zurd(_ahead(80.0), director.sentinel_role)
+	var ahead := director.spawn_zurd(_ahead(80.0), director.shadow_role)
 	await wait_physics(1)
 	check(camera.is_position_in_frustum(ahead.global_position), "set-up: it starts in view")
 	var start := ahead.global_position
@@ -88,7 +88,7 @@ func test_a_thrown_zurd_is_knocked_dazed_then_drifts_off() -> void:
 
 
 func test_a_thrown_zurd_in_view_shrinks_away_after_its_drift_time() -> void:
-	var ahead := director.spawn_zurd(_ahead(80.0), director.sentinel_role)
+	var ahead := director.spawn_zurd(_ahead(80.0), director.shadow_role)
 	ahead.blast_drift_time = Vector2(2.5, 2.5)
 	await wait_physics(1)
 	director.cloud_blast()
@@ -146,7 +146,7 @@ func test_a_new_cloud_pulses_the_world_saturated_three_times() -> void:
 
 func test_zurds_beyond_the_radius_are_left_alone() -> void:
 	var far := director.spawn_zurd(_ahead(director.blast_radius + 150.0))
-	var near := director.spawn_zurd(_ahead(80.0), director.sentinel_role)
+	var near := director.spawn_zurd(_ahead(80.0), director.shadow_role)
 	await wait_physics(1)
 	director.cloud_blast()
 	await wait_physics(2)
@@ -183,7 +183,6 @@ func test_missing_grazers_return_during_the_calm_out_of_view() -> void:
 	director.spawn_at_start = true
 	director.grazer_count = 4
 	director.pack_count = 2
-	director.sentinel_count = 0
 	director.shadow_count = 1
 	director.blast_calm_time = 0.1
 	director.cloud_blast()
@@ -258,7 +257,6 @@ func test_the_cast_is_topped_up_after_the_calm_out_of_view() -> void:
 	director.spawn_at_start = true
 	director.grazer_count = 4
 	director.pack_count = 2
-	director.sentinel_count = 1
 	director.shadow_count = 2
 	director.blast_calm_time = 0.5
 	var before: Array[Zurd] = []
@@ -270,7 +268,7 @@ func test_the_cast_is_topped_up_after_the_calm_out_of_view() -> void:
 		check(arrived, "the calm ends")
 		await wait_physics(1)
 		var zurds := director.get_zurds()
-		check_equal(zurds.size(), 4 + 1 + 2, "the cast is back to its starting counts, not added to")
+		check_equal(zurds.size(), 4 + 2, "the cast is back to its starting counts, not added to")
 		check_equal(director.get_pack_count(), 2, "in the same packs")
 		var kept := true
 		for zurd in survivors:

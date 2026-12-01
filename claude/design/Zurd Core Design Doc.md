@@ -310,7 +310,7 @@ unless changed here.
 |---|---|---|---|---|
 | **Shadow** | 3 | Its own spot around the ship (its own bearing, *proposed* 150–300 m out), following the ship's path a few seconds late; never on its tail | Launches near it; the ship bumping it | Goes after the loose objects nearest the ship |
 | **Grazer** | 15 | Its pack (2.1: 3 packs of 5): the pack's middle roams a disc around the world centre (1500 m) and heads for loose objects, like a vacuum; the Grazers wander around it. (2.0: its own patch of the map, spread evenly over the disc.) | Loose objects it sees; **sculptures count like loose objects** | Clears the ground around its pack (sculptures included), then strays nearby |
-| **Sentinel** | 5 (scales, see below) | One landmark or one sculpture, which it circles and watches. **One Sentinel per sculpture or landmark.** | Its sculpture growing past the limit | Eats from its sculpture |
+| **Sentinel** (removed 2026-12-01, 12.9) | 5 (scales, see below) | One landmark or one sculpture, which it circles and watches. **One Sentinel per sculpture or landmark.** | Its sculpture growing past the limit | Eats from its sculpture |
 | **Brute** (later) | 0 | None: appears where Zurds are angry | Everything | Tougher, hard to drive off; the future ship attacker |
 
 - Each role is a settings file: home, anger weights, hunting, toughness, and its temperament
@@ -343,7 +343,7 @@ Each Zurd rolls a few traits within its role's ranges:
 - **Boldness:** how close it comes to the ship, and how it takes a swat:
   - **A timid Zurd flees and calms after a single swat.**
   - **A bolder one takes more swats to drive off,** and gets angrier with each.
-- **Curiosity:** how long it lingers to watch.
+- **Curiosity** (removed 2026-12-01, 12.9): how long it lingers to watch.
 - **Body:** a little variety in size, speed and tint (2.1 builds the size: 0.9–1.1×).
 
 ### 12.4 Growth (2.1)
@@ -457,3 +457,11 @@ Level, Pursuit Zurds, ship attacks, the cloud blast, grazing, detaching) are des
 and its plans.
 - **Greed** (12.3) is gone. Calm Zurds graze every object that has been loose for 20 s, so a calm
   appetite no longer varies from Zurd to Zurd.
+- **Sentinels** (12.2) are gone, with the landmarks they watched and the curiosity trait (12.3) that
+  set how long they lingered. In play they were barely noticed: with the role tints gone a Sentinel
+  looked like any other Zurd, and it reached a sculpture only after the players had stopped building
+  it for 30 s, just as detaching (a sculpture left alone sheds an object every 20 s) began to wear it
+  down. Detaching is now the one answer to a sculpture nobody builds on. What a Sentinel did that
+  stays: Grazers count sculptures in view as mess, and Hostile Grazers, Shadows and Pursuit Zurds eat
+  sculptures. What goes: the only anger at a sculpture *growing* past the limit, so building one big
+  sculpture is a little safer.

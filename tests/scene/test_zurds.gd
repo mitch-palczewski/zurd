@@ -2,7 +2,7 @@ extends "res://tests/test_case.gd"
 
 ## The Zurds in the game world (Zurd Core Design Doc §5, §6, §12): the starting cast, feeding and
 ## grazing, each Zurd's own anger and Hostility, the roles' homes and hunting (Grazer packs, Shadows
-## swooping back into view), Sentinels finding settled sculptures, swats by boldness, ramming,
+## swooping back into view), swats by boldness, ramming,
 ## objects thrown to a Zurd, growth, the cloud chase, and the space Zurds keep around each other and
 ## the ship. The world has no terrain unless a test needs it. The ship hovers at the origin's height
 ## of 100 m; Zurds are placed beside it. Many Zurds here are held still (wander speed 0), so they stay
@@ -29,9 +29,8 @@ func test_world_starts_with_its_cast() -> void:
 	await wait_frames(2)
 	var shadows := director.get_zurds_with_role(director.shadow_role)
 	var grazers := director.get_zurds_with_role(director.grazer_role)
-	var sentinels := director.get_zurds_with_role(director.sentinel_role)
-	check(shadows.size() == director.shadow_count and grazers.size() == director.grazer_count and sentinels.size() == director.sentinel_count,
-			"the world starts with its cast: %d Shadows, %d Grazers, %d Sentinels" % [shadows.size(), grazers.size(), sentinels.size()])
+	check(shadows.size() == director.shadow_count and grazers.size() == director.grazer_count,
+			"the world starts with its cast: %d Shadows, %d Grazers" % [shadows.size(), grazers.size()])
 	var placed := true
 	var calm := true
 	for zurd in director.get_zurds():
@@ -55,10 +54,6 @@ func test_world_starts_with_its_cast() -> void:
 		with_pack = with_pack and grazer.pack_index >= 0 and _ground_distance_to(grazer, director.get_pack_center(grazer.pack_index)) <= director.pack_radius + 1.0
 	check(shares, "the Grazers are shared out evenly between the packs")
 	check(with_pack, "each Grazer starts by its pack's middle, the packs well apart")
-	var watching := true
-	for sentinel in sentinels:
-		watching = watching and sentinel.home_landmark != null and sentinel.global_position.distance_to(sentinel.home_landmark.global_position) <= 60.0
-	check(watching, "each Sentinel starts at a landmark")
 	var in_view := true
 	for shadow in shadows:
 		in_view = in_view and _bearing_from_ship(shadow) <= director.shadow_role.view_arc + 5.0
@@ -378,103 +373,6 @@ func test_zurds_share_a_sculpture_by_pieces() -> void:
 	var b := second.get_target() as MassPiece
 	check(a != null and b != null and a.mass == sculpture and b.mass == sculpture, "both Zurds go after the sculpture")
 	check(a != b, "but after different pieces of it")
-
-
-# ==============================================================================
-# SENTINELS
-# ==============================================================================
-
-func test_only_sentinels_watch_sculptures() -> void:
-	await _setup()
-	var sculpture := await _make_sculpture(AREA + Vector3(0.0, 0.0, -60.0), 2)
-	var parts := sculpture.get_part_count()
-	var sentinel := director.spawn_zurd(AREA, director.sentinel_role)
-	sentinel.home_sculpture = sculpture
-	var grazer := director.spawn_zurd(AREA + Vector3(0.0, 0.0, -40.0))
-	var watch_distance := sentinel.movement_component.watch_distance
-	var closest := INF
-	var ever_targeted := false
-	for frame in 15 * Engine.physics_ticks_per_second:
-		await get_tree().physics_frame
-		closest = minf(closest, sentinel.global_position.distance_to(sculpture.get_global_center_of_mass()))
-		ever_targeted = ever_targeted or sentinel.get_target() is MassPiece or grazer.get_target() is MassPiece
-	check(closest <= watch_distance * 1.6, "a Sentinel comes to watch its sculpture (%.0f m away at closest)" % closest)
-	check(not ever_targeted, "neither it nor a Passive Grazer nearby goes after the sculpture")
-	check_equal(sculpture.get_part_count(), parts, "and none of it is eaten")
-
-
-func test_a_sentinels_sculpture_growing_past_the_limit_angers_it() -> void:
-	await _setup()
-	director.tolerated_sculpture_size = 2
-	var sculpture := await _make_sculpture(AREA, 2)
-	var sentinel := _spawn_still_zurd(AREA + Vector3(0.0, 0.0, 40.0), director.sentinel_role)
-	sentinel.home_sculpture = sculpture
-	var grazer := _spawn_still_zurd(AREA + Vector3(0.0, 0.0, -40.0))
-	await wait_physics(2)
-	check_equal(sentinel.anger.value, 0.0, "a sculpture up to the size limit doesn't anger its Sentinel")
-	await _add_to_sculpture(sculpture, THIRD)
-	await wait_physics(2)
-	check_near(sentinel.anger.value, sentinel.anger.sculpture_anger * sentinel.anger.temper, 0.0001, "each part past the limit does")
-	check_equal(grazer.anger.value, 0.0, "a Grazer nearby isn't angered by one sculpture (one item of mess)")
-
-
-func test_a_settled_sculpture_gets_one_sentinel() -> void:
-	await _setup()
-	director.settle_time = 1.0
-	var near := director.spawn_zurd(AREA + Vector3(0.0, 0.0, 60.0), director.sentinel_role)
-	var far := director.spawn_zurd(AREA + Vector3(0.0, 0.0, 300.0), director.sentinel_role)
-	var sculpture := await _make_sculpture(AREA, 2)
-	await wait_seconds(director.settle_time * 0.5)
-	await _add_to_sculpture(sculpture, THIRD)
-	await wait_seconds(director.settle_time * 0.7)
-	director.update_sentinels()
-	check(near.home_sculpture == null and far.home_sculpture == null, "a sculpture still being added to isn't settled: no Sentinel yet")
-	await wait_seconds(director.settle_time * 0.5)
-	director.update_sentinels()
-	check(near.home_sculpture == sculpture, "once left alone for settle_time, the nearest free Sentinel takes it")
-	check(far.home_sculpture == null, "and only that one")
-	var arrived := await wait_until(func() -> bool: return near.global_position.distance_to(sculpture.get_global_center_of_mass()) <= near.movement_component.watch_distance * 1.6, 30.0)
-	check(arrived, "it wanders over to watch it")
-
-
-func test_a_new_sentinel_comes_when_all_are_busy_up_to_the_cap() -> void:
-	await _setup()
-	director.settle_time = 0.0
-	director.sentinel_cap = 2
-	var first := director.spawn_zurd(AREA, director.sentinel_role)
-	var one := await _make_sculpture(AREA + Vector3(0.0, 0.0, -40.0), 2)
-	var two := await _make_sculpture(AREA + Vector3(0.0, 0.0, 200.0), 2)
-	var three := await _make_sculpture(AREA + Vector3(0.0, 0.0, 400.0), 2)
-	await wait_physics(2)
-	director.update_sentinels()
-	var sentinels := director.get_zurds_with_role(director.sentinel_role)
-	check_equal(sentinels.size(), director.sentinel_cap, "with every Sentinel busy, new ones come, up to the cap")
-	var watched := sentinels.map(func(sentinel: Zurd) -> SculptureMass: return sentinel.home_sculpture)
-	check(first.home_sculpture != null and watched.count(one) + watched.count(two) + watched.count(three) == director.sentinel_cap,
-			"each watches a different settled sculpture; the one left over waits")
-	check(sentinels.filter(func(sentinel: Zurd) -> bool: return sentinel.is_extra).size() == 1, "the newcomer is an extra")
-
-
-func test_sentinels_leave_a_sculpture_that_becomes_a_cloud() -> void:
-	await _setup()
-	director.cloud_blast_enabled = false
-	director.settle_time = 0.0
-	var manager := get_mass_manager(world)
-	manager.cloud_threshold_count = 3
-	var sentinel := director.spawn_zurd(AREA + Vector3(0.0, 0.0, 60.0), director.sentinel_role)
-	var extra := director.spawn_zurd(AREA + Vector3(0.0, 0.0, -60.0), director.sentinel_role)
-	extra.is_extra = true
-	var first := await _make_sculpture(AREA, 2)
-	var second := await _make_sculpture(AREA + Vector3(0.0, 0.0, -100.0), 2)
-	await wait_physics(2)
-	sentinel.home_sculpture = first
-	extra.home_sculpture = second
-	await _add_to_sculpture(first, THIRD)
-	await _add_to_sculpture(second, THIRD)
-	check(first.is_cloud and second.is_cloud, "set-up: both sculptures became clouds")
-	director.update_sentinels()
-	check(sentinel.home_sculpture == null and sentinel.home_landmark != null, "a Sentinel whose sculpture became a cloud goes back to a landmark")
-	check(extra.role == director.grazer_role and not extra.is_extra, "an extra Sentinel becomes a Grazer instead")
 
 
 # ==============================================================================

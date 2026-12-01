@@ -23,7 +23,6 @@ func test_the_cast_has_one_neighbour_pack_nearest_the_ship() -> void:
 	director.spawn_at_start = true
 	director.grazer_count = 6
 	director.pack_count = 3
-	director.sentinel_count = 0
 	director.shadow_count = 0
 	director.blast_calm_time = 0.1
 	director.cloud_blast()

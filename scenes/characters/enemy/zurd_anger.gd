@@ -3,8 +3,8 @@ extends RefCounted
 
 ## One Zurd's anger, from 0 to 1 (Zurd Core Design Doc §12.1). It rises with what this Zurd itself
 ## perceives: noticing mess beyond what it tolerates in view, seeing the ship launch while it sees
-## too much mess, the sculpture it watches growing past the size limit, and being swatted or rammed.
-## The amounts come from its role and are scaled by its temper. Being fed a thrown object calms it a
+## too much mess, and being swatted or rammed. The amounts come from its role and are scaled by its
+## temper. Being fed a thrown object calms it a
 ## little (§12.7). Every launch it sees holds the anger where it is; after a quiet spell it falls,
 ## faster for a patient Zurd. The Zurd turns Hostile at [member hostile_threshold] and may calm again
 ## only below the lower [member calm_threshold], so it doesn't flicker between the two. Plain rules
@@ -16,8 +16,6 @@ var tolerated_in_view: int = 3
 var mess_anger: float = 0.1
 ## Added per launch seen while there's more mess in view than tolerated.
 var launch_anger: float = 0.0
-## Added per part the watched sculpture gains beyond the size limit.
-var sculpture_anger: float = 0.0
 ## Added per swat or ram.
 var attack_anger: float = 0.2
 ## Taken off per part of a thrown object it eats: being fed calms it a little.
@@ -46,7 +44,6 @@ func configure(role: ZurdRole, temperament: ZurdTemperament) -> void:
 	tolerated_in_view = role.tolerated_in_view
 	mess_anger = role.mess_anger
 	launch_anger = role.launch_anger
-	sculpture_anger = role.sculpture_anger
 	attack_anger = role.attack_anger
 	temper = temperament.temper
 	patience = temperament.patience
@@ -75,14 +72,6 @@ func on_launch_seen(in_view: int) -> void:
 	_calm_time = 0.0
 	if in_view > tolerated_in_view:
 		_add(launch_anger)
-
-
-## The sculpture it watches gained [param parts_added] parts and now has [param size]. Only the parts
-## beyond [param tolerated_size] add anger.
-func on_sculpture_grew(parts_added: int, size: int, tolerated_size: int) -> void:
-	var beyond := mini(parts_added, size - tolerated_size)
-	if beyond > 0:
-		_add(sculpture_anger * beyond)
 
 
 ## A swat or ram hit it.

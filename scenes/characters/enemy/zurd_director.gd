@@ -2,23 +2,17 @@ class_name ZurdDirector
 extends Node
 
 ## Runs the Zurds as a cast (Zurd Core Design Doc §12). It spawns them by role when the world starts:
-## Shadows around the ship, Grazers in packs spread over the map, Sentinels at the landmarks. It moves
-## the packs: each pack's middle roams the grazing disc, heads for loose objects it smells and keeps
-## away from the other packs, and its Grazers wander around it, eating what they find. It keeps one
-## Zurd per target, tells Zurds that see the ship launch, tells a Sentinel when its sculpture grows,
-## sends Sentinels to sculptures that have settled (left unchanged for [member settle_time]),
-## spawning more Sentinels up to a cap, and sets the Zurds that see a new cloud chasing it. Each Zurd
-## keeps its own anger and turns Hostile by itself. It keeps the world's Threat Level ([ZurdThreat]) and
-## sends waves of Pursuit Zurds, which spawn near the ship out of the camera's view and leave when the
-## level falls. One per world, in GameSystems. Every Zurd in the [constant Zurd.GROUP] group is
-## directed, whoever spawned it.
+## Shadows around the ship and Grazers in packs spread over the map. It moves the packs: each pack's
+## middle roams the grazing disc, heads for loose objects it smells and keeps away from the other
+## packs, and its Grazers wander around it, eating what they find. It keeps one Zurd per target and
+## tells Zurds that see the ship launch. Each Zurd keeps its own anger and turns Hostile by itself.
+## It keeps the world's Threat Level ([ZurdThreat]) and sends waves of Pursuit Zurds, which spawn near
+## the ship out of the camera's view and leave when the level falls. When a cloud forms, its blast
+## knocks the Zurds near the ship away. One per world, in GameSystems. Every Zurd in the
+## [constant Zurd.GROUP] group is directed, whoever spawned it.
 
-## The group of the hand-placed marker nodes Sentinels watch (one Sentinel per landmark).
-const LANDMARK_GROUP := &"zurd_landmarks"
 ## The sunflower spiral's turn between points, so they spread evenly over the disc.
 const GOLDEN_ANGLE := PI * (3.0 - sqrt(5.0))
-## How often (seconds) the Sentinels' homes are checked.
-const SENTINEL_CHECK_INTERVAL := 0.5
 ## How often (seconds) the packs sniff for loose objects and check the ground under them.
 const PACK_SNIFF_INTERVAL := 0.5
 ## Seconds a roaming pack heads for one spot before it picks another.
@@ -52,13 +46,8 @@ class GrazerPack:
 @export_group("Cast")
 @export var shadow_role: ZurdRole = preload("res://data/zurd_roles/shadow.tres")
 @export var grazer_role: ZurdRole = preload("res://data/zurd_roles/grazer.tres")
-@export var sentinel_role: ZurdRole = preload("res://data/zurd_roles/sentinel.tres")
 @export var shadow_count: int = 3
 @export var grazer_count: int = 15
-@export var sentinel_count: int = 5
-## Most Sentinels at once. When every Sentinel is busy and a settled sculpture has none, a new one
-## spawns, up to this.
-@export var sentinel_cap: int = 8
 ## Spawns the cast when the world starts. Tests turn it off and spawn their own Zurds.
 @export var spawn_at_start: bool = true
 
@@ -90,18 +79,13 @@ class GrazerPack:
 
 @export_group("Calm Patrol")
 ## While the world is calm (Threat 0, no Zurd Hostile; plan 2026-11-28-strafe-and-calm-patrol), packs
-## roam anywhere on the grazing disc at this speed and smell loose objects this far away, and every
-## Sentinel without a sculpture moves on to another landmark every this many seconds.
+## roam anywhere on the grazing disc at this speed and smell loose objects this far away.
 @export var patrol_pack_speed: float = 12.0
 @export var patrol_scent: float = 1200.0
-@export var sentinel_patrol_interval: float = 40.0
 
 @export_group("Sculptures")
-## Parts a sculpture may have before growing it angers the Sentinel watching it, and before a
-## Hostile Shadow or Sentinel without one goes after it.
+## Parts a sculpture may have before a Hostile Shadow or Pursuit Zurd goes after it.
 @export var tolerated_sculpture_size: int = 15
-## Seconds a sculpture must stay unchanged before a Sentinel comes to watch it.
-@export var settle_time: float = 30.0
 
 @export_group("Spawning")
 ## Least height above the ground (Environment layer) where Zurds start.
@@ -172,18 +156,10 @@ class GrazerPack:
 @export var testing_hud_scene: PackedScene
 
 var _rng := RandomNumberGenerator.new()
-var _time: float = 0.0
-## Each sculpture's part count when last checked, and the game time it last changed.
-var _mass_sizes: Dictionary[SculptureMass, int] = {}
-var _mass_changed_at: Dictionary[SculptureMass, float] = {}
 ## Who is going after what: target (a loose object or a sculpture's piece) -> the Zurd that claimed
 ## it. Untyped, because a target may have been freed.
 var _claims: Dictionary = {}
 var _packs: Array[GrazerPack] = []
-var _sentinel_timer: float = 0.0
-## Calm patrol: each Sentinel -> the game time it next moves on. Untyped keys, because a Zurd may have
-## been freed.
-var _sentinel_patrol_at: Dictionary = {}
 var _sniff_timer: float = 0.0
 ## Clouds formed in this world so far, for the testing HUD.
 var clouds_made: int = 0
@@ -211,9 +187,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	_time += delta
 	_drop_stale_claims()
-	_check_sculptures()
 	_update_packs(delta)
 	if _calm_left > 0.0:
 		_calm_left -= delta
@@ -221,10 +195,6 @@ func _physics_process(delta: float) -> void:
 		if _calm_left <= 0.0:
 			_end_calm()
 		return
-	_sentinel_timer -= delta
-	if _sentinel_timer <= 0.0:
-		_sentinel_timer = SENTINEL_CHECK_INTERVAL
-		update_sentinels()
 	if threat:
 		_update_threat(delta)
 
@@ -515,8 +485,8 @@ static func get_shadow_bearings(count: int, arc_degrees: float) -> PackedFloat32
 
 
 ## Spawns a Zurd of [param role] (a Grazer when null) at [param at]. A Zurd spawned this way homes
-## where it starts: a Grazer around that spot until it joins a pack ([method join_pack]), a Sentinel
-## at the nearest free landmark, a Shadow at the next free spot by the ship.
+## where it starts: a Grazer around that spot until it joins a pack ([method join_pack]), a Shadow at
+## the next free spot by the ship.
 func spawn_zurd(at: Vector3, role: ZurdRole = null) -> Zurd:
 	if zurd_scene == null:
 		push_error("ZurdDirector: No zurd_scene assigned.")
@@ -533,7 +503,6 @@ func spawn_zurd(at: Vector3, role: ZurdRole = null) -> Zurd:
 		zurd.free()
 		return null
 	zurd.global_position = at
-	zurd.home_point = at
 	zurd.pack_center = at
 	zurd.pack_radius = pack_radius
 	zurd.hunt_radius = pack_hunt_radius
@@ -545,8 +514,6 @@ func spawn_zurd(at: Vector3, role: ZurdRole = null) -> Zurd:
 			zurd.start_cruise(at.y + zurd.ship_height)
 			if zurd.role.home == ZurdRole.Home.SHIP:
 				_assign_shadow_bearings()
-		ZurdRole.Home.WATCH:
-			zurd.home_landmark = _find_landmark_for(zurd)
 	return zurd
 
 
@@ -569,15 +536,6 @@ func get_zurds_with_role(role: ZurdRole) -> Array[Zurd]:
 	return zurds
 
 
-## The landmarks Sentinels watch, placed by hand in the world.
-func get_landmarks() -> Array[Node3D]:
-	var landmarks: Array[Node3D] = []
-	for node in get_tree().get_nodes_in_group(LANDMARK_GROUP):
-		if node is Node3D:
-			landmarks.append(node as Node3D)
-	return landmarks
-
-
 ## Loose objects in the world: tracked bodies that aren't sculptures.
 func get_loose_objects() -> Array[RigidBody3D]:
 	var loose: Array[RigidBody3D] = []
@@ -585,21 +543,6 @@ func get_loose_objects() -> Array[RigidBody3D]:
 		if ObjectTracker.is_trackable(obj) and obj is RigidBody3D and not obj is SculptureMass:
 			loose.append(obj)
 	return loose
-
-
-## Sculptures that aren't clouds, from the objects fused into them.
-func get_sculptures() -> Array[SculptureMass]:
-	var masses: Array[SculptureMass] = []
-	for obj in ObjectTracker.active_objects:
-		var piece := obj as MassPiece
-		if piece and ObjectTracker.is_trackable(piece) and not masses.has(piece.mass):
-			masses.append(piece.mass)
-	return masses
-
-
-## True once [param mass] has stayed unchanged for [member settle_time].
-func is_settled(mass: SculptureMass) -> bool:
-	return _mass_changed_at.has(mass) and _time - _mass_changed_at[mass] >= settle_time
 
 
 ## Claims [param target] for [param zurd], so other Zurds leave it alone, and drops its other
@@ -692,7 +635,7 @@ func get_pack_members(index: int) -> Array[Zurd]:
 
 
 ## True while the world is calm (plan 2026-11-28-strafe-and-calm-patrol): the Threat is at 0 and no Zurd
-## is Hostile. Then packs and idle Sentinels patrol the world and Passive Zurds eat slowly.
+## is Hostile. Then packs patrol the whole grazing disc and Passive Zurds eat slowly.
 func is_world_calm() -> bool:
 	if get_threat_level() > 0:
 		return false
@@ -700,69 +643,6 @@ func is_world_calm() -> bool:
 		if zurd.is_hostile:
 			return false
 	return true
-
-
-## While calm, every Sentinel without a sculpture moves on to another landmark every
-## [member sentinel_patrol_interval] (or, with fewer than two landmarks, to a spot on the grazing disc).
-func _patrol_sentinels(sentinels: Array[Zurd]) -> void:
-	if not is_world_calm():
-		return
-	var landmarks := get_landmarks()
-	for sentinel in sentinels:
-		if sentinel.home_sculpture or sentinel.is_driven_off():
-			continue
-		var due: float = _sentinel_patrol_at.get(sentinel, -1.0)
-		if due < 0.0:
-			_sentinel_patrol_at[sentinel] = _time + sentinel_patrol_interval
-			continue
-		if _time < due:
-			continue
-		_sentinel_patrol_at[sentinel] = _time + sentinel_patrol_interval
-		var others := landmarks.filter(func(landmark: Node3D) -> bool: return landmark != sentinel.home_landmark)
-		if not others.is_empty() and landmarks.size() >= 2:
-			sentinel.home_landmark = others[_rng.randi() % others.size()]
-		else:
-			sentinel.home_landmark = null
-			var angle := _rng.randf() * TAU
-			var spot := Vector3(grazing_center.x, sentinel.global_position.y, grazing_center.y) + Vector3(cos(angle), 0.0, sin(angle)) * grazing_radius * sqrt(_rng.randf())
-			spot.y = maxf(spot.y, _get_ground_height(spot) + spawn_ground_clearance)
-			sentinel.home_point = spot
-	for sentinel in _sentinel_patrol_at.keys():
-		if not is_instance_valid(sentinel):
-			_sentinel_patrol_at.erase(sentinel)
-
-
-## Gives the Sentinels their homes (Zurd Core Design Doc §12.2). A Sentinel whose sculpture went (a
-## cloud, or eaten away) goes back to a landmark, or becomes a Grazer if it was an extra. Each settled
-## sculpture without a Sentinel gets the nearest free one, or a new one up to the cap. Runs every
-## half second; tests call it directly. While calm, idle Sentinels also patrol.
-func update_sentinels() -> void:
-	var sentinels := get_zurds_with_role(sentinel_role)
-	for sentinel in sentinels:
-		if sentinel.home_sculpture != null and not _is_live_sculpture(sentinel.home_sculpture):
-			sentinel.home_sculpture = null
-			if sentinel.is_extra:
-				_make_grazer(sentinel)
-			else:
-				sentinel.home_landmark = _find_landmark_for(sentinel)
-	sentinels = get_zurds_with_role(sentinel_role)
-	var watched: Dictionary[SculptureMass, bool] = {}
-	for sentinel in sentinels:
-		if sentinel.home_sculpture:
-			watched[sentinel.home_sculpture] = true
-	for mass in get_sculptures():
-		if watched.has(mass) or not is_settled(mass):
-			continue
-		var free := _nearest_free_sentinel(sentinels, mass.get_global_center_of_mass())
-		if free == null and sentinels.size() < sentinel_cap:
-			free = _spawn_extra_sentinel(mass)
-			if free:
-				sentinels.append(free)
-		if free:
-			free.home_sculpture = mass
-			free.home_landmark = null
-			watched[mass] = true
-	_patrol_sentinels(sentinels)
 
 
 func _on_object_launched(obj: RigidBody3D) -> void:
@@ -840,27 +720,6 @@ func _drop_stale_claims() -> void:
 	for target in _claims.keys():
 		if not _still_holds(_claims[target], target):
 			_claims.erase(target)
-
-
-## Notes when each sculpture last changed (for settling), and tells a Sentinel watching a sculpture
-## how much it grew, so a merge and the combine that follows it are counted once.
-func _check_sculptures() -> void:
-	var sizes: Dictionary[SculptureMass, int] = {}
-	var changed: Dictionary[SculptureMass, float] = {}
-	var watchers: Dictionary[SculptureMass, Array] = {}
-	for zurd in get_zurds():
-		if is_instance_valid(zurd.home_sculpture):
-			watchers.get_or_add(zurd.home_sculpture, []).append(zurd)
-	for mass in get_sculptures():
-		var size := mass.get_part_count()
-		var before: int = _mass_sizes.get(mass, 0)
-		changed[mass] = _time if size != before or not _mass_changed_at.has(mass) else _mass_changed_at[mass]
-		if size > before:
-			for zurd: Zurd in watchers.get(mass, []):
-				zurd.anger.on_sculpture_grew(size - before, size, tolerated_sculpture_size)
-		sizes[mass] = size
-	_mass_sizes = sizes
-	_mass_changed_at = changed
 
 
 ## Moves each pack's middle (Zurd Core Design Doc §12.7): toward the loose object it smells (rising
@@ -1047,76 +906,6 @@ static func _flat_distance(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
-func _is_live_sculpture(mass: SculptureMass) -> bool:
-	return is_instance_valid(mass) and not mass.is_queued_for_deletion() and not mass.is_cloud and not mass.pieces.is_empty()
-
-
-func _nearest_free_sentinel(sentinels: Array[Zurd], to: Vector3) -> Zurd:
-	var nearest: Zurd = null
-	var nearest_distance := INF
-	for sentinel in sentinels:
-		if sentinel.home_sculpture or sentinel.is_driven_off():
-			continue
-		var distance := sentinel.global_position.distance_squared_to(to)
-		if distance < nearest_distance:
-			nearest = sentinel
-			nearest_distance = distance
-	return nearest
-
-
-## A new Sentinel for [param mass], beyond the starting count: it spawns at the landmark nearest the
-## sculpture (or well away from it when there are none) and wanders over.
-func _spawn_extra_sentinel(mass: SculptureMass) -> Zurd:
-	var to := mass.get_global_center_of_mass()
-	var at := to + Vector3(300.0, 30.0, 0.0)
-	var nearest := INF
-	for landmark in get_landmarks():
-		var distance := landmark.global_position.distance_squared_to(to)
-		if distance < nearest:
-			nearest = distance
-			at = landmark.global_position
-	at.y = maxf(at.y, _get_ground_height(at) + spawn_ground_clearance)
-	var sentinel := spawn_zurd(at, sentinel_role)
-	if sentinel:
-		sentinel.is_extra = true
-	return sentinel
-
-
-## The landmark nearest [param sentinel] that no other Sentinel watches; when every landmark is
-## taken, the nearest one anyway (it hangs out near it). Null without landmarks.
-func _find_landmark_for(sentinel: Zurd) -> Node3D:
-	var taken: Dictionary[Node3D, bool] = {}
-	for other in get_zurds_with_role(sentinel_role):
-		if other != sentinel and other.home_sculpture == null and is_instance_valid(other.home_landmark):
-			taken[other.home_landmark] = true
-	var nearest_free: Node3D = null
-	var nearest_any: Node3D = null
-	var free_distance := INF
-	var any_distance := INF
-	for landmark in get_landmarks():
-		var distance := landmark.global_position.distance_squared_to(sentinel.global_position)
-		if distance < any_distance:
-			nearest_any = landmark
-			any_distance = distance
-		if not taken.has(landmark) and distance < free_distance:
-			nearest_free = landmark
-			free_distance = distance
-	return nearest_free if nearest_free else nearest_any
-
-
-## An extra Sentinel whose sculpture went becomes a Grazer, in the pack with the fewest Grazers (or
-## around where it is, without packs).
-func _make_grazer(zurd: Zurd) -> void:
-	zurd.is_extra = false
-	zurd.home_landmark = null
-	zurd.pack_index = -1
-	zurd.set_role(grazer_role)
-	if _packs.is_empty():
-		zurd.pack_center = zurd.global_position
-		return
-	join_pack(zurd, _smallest_pack())
-
-
 ## Spreads the Shadows' spots over the players' view, in a stable order.
 func _assign_shadow_bearings() -> void:
 	var shadows := get_zurds_with_role(shadow_role)
@@ -1130,8 +919,8 @@ func _assign_shadow_bearings() -> void:
 
 ## The world's cast, brought up to its starting counts (plan 2026-11-24-gentle-cloud-blast): at the
 ## start that is the whole cast; after a blast's calm, only the Zurds the blast took. The Grazer packs
-## are spread over the disc (made once; new Grazers join the packs with the fewest), the Sentinels go
-## to landmarks without one, the Shadows to their spots by the ship. Returns the new Zurds.
+## are spread over the disc (made once; new Grazers join the packs with the fewest), the Shadows go to
+## their spots by the ship. Returns the new Zurds.
 func _spawn_cast() -> Array[Zurd]:
 	var ship := _get_ship()
 	var start := ship.global_position if ship else Vector3.ZERO
@@ -1157,21 +946,6 @@ func _spawn_cast() -> Array[Zurd]:
 		if grazer:
 			join_pack(grazer, index)
 			spawned.append(grazer)
-	var sentinels := get_zurds_with_role(sentinel_role).filter(func(z: Zurd) -> bool: return not z.is_extra)
-	var landmarks := get_landmarks()
-	var free_landmarks := landmarks.filter(func(landmark: Node3D) -> bool:
-		return not sentinels.any(func(z: Zurd) -> bool: return z.home_landmark == landmark))
-	for i in maxi(sentinel_count - sentinels.size(), 0):
-		var at := start + Vector3(_rng.randf_range(-200.0, 200.0), 30.0, _rng.randf_range(-200.0, 200.0))
-		var pool: Array = landmarks
-		if not free_landmarks.is_empty():
-			pool = free_landmarks
-		if not pool.is_empty():
-			at = pool[i % pool.size()].global_position + Vector3(_rng.randf_range(-20.0, 20.0), 0.0, _rng.randf_range(-20.0, 20.0))
-		at.y = maxf(at.y, _get_ground_height(at) + spawn_ground_clearance)
-		var sentinel := spawn_zurd(at, sentinel_role)
-		if sentinel:
-			spawned.append(sentinel)
 	var new_shadows: Array[Zurd] = []
 	for i in maxi(shadow_count - get_zurds_with_role(shadow_role).size(), 0):
 		var shadow := spawn_zurd(start, shadow_role)

@@ -11,8 +11,6 @@ var patience: float = 1.0
 ## 0 to 1: how close a Shadow keeps to the ship, and how it takes a swat (see
 ## [method get_drive_off_swats]).
 var boldness: float = 0.5
-## Multiplies how long a Sentinel stops to watch.
-var curiosity: float = 1.0
 ## Multiplies its speeds.
 var pace: float = 1.0
 ## Its size at spawn, before it grows by eating.
@@ -25,7 +23,6 @@ static func roll(role: ZurdRole, rng: RandomNumberGenerator) -> ZurdTemperament:
 	temperament.temper = rng.randf_range(role.temper.x, role.temper.y)
 	temperament.patience = rng.randf_range(role.patience.x, role.patience.y)
 	temperament.boldness = rng.randf_range(role.boldness.x, role.boldness.y)
-	temperament.curiosity = rng.randf_range(role.curiosity.x, role.curiosity.y)
 	temperament.pace = rng.randf_range(role.pace.x, role.pace.y)
 	temperament.body = rng.randf_range(role.body.x, role.body.y)
 	return temperament

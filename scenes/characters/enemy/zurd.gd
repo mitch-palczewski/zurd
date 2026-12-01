@@ -5,12 +5,12 @@ extends CharacterBody3D
 ## it most; its temperament ([ZurdTemperament]) makes it an individual. It has its own anger
 ## ([ZurdAnger]), raised by what it perceives itself, and turns Hostile from it.
 ## Passive, it grazes every loose object it sees that has been loose a while, going after them at an
-## easy pace and eating them slowly. Otherwise it keeps to its
-## home: a Shadow to its spot around the ship in the players' view (swooping back when it has been
-## out of view), a Grazer to its pack, a Sentinel circling the landmark or sculpture it watches.
-## Hostile, it hunts by role: a Shadow the loose objects nearest the ship, a Grazer around its pack
-## (sculptures included), a Sentinel its sculpture. One calming down finishes the target it has
-## first. It keeps out of the space around the ship, except to fetch food there.
+## easy pace and eating them slowly. Otherwise it keeps to its home: a Shadow to its spot around the
+## ship in the players' view (swooping back when it has been out of view), a Grazer to its pack, a
+## Pursuit Zurd sweeping across the view.
+## Hostile, it hunts by role: a Shadow or Pursuit Zurd the loose objects nearest the ship, a Grazer
+## around its pack (sculptures included). One calming down finishes the target it has first. It
+## keeps out of the space around the ship, except to fetch food there.
 ## A timid Zurd flees and calms after one swat; a bolder one is stunned by the first swats and gets
 ## angrier with each, until the last drives it away from the ship for a while. A launched object
 ## flying into it is food: it snatches it, eats it quickly and calms a little (§12.7).
@@ -257,14 +257,6 @@ var cruise_y: float = 0.0
 var cruise_goal: float = 0.0
 var cruise_speed: float = 6.0
 var cruise_left: float = 0.0
-## A Sentinel's home: the landmark it watches, or the sculpture it took on (that comes first). With
-## neither, it watches [member home_point].
-var home_landmark: Node3D
-var home_sculpture: SculptureMass
-var home_point: Vector3
-## A Sentinel spawned beyond the director's starting count: it becomes a Grazer when its sculpture
-## goes.
-var is_extra: bool = false
 ## A Pursuit Zurd: where it is in its sweep across the view, and how far from the ship it must be,
 ## out of view, before it despawns when leaving. Three times that, it despawns even in view.
 var pursuit_phase: float = 0.0
@@ -378,14 +370,12 @@ func setup(new_role: ZurdRole, rng: RandomNumberGenerator) -> void:
 		movement_component.wander_speed *= temperament.pace
 		movement_component.hunting_speed *= temperament.pace
 		movement_component.feeding_speed *= temperament.pace
-		movement_component.watch_pause *= temperament.curiosity
 		if new_role.home == ZurdRole.Home.PURSUIT:
 			movement_component.hunting_speed = new_role.travel_speed * temperament.pace
 	set_role(new_role)
 
 
-## Switches the Zurd to [param new_role], keeping its temperament and its anger (an extra Sentinel
-## becoming a Grazer).
+## Switches the Zurd to [param new_role], keeping its temperament and its anger.
 func set_role(new_role: ZurdRole) -> void:
 	role = new_role
 	if sight_component:
@@ -435,15 +425,6 @@ func get_ship_spot() -> Vector3:
 	var spot := ship.global_position + forward * ship_distance
 	spot.y = cruise_y if _has_cruise else ship.global_position.y + ship_height
 	return spot
-
-
-## What a Sentinel watches now: its sculpture's middle, else its landmark, else its home point.
-func get_watch_center() -> Vector3:
-	if is_instance_valid(home_sculpture) and not home_sculpture.pieces.is_empty():
-		return home_sculpture.get_global_center_of_mass()
-	if is_instance_valid(home_landmark):
-		return home_landmark.global_position
-	return home_point
 
 
 ## Its body's radius (metres), which grows with it.
@@ -1087,19 +1068,13 @@ func _find_hostile_target(is_free: Callable) -> Node3D:
 			var ship := _get_ship()
 			var near := ship.global_position if ship else global_position
 			return sight_component.find_hostile_target(global_position, tolerated, is_free, near)
-		ZurdRole.Home.WATCH:
-			if is_instance_valid(home_sculpture):
-				var piece := sight_component.find_piece_of(home_sculpture, global_position, is_free)
-				if piece:
-					return piece
-			return sight_component.find_hostile_target(global_position, tolerated, is_free)
 		_:
 			return sight_component.find_area_target(global_position, pack_center, maxf(hunt_radius, pack_radius), is_free)
 
 
 ## With nothing to eat: a Shadow keeps to its spot by the ship (moving along with the ship, and
-## swooping back when it has been out of view), a Grazer wanders around its pack's middle, a Sentinel
-## circles what it watches.
+## swooping back when it has been out of view), a Grazer wanders around its pack's middle, a Pursuit
+## Zurd sweeps across the view.
 func _process_home(delta: float) -> void:
 	var home := role.home if role else ZurdRole.Home.PACK
 	var travel := (role.travel_speed if role else 0.0) * get_speed_factor()
@@ -1117,8 +1092,6 @@ func _process_home(delta: float) -> void:
 				_swooping = false
 				_out_of_view_time = 0.0
 			movement_component.process_wander(self, spot, role.home_radius, delta, travel, carry)
-		ZurdRole.Home.WATCH:
-			movement_component.process_watch(self, get_watch_center(), delta)
 		ZurdRole.Home.PURSUIT:
 			_process_pursuit(delta, travel)
 		_:
@@ -1435,7 +1408,6 @@ func _apply_size(old: float) -> void:
 		movement_component.retreat_speed *= speed_ratio
 		movement_component.ground_clearance *= ratio
 		movement_component.avoidance_distance *= ratio
-		movement_component.watch_distance *= ratio
 		movement_component.bob_height *= ratio
 	_update_drive_off_swats()
 	_update_health_bar()
