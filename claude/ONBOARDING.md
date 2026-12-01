@@ -189,7 +189,7 @@ builds the C# project (needs internet once). You need to install these applicati
 4. **Build the C# project**: click **Build** (the hammer icon, top-right of the editor). Do
    this on first open and again any time you pull C# changes — otherwise the lidar code is
    stale/missing. First build restores the `System.IO.Ports` NuGet package (needs internet).
-5. **Press F5** (Play). You'll boot → main menu → pick **Zurd World 01** (the main world) →
+5. **Press F5** (Play). You'll boot → main menu → pick **World 1: Simple Terrain** (the main world) →
    the world loads. The menu also has a **Lidar Setup** entry (only needed for the physical
    install).
 6. **Controls:** **W/S** forward/back, **A/D** turn, **Z/C** strafe, **Shift/Ctrl** rise/sink,

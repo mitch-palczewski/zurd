@@ -10,31 +10,25 @@
 
 [sub_resource type="Resource" id="Resource_flhq8"]
 script = ExtResource("2_h1kbi")
-label = "Zurd World 01"
+label = "World 1: Simple Terrain"
 path = "uid://x0l623new2xy"
 metadata/_custom_type_script = "uid://d3fjs43kfsd3m"
 
 [sub_resource type="Resource" id="Resource_g740y"]
 script = ExtResource("2_h1kbi")
-label = "Zurd World 02"
+label = "World 2: Experimental Set Pieces"
 path = "uid://cosmow4dsimvy"
-metadata/_custom_type_script = "uid://d3fjs43kfsd3m"
-
-[sub_resource type="Resource" id="Resource_qve52"]
-script = ExtResource("2_h1kbi")
-label = "Zurd World 03"
-path = "uid://c7vkxdqaijj3h"
 metadata/_custom_type_script = "uid://d3fjs43kfsd3m"
 
 [sub_resource type="Resource" id="Resource_ocean"]
 script = ExtResource("2_h1kbi")
-label = "Zurd World 04 (Ocean)"
+label = "World 3: Limitless Ocean"
 path = "res://scenes/world/zurd_world04.tscn"
 metadata/_custom_type_script = "uid://d3fjs43kfsd3m"
 
 [sub_resource type="Resource" id="Resource_h1kbi"]
 script = ExtResource("2_h1kbi")
-label = "Large World Test"
+label = "World 4: Scale and Size"
 path = "uid://7rn8yfug4u75"
 metadata/_custom_type_script = "uid://d3fjs43kfsd3m"
 
@@ -52,7 +46,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_flhq8")
-scenes = Array[ExtResource("2_h1kbi")]([SubResource("Resource_flhq8"), SubResource("Resource_g740y"), SubResource("Resource_qve52"), SubResource("Resource_ocean"), SubResource("Resource_h1kbi"), SubResource("Resource_jtlqt")])
+scenes = Array[ExtResource("2_h1kbi")]([SubResource("Resource_flhq8"), SubResource("Resource_g740y"), SubResource("Resource_ocean"), SubResource("Resource_h1kbi"), SubResource("Resource_jtlqt")])
 
 [node name="CenterContainer" type="CenterContainer" parent="." unique_id=1854115553]
 layout_mode = 1
