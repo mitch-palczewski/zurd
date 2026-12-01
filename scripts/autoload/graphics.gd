@@ -6,7 +6,7 @@ extends Node
 ## Settings for the whole screen go on the root viewport, the RenderingServer and the window.
 ## Settings for particular nodes reach every node of that kind as it enters the tree, so worlds and
 ## scenery need nothing of their own: each [DirectionalLight3D] for shadows, each
-## [PlanarReflection] for reflections, each [SkyCanopy] for the canopy. A node's own values from
+## [PlanarReflection] for reflections, each [SkyCanopy] for the canopy, each [Ocean] for the sea. A node's own values from
 ## its scene are kept as meta the first time it's seen, and High gives them back, so tuning a scene
 ## in the editor still counts.[br]
 ## Until a setting is changed (and so saved), the default preset applies: [constant MEDIUM] on an
@@ -28,6 +28,7 @@ const RESOLUTION := &"resolution"
 const SHADOWS := &"shadows"
 const REFLECTIONS := &"reflections"
 const SKY_CANOPY := &"sky_canopy"
+const OCEAN := &"ocean"
 const ANTI_ALIASING := &"anti_aliasing"
 const FRAME_LIMIT := &"frame_limit"
 
@@ -41,15 +42,16 @@ const SETTINGS := {
 	SHADOWS: {"name": "Shadows", "choices": [[&"off", "Off"], [&"low", "Low"], [&"high", "High"]]},
 	REFLECTIONS: {"name": "Reflections", "choices": [[&"off", "Off"], [&"low", "Low"], [&"high", "High"]]},
 	SKY_CANOPY: {"name": "Sky canopy", "choices": [[&"simple", "Simple"], [&"full", "Full"]]},
+	OCEAN: {"name": "Ocean", "choices": [[&"simple", "Simple"], [&"full", "Full"]]},
 	ANTI_ALIASING: {"name": "Anti-aliasing", "choices": [[&"off", "Off"], [&"fxaa", "FXAA"], [&"msaa_2x", "MSAA 2x"]]},
 	FRAME_LIMIT: {"name": "Frame limit", "choices": [[&"vsync", "VSync"], [&"fps_30", "30 fps"], [&"fps_60", "60 fps"], [&"unlimited", "Unlimited"]]},
 }
 
 ## What each preset sets.
 const PRESET_VALUES := {
-	LOW: {RESOLUTION: 67, SHADOWS: &"low", REFLECTIONS: &"off", SKY_CANOPY: &"simple", ANTI_ALIASING: &"off", FRAME_LIMIT: &"vsync"},
-	MEDIUM: {RESOLUTION: 100, SHADOWS: &"high", REFLECTIONS: &"off", SKY_CANOPY: &"full", ANTI_ALIASING: &"fxaa", FRAME_LIMIT: &"vsync"},
-	HIGH: {RESOLUTION: 100, SHADOWS: &"high", REFLECTIONS: &"high", SKY_CANOPY: &"full", ANTI_ALIASING: &"fxaa", FRAME_LIMIT: &"vsync"},
+	LOW: {RESOLUTION: 67, SHADOWS: &"low", REFLECTIONS: &"off", SKY_CANOPY: &"simple", OCEAN: &"simple", ANTI_ALIASING: &"off", FRAME_LIMIT: &"vsync"},
+	MEDIUM: {RESOLUTION: 100, SHADOWS: &"high", REFLECTIONS: &"off", SKY_CANOPY: &"full", OCEAN: &"full", ANTI_ALIASING: &"fxaa", FRAME_LIMIT: &"vsync"},
+	HIGH: {RESOLUTION: 100, SHADOWS: &"high", REFLECTIONS: &"high", SKY_CANOPY: &"full", OCEAN: &"full", ANTI_ALIASING: &"fxaa", FRAME_LIMIT: &"vsync"},
 }
 
 ## Low shadows: the sun's shadow map is this many pixels across, with at most two splits and hard
@@ -251,6 +253,8 @@ func _apply_to(node: Node) -> void:
 		_apply_reflection(node)
 	elif node is SkyCanopy:
 		_apply_canopy(node)
+	elif node is Ocean:
+		_apply_ocean(node)
 
 
 func _apply_light(light: DirectionalLight3D) -> void:
@@ -277,6 +281,14 @@ func _apply_canopy(canopy: SkyCanopy) -> void:
 	# Setting it rebuilds the canopy, so only when it changes.
 	if canopy.layer_count != layers:
 		canopy.layer_count = layers
+
+
+func _apply_ocean(ocean: Ocean) -> void:
+	var own := _original(ocean, ["simple"])
+	var simple: bool = own["simple"] or _values[OCEAN] == &"simple"
+	# Setting it rebuilds the grid, so only when it changes.
+	if ocean.simple != simple:
+		ocean.simple = simple
 
 
 ## [param node]'s own values of [param properties], as they were the first time it was seen here.

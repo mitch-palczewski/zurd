@@ -266,7 +266,7 @@ func _difference(a: Variant, b: Variant) -> float:
 	var numbers := [TYPE_INT, TYPE_FLOAT]
 	if typeof(a) in numbers and typeof(b) in numbers:
 		return absf(float(a) - float(b))
-	if typeof(a) == typeof(b) and typeof(a) in [TYPE_VECTOR2, TYPE_VECTOR3]:
+	if typeof(a) == typeof(b) and typeof(a) in [TYPE_VECTOR2, TYPE_VECTOR3, TYPE_VECTOR4]:
 		return a.distance_to(b)
 	return INF
 

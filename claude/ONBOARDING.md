@@ -42,6 +42,55 @@ into `main`. If you played before, this is what changed:
 
 ---
 
+## What's new (pulled 2026-11-29)
+
+Older than the EK build above: where the two differ (Sentinels, the cloud chase, the
+pilot launch, the test time), the EK build section is current.
+
+
+47 commits landed on `main` between 2026-11-01 and 2026-11-20 (`eef8d9e..1e891dc`, all by
+Mitch). If you last pulled before November, these are the changes that matter:
+
+- **New way of working with Claude** (see [../CLAUDE.md](../CLAUDE.md), *Workflow*): no
+  major code change without a reviewed plan in `claude/plans/YYYY-MM-DD-<topic>-plan.md`;
+  start each build from a clean `git status`; run the tests before committing code. Design
+  docs moved to `claude/design/` (living specs, cited by section in code comments); finished
+  plans move to `claude/plans/archive/`.
+- **Automated tests** (`tests/`, 21 test files): one headless command runs them all in about
+  half a minute. See [First run](#first-run-step-by-step) step 8.
+- **Ship controls rebuilt** ("fish in water" flight): W/S forward/back, A/D turn, Shift/Ctrl
+  rise/sink. The old pitch/yaw/boost actions are gone. A **launch station** (J/K/L) lets you
+  pick an object on a cockpit pedestal before launching it.
+- **Controllers per device:** the new `Controllers` autoload gives each gamepad or arcade kit
+  its own profile; the new **Controller setup** screen learns the arcade kit's layout.
+- **Object catalog** (`data/object_catalog.tres`): the list of launchable objects, with
+  groups. A new launchable model needs an entry (*Sync with rigid scenes*).
+- **GLB importer is now the project default** (`[importer_defaults]` in `project.godot`).
+  The folder under `assets/models/` decides what gets generated: `objects/` → a rigid scene
+  with an exact convex-hull collider, `scenery/` → a static scene, anything else (e.g.
+  `characters/`) → meshes and materials only. Models outside `assets/models/` are left alone.
+- **Zurds overhauled, now at iteration 2.1:** three roles (Shadow, Grazer, Sentinel), each Zurd
+  with its own anger and temperament, Grazer packs, feeding, growth, swats that depend on
+  boldness, and a cloud chase. A `ZurdDirector` spawns the cast. See the Zurds section below.
+- **Sculptures combine and become clouds:** matching objects combine into one bigger object
+  instead of fusing; a finished sculpture turns into a cloud that rises into a slow gyre in
+  the sky (`CloudSky`).
+- **Worlds restructured:** `base_world.tscn` is split into `Environment`, `GameSystems`,
+  `Input` and `Actors`. The toroidal (wrapping) world was removed. Worlds are now
+  `zurd_world01` (main: procedural terrain), `zurd_world02` (in progress: scenery, a reflecting
+  pool, mega trees and a sky canopy) and `zurd_world03` (a copy of world02's layout with a half
+  pipe and a bigger grove).
+- **Performance settings:** the new `Graphics` autoload and a *Performance* panel in the main
+  menu (presets Low/Medium/High, resolution, shadows, reflections, sky canopy, AA, frame
+  limit). F3 shows a frame-rate counter.
+- **Lidar calibration** got a sensor check, touch-and-hold targets and a wall choice (all C#).
+  Touches still don't reach gameplay.
+- **Smaller changes:** the main menu has images and a Controllers section; the window now
+  opens at 1900×1060; physics layers have names in Project Settings; `.editorconfig` now sets
+  tabs; `sandbox/test_wall_rig.tscn` mocks up the three projected walls.
+
+---
+
 ## What you're building
 
 A multiplayer immersive game where guests steer a trans-dimensional trophy room through a
@@ -338,7 +387,8 @@ through profiles.
   the scene. Its material is `assets/materials/terrain.tres`. The older `TileableTerrain`
   prototype is in `sandbox/world/`.
 - **`sandbox/`:** a scratch area for playtesting (`test_sculpture_mass`, `TestLidarTouch`,
-  and old terrain and map prototypes in `world/`). Not part of the shipped game: the export
+  `test_wall_rig` (a mock-up of the three projected walls), and old terrain and map prototypes
+  in `world/`). Not part of the shipped game: the export
   presets exclude it, and the main menu hides entries whose scene isn't in the build.
 - **`tests/`:** the automated tests ([../tests/README.md](../tests/README.md)). `unit/` tests
   run without the game world; `scene/` tests load `zurd_world01.tscn`, without Zurds unless a test asks for them. Each
