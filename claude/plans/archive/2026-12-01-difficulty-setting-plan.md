@@ -1,6 +1,6 @@
 # Difficulty setting plan (2026-12-01)
 
-Status: **all questions answered (2026-12-01); waiting for approval to build.**
+Status: **built 2026-12-01** (see Build results at the end).
 
 ## Goal
 
@@ -116,3 +116,17 @@ Rules, not tuning (`tests/README.md`):
 ## Open questions
 
 None.
+
+## Build results (2026-12-01)
+
+Built on `main` as planned. What to know:
+- **Peaceful also gains no anger** (`anger_gain` 0), so its Zurds stay uncoloured instead of glowing
+  angry without ever turning Hostile. `zurds_turn_hostile` false blocks Hostile even when a Zurd is
+  provoked directly.
+- **Swats on Easy:** a bold Zurd's range drops from 2–4 to 1–3 (never below one); a timid one still
+  flees at one.
+- **The menu row** is a label and a dropdown above the world buttons, disabled with them while a world
+  loads.
+- **Tests added:** `tests/unit/test_difficulty.gd` (5), `tests/scene/test_zurd_difficulty.gd` (4) and
+  one in `tests/unit/test_main_menu.gd`. Each test that changes the level puts it back to Normal.
+- **Not done here:** an F5 check of each level by hand.

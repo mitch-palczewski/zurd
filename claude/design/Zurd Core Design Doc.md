@@ -479,3 +479,14 @@ and its plans.
   a Passive bite takes `passive_eat_time` (3 s); a Hostile one the mouth's `eat_duration` (3 s),
   falling to `full_threat_bite_time` (1.75 s) at Threat 5; food thrown to a Zurd goes 4× faster than a
   Hostile bite (`catch_eat_speed`).
+
+### 12.10 Difficulty (2026-12-01)
+
+A playtesting setting on the main menu turns the Zurds' intensity down or up
+(`claude/plans/archive/2026-12-01-difficulty-setting-plan.md`). **Normal is the game as built and
+changes nothing.** Peaceful Zurds gain no anger and never turn Hostile, so there's no Threat; they
+still graze and can be swatted. Easy and Hard scale anger, the Threat score, the Grazer count, Hostile
+hunting and bite speed and the swats that drive a bold Zurd off (Easy ×0.6 anger, ×0.5 Threat, top
+level 3, 9 Grazers, ×0.85 speed, one swat fewer; Hard ×1.4 anger, ×1.5 Threat, one more Pursuit Zurd
+per level, 15 Grazers, ×1.15 speed, one swat more). Shadows, the neighbour pack, the cloud blast and
+its calm are the same at every level. The values live in `data/difficulty/` and are starting points.

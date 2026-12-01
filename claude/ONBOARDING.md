@@ -142,7 +142,7 @@ so the project compiles.
 
 ### Autoloads (singletons)
 Scripts registered as **autoloads** are global — accessible from anywhere by name without
-instancing a scene. This project registers five (in `project.godot`):
+instancing a scene. This project registers six (in `project.godot`):
 
 | Name | Script | Responsibility |
 |---|---|---|
@@ -151,6 +151,7 @@ instancing a scene. This project registers five (in `project.godot`):
 | `ObjectTracker` | `scripts/autoload/object_tracker.gd` | Tracks every Zurd target — loose launched `RigidBody3D`s **and** fused `MassPiece`s — and auto-cleans freed ones. API: `register_object`/`unregister_object`, `is_trackable`, `get_random_object`, `get_closest_object`, `get_loose_age` (how long a loose object has been loose), and an `object_registered` signal. |
 | `Controllers` | `scripts/autoload/controllers.gd` | Gives each connected controller a `ControllerProfile` (Standard gamepad, Arcade kit, or Off) and binds its buttons and axes to that controller only. Remembers choices and learned layouts in `user://controller_config.json`. API: `get_devices`, `set_profile`, `save_learned_profile`, `reset_profile`, and a `devices_changed` signal. |
 | `Graphics` | `scripts/autoload/graphics.gd` | Performance settings: a preset (Low, Medium, High) and settings (3D resolution, shadows, reflections, sky canopy, anti-aliasing, frame limit), chosen in the main menu's *Performance* panel and saved in `user://graphics_config.json`. Applies them to the screen and to every light, reflection and sky canopy as it loads. F3 (`toggle_fps`) shows a frame-rate counter. API: `set_preset`, `set_setting`, `get_setting`, `get_preset`, `set_show_fps`, and a `settings_changed` signal. |
+| `Difficulty` | `scripts/autoload/difficulty.gd` | The difficulty the next world starts at: Peaceful, Easy, Normal or Hard, chosen above the main menu's world buttons and held in memory only (Normal each time the game starts). Normal changes nothing; the others turn the Zurds' anger, Threat, numbers, speed and toughness down or up (`data/difficulty/`). API: `get_level`, `set_level`, `get_settings`, and a `level_changed` signal. |
 
 ### Forward+ renderer & Jolt physics
 **Forward+** is the high-end desktop rendering backend (vs. Mobile / Compatibility), chosen
@@ -190,7 +191,9 @@ builds the C# project (needs internet once). You need to install these applicati
    this on first open and again any time you pull C# changes — otherwise the lidar code is
    stale/missing. First build restores the `System.IO.Ports` NuGet package (needs internet).
 5. **Press F5** (Play). You'll boot → main menu → pick **World 1: Simple Terrain** (the main world) →
-   the world loads. The menu also has a **Lidar Setup** entry (only needed for the physical
+   the world loads. Above the world buttons, **Difficulty** turns the Zurds down or up for
+   playtesting (Peaceful, Easy, Normal, Hard); Normal is the game as built, and the game always
+   starts at Normal. The menu also has a **Lidar Setup** entry (only needed for the physical
    install).
 6. **Controls:** **W/S** forward/back, **A/D** turn, **Z/C** strafe, **Shift/Ctrl** rise/sink,
    **Space** (or K) launches the object shown on the cockpit pedestal, **J/L** choose another,
