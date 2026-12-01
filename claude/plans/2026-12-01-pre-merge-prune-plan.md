@@ -1,6 +1,6 @@
 # Pre-merge prune plan (2026-12-01)
 
-Status: **all questions answered and the branch reviewed (2026-12-01); waiting for approval to build.**
+Status: **built 2026-12-01** (see Build results at the end).
 
 ## Goal
 
@@ -209,12 +209,10 @@ name comes back empty outside `claude/plans/` and the design docs' history notes
 - Sentinels are removed, which leaves one sculpture-change tracker (the `MassManager`'s).
 - The idle-float controls list is built from `ControllerProfile.ACTIONS`.
 - The pedestal stays on the right while launches leave from the middle.
-
 - Dodging is cut; calm bites are cut, with a note for the expressions work; fleeing keeps a random but
   shallow slope.
 - Kept: grudges and rallying a packmate (to playtest), Threat making Zurds harder to drive off, the
   stamina bar's tick-up, the cloud-forming effects.
-
 - Fleeing speed and pack heights stay as they are for this merge.
 
 ## After the merge (not in this plan)
@@ -229,3 +227,50 @@ name comes back empty outside `claude/plans/` and the design docs' history notes
 ## Open questions
 
 None. The code review's fixes are section L.
+
+## Build results (2026-12-01)
+
+Built on `tinker/pursuit-zurds`, one commit per section, with the full suite passing before each
+commit.
+
+| Section | Commit | Tests |
+|---|---|---|
+| A. Dead code | `5f53d43` | 287 pass |
+| G. Sentinels | `02c001d` | 279 pass |
+| B. Cloud chase | `d10aea2` | 278 pass |
+| C. Anger bars | `ff53e85` | 278 pass |
+| D. One launch button | `fa0567a` | 278 pass |
+| E. Rename | `4d4463c` | 278 pass |
+| F. EK Test world | `1040f73` | 278 pass |
+| H. Charge speed | `80f6c40` | 279 pass |
+| I. Dodging | `d4184fa` | 276 pass |
+| J. Calm bites | `0b3c012` | 275 pass |
+| K. Fleeing slope | `c5fc815` | 275 pass |
+| L. Review fixes | `26fca44` | 282 pass |
+| L8. `.uid` files | `a3fddc8` | (generated files) |
+
+**What differed from the plan:**
+- **Order:** G went before B. Removing the chase's `cloud_blast_enabled` switch would otherwise have
+  meant rewriting a Sentinel test that G deletes anyway.
+- **More dead code after G:** the director's `_time`, `get_sculptures` and `_is_live_sculpture` were
+  used only for the Sentinels, so they went too.
+- **L3 and the join flash:** an object the players launched now keeps its mark when it's knocked loose,
+  so if it rejoins a sculpture, that sculpture flashes yellow again. Before, only a fresh launch flashed.
+- **L5:** `can_steal` needed only the stun check: a Zurd being thrown by the swat that drove it off
+  already counts as driven off.
+- **L8** went in a commit of its own: it adds only generated files, written by a headless import with
+  the editor closed. Nothing else changed.
+- **Tests:** the new detaching test turns off `refuse_delay` and moves the shed object clear of its old
+  sculpture before refusing it (both are existing rules it ran into). The fleeing-slope test keeps the
+  Zurd fleeing through its whole measurement, so the shallow slope can't fail it by chance. The files
+  that gained tests passed twice more in a row on their own.
+- **Not done here:** the hands-on F5 check (Space, K and X launching, a cloud's blast, Zurd colours, a
+  sculpture shedding) needs someone at the controls; the tests cover the rules.
+
+**The suite:** 282 tests in about 3 minutes. Of the tests the branch notes call flaky, the chase test
+is gone; the other two (Pursuit spawns out of view, missing Grazers returning) passed in all 14 full
+runs of 2026-12-01.
+
+**Left for the docs step of the merge:** CLAUDE.md (beyond the test time), `claude/ONBOARDING.md`,
+`claude/ek_test_branch.md` and `claude/ek_test_controls.md` still describe the branch before this
+prune (Sentinels, the pilot launch, the cloud chase, anger bars, dodging).
