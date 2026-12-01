@@ -193,6 +193,9 @@ const CRUISE_GROUND_CHECK := 0.5
 
 ## Set by the [ZurdDirector] that directs this Zurd.
 var director: ZurdDirector
+## The difficulty it was spawned at, set by the director before [method setup] (plan
+## 2026-12-01-difficulty-setting). Null counts as Normal: no change.
+var difficulty: DifficultyLevel
 ## Its role (set by [method setup]); null until then, when it acts like a Grazer without a pack.
 var role: ZurdRole
 var temperament := ZurdTemperament.new()
@@ -400,10 +403,11 @@ func get_threat_factor() -> float:
 
 
 ## How fast it hunts while Hostile: its own hunting speed, rising with the Threat Level to its role's
-## [member ZurdRole.full_threat_hunt_boost] times that at Threat 5.
+## [member ZurdRole.full_threat_hunt_boost] times that at Threat 5, times the difficulty's
+## [member DifficultyLevel.hostile_speed_scale].
 func get_hunting_speed() -> float:
 	var boost := role.full_threat_hunt_boost if role else 1.0
-	return movement_component.hunting_speed * lerpf(1.0, boost, get_threat_factor())
+	return movement_component.hunting_speed * lerpf(1.0, boost, get_threat_factor()) * _get_hostile_speed_scale()
 
 
 ## How fast its Hostile bites go, as a multiple of the mouth's own [member ZurdMouthComponent.eat_duration]:
@@ -412,7 +416,12 @@ func get_hunting_speed() -> float:
 func get_hostile_eat_speed() -> float:
 	var own := mouth_component.eat_duration
 	var bite := lerpf(own, minf(full_threat_bite_time, own), get_threat_factor())
-	return own / maxf(bite, 0.01)
+	return own / maxf(bite, 0.01) * _get_hostile_speed_scale()
+
+
+## The difficulty's scale on a Hostile Zurd's hunting and bites: 1 at Normal.
+func _get_hostile_speed_scale() -> float:
+	return difficulty.hostile_speed_scale if difficulty else 1.0
 
 
 ## When the Threat Level changes, the swats that drive it off follow it.
@@ -544,6 +553,8 @@ func wants_to_eat(obj: Node3D) -> bool:
 ## Turns the Zurd Hostile or calms it. A driven-off Zurd can't turn Hostile until it's back. A Hostile
 ## Zurd calming down while it has a target finishes it first ([member is_calming]).
 func set_hostile(hostile: bool) -> void:
+	if hostile and difficulty and not difficulty.zurds_turn_hostile:
+		return
 	if hostile:
 		is_calming = false
 		if not is_hostile and not is_driven_off():
@@ -869,6 +880,8 @@ func _end_charge() -> void:
 func _apply_anger_settings() -> void:
 	if role:
 		anger.configure(role, temperament)
+		if difficulty:
+			anger.temper *= difficulty.anger_gain
 	anger.hostile_threshold = hostile_threshold
 	anger.calm_threshold = calm_threshold
 	anger.calm_delay = calm_delay
@@ -880,7 +893,9 @@ func _apply_anger_settings() -> void:
 ## spawned. A timid Zurd still flees at the first.
 func _update_drive_off_swats() -> void:
 	var factor := get_threat_factor()
+	var bonus := difficulty.bold_swats_bonus if difficulty else 0
 	var swat_range := Vector2i(roundi(lerpf(bold_swats.x, full_threat_bold_swats.x, factor)), roundi(lerpf(bold_swats.y, full_threat_bold_swats.y, factor)))
+	swat_range = Vector2i(maxi(swat_range.x + bonus, 1), maxi(swat_range.y + bonus, 1))
 	drive_off_swats = temperament.get_drive_off_swats(timid_below, swat_range)
 	if growth_per_swat > 0.0 and not temperament.is_timid(timid_below):
 		drive_off_swats += floori(maxf(size - temperament.body, 0.0) / growth_per_swat + 0.0001)

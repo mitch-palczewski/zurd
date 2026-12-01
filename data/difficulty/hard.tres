@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="DifficultyLevel" format=3]
+
+[ext_resource type="Script" path="res://scripts/difficulty/difficulty_level.gd" id="1_level"]
+
+[resource]
+script = ExtResource("1_level")
+level_name = "Hard"
+anger_gain = 1.4
+threat_gain = 1.5
+extra_pursuit_zurds = 1
+grazer_count_scale = 1.25
+hostile_speed_scale = 1.15
+bold_swats_bonus = 1

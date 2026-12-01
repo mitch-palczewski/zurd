@@ -2,7 +2,8 @@ extends "res://tests/test_case.gd"
 
 ## The main menu: its controls label follows the live input map, scene entries that point at a
 ## missing scene are skipped, the Controllers section sets profiles, the Performance section sets the
-## Graphics settings, and a failed load gives the buttons back.
+## Graphics settings, the Difficulty dropdown above the world buttons sets the level, and a failed load
+## gives the buttons back.
 
 const MENU_PATH := "res://scenes/ui/menus/main_menu.tscn"
 const NOT_A_SCENE := "res://assets/shaders/sculpture_mass.gdshader"
@@ -15,6 +16,7 @@ var _run_graphics_config := ""
 
 
 func after_each() -> void:
+	Difficulty.set_level(Difficulty.NORMAL)
 	for action: StringName in _saved_events:
 		InputMap.action_erase_events(action)
 		for event: InputEvent in _saved_events[action]:
@@ -101,6 +103,22 @@ func test_performance_section_sets_graphics() -> void:
 	check(Graphics.show_fps, "the Show FPS box shows the frame rate")
 	Graphics.set_show_fps(false)
 	check(not show_fps.button_pressed, "and follows it when it's turned off elsewhere (F3)")
+
+
+func test_difficulty_sits_above_the_world_buttons() -> void:
+	var menu := await _make_menu()
+	var option := menu.get(&"difficulty_option") as OptionButton
+	if not check(option != null, "the menu has a Difficulty dropdown"):
+		return
+	check_equal(option.get_item_text(option.selected), "Normal", "showing the current level, Normal")
+	var first_world := _find_button(menu, (menu.get(&"scenes") as Array)[0].label)
+	if check(first_world != null, "set-up: the first world's button"):
+		check(option.get_parent().get_parent() == first_world.get_parent() and option.get_parent().get_index() < first_world.get_index(),
+				"above the world buttons")
+	var hard := _item_index(option, "Hard")
+	option.select(hard)
+	option.item_selected.emit(hard)
+	check_equal(Difficulty.get_level(), Difficulty.HARD, "picking a level sets it for the next world")
 
 
 func test_failed_load_gives_the_buttons_back() -> void:

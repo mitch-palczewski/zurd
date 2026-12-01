@@ -26,6 +26,8 @@ const PERFORMANCE_PANEL_MARGIN := Vector2(27.0, 48.0)
 ## The Performance section, made in code by [method _setup_performance]. Its dropdowns are named
 ## after what they set: "preset", or a setting's id.
 var performance_panel: VBoxContainer
+## The Difficulty dropdown above the world buttons, made in code by [method _setup_difficulty].
+var difficulty_option: OptionButton
 
 var _buttons: Array[Button] = []
 var _preset_ids: Array[StringName] = []
@@ -35,6 +37,7 @@ func _ready() -> void:
 	_update_controls_label()
 	_setup_controllers()
 	_setup_performance()
+	_setup_difficulty()
 	for entry in scenes:
 		# Sandbox scenes are left out of exported builds, so their entries are skipped there.
 		if not ResourceLoader.exists(entry.path):
@@ -59,6 +62,28 @@ func _on_load_failed(_target_path: String) -> void:
 func _set_buttons_disabled(disabled: bool) -> void:
 	for b in _buttons:
 		b.disabled = disabled
+
+## The Difficulty row above the world buttons (plan 2026-12-01-difficulty-setting): the level the next
+## world starts at. It isn't saved: the game starts at Normal.
+func _setup_difficulty() -> void:
+	var row := HBoxContainer.new()
+	row.name = "DifficultyRow"
+	var label := Label.new()
+	label.text = "Difficulty"
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	difficulty_option = OptionButton.new()
+	difficulty_option.name = "difficulty"
+	for level: StringName in Difficulty.LEVELS:
+		difficulty_option.add_item(Difficulty.LEVELS[level])
+		difficulty_option.set_item_metadata(difficulty_option.item_count - 1, level)
+		if level == Difficulty.get_level():
+			difficulty_option.select(difficulty_option.item_count - 1)
+	difficulty_option.item_selected.connect(func(index: int) -> void: Difficulty.set_level(difficulty_option.get_item_metadata(index)))
+	row.add_child(difficulty_option)
+	button_container.add_child(row)
+	_buttons.append(difficulty_option)
+
 
 ## The Controllers section (Ship-Controls Design Doc §6.3): a profile dropdown for each connected
 ## controller, and the way to the Controller Setup screen.

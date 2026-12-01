@@ -42,7 +42,7 @@ func _process(_delta: float) -> void:
 		role_counts.append("%s %d" % [role_name.to_lower(), roles[role_name]])
 
 	var lines := PackedStringArray([
-		"ZURDS (testing)",
+		"ZURDS (testing)   difficulty %s" % (_director.difficulty.level_name if _director.difficulty else "Normal"),
 		"threat  %s %d/%d   score %d   pursuit %d/%d" % [
 			_bar(_director.get_threat_level() / float(ZurdThreat.MAX_LEVEL)),
 			_director.get_threat_level(), ZurdThreat.MAX_LEVEL, roundi(_director.get_threat_score()),

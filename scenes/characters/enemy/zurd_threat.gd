@@ -33,6 +33,12 @@ var decay_rate: float = 2.0
 ## Seconds the score must stay below the level before the level drops.
 var drop_hold: float = 3.0
 
+## From the difficulty ([method apply_difficulty]): what multiplies every provocation, the highest level
+## the score can reach, and the extra Pursuit Zurds allowed at each level above 0. Neutral by default.
+var gain: float = 1.0
+var max_level: int = MAX_LEVEL
+var extra_pursuit: int = 0
+
 var score: float = 0.0
 var level: int = 0
 
@@ -42,7 +48,7 @@ var _below: float = 0.0
 
 ## Adds [param amount] to the score: a provocation. The level rises at once.
 func add(amount: float) -> void:
-	score = clampf(score + amount, 0.0, max_score)
+	score = clampf(score + amount * gain, 0.0, max_score)
 	_quiet = 0.0
 	var reached := get_level_for(score)
 	if reached > level:
@@ -76,14 +82,21 @@ func update(delta: float) -> void:
 
 ## The level [param value] of score reaches.
 func get_level_for(value: float) -> int:
-	for candidate in range(MAX_LEVEL, 0, -1):
+	for candidate in range(clampi(max_level, 0, MAX_LEVEL), 0, -1):
 		if value >= level_scores[candidate]:
 			return candidate
 	return 0
 
 
 func get_pursuit_cap() -> int:
-	return pursuit_caps[level]
+	return pursuit_caps[level] + (extra_pursuit if level > 0 else 0)
+
+
+## Takes the Threat numbers of [param settings] (plan 2026-12-01-difficulty-setting).
+func apply_difficulty(settings: DifficultyLevel) -> void:
+	gain = settings.threat_gain
+	max_level = settings.max_threat_level
+	extra_pursuit = settings.extra_pursuit_zurds
 
 
 func get_wave_interval() -> float:

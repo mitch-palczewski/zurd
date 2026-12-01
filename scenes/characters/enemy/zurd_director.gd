@@ -150,6 +150,10 @@ class GrazerPack:
 @export var show_testing_hud: bool = true
 @export var testing_hud_scene: PackedScene
 
+## The difficulty this world runs at (plan 2026-12-01-difficulty-setting): taken from the `Difficulty`
+## autoload when the world starts, so a running world keeps it. Tests call [method set_difficulty].
+var difficulty: DifficultyLevel
+
 var _rng := RandomNumberGenerator.new()
 ## Who is going after what: target (a loose object or a sculpture's piece) -> the Zurd that claimed
 ## it. Untyped, because a target may have been freed.
@@ -170,6 +174,8 @@ var _grazer_return_left: float = 0.0
 
 func _ready() -> void:
 	_rng.randomize()
+	if difficulty == null:
+		difficulty = Difficulty.get_settings()
 	EventBus.object_launched.connect(_on_object_launched)
 	EventBus.cloud_formed.connect(_on_cloud_formed)
 	if show_testing_hud and testing_hud_scene:
@@ -231,7 +237,7 @@ func _return_grazers(delta: float) -> void:
 	if _grazer_return_left > 0.0:
 		return
 	_grazer_return_left = grazer_return_interval
-	if get_zurds_with_role(grazer_role).size() >= grazer_count:
+	if get_zurds_with_role(grazer_role).size() >= get_cast_grazer_count():
 		return
 	var at := find_hidden_spawn(grazer_return_distance)
 	if not at.is_finite():
@@ -284,6 +290,8 @@ func start_threat() -> void:
 	if threat:
 		return
 	threat = ZurdThreat.new()
+	if difficulty:
+		threat.apply_difficulty(difficulty)
 	_wave_left = pursuit_first_wave_delay
 	EventBus.zurd_state_changed.connect(_on_zurd_state_changed)
 	EventBus.zurd_stunned.connect(_on_zurd_stunned)
@@ -499,6 +507,7 @@ func spawn_zurd(at: Vector3, role: ZurdRole = null) -> Zurd:
 		push_error("ZurdDirector: zurd_scene's root must be a Zurd.")
 		return null
 	zurd.director = self
+	zurd.difficulty = difficulty
 	zurd.setup(role if role else grazer_role, _rng)
 	EventBus.spawn_requested.emit(zurd)
 	if not zurd.is_inside_tree():
@@ -922,7 +931,7 @@ func _spawn_cast() -> Array[Zurd]:
 	var ship := _get_ship()
 	var start := ship.global_position if ship else Vector3.ZERO
 	var spawned: Array[Zurd] = []
-	var grazers_missing := grazer_count - get_zurds_with_role(grazer_role).size()
+	var grazers_missing := get_cast_grazer_count() - get_zurds_with_role(grazer_role).size()
 	if grazers_missing > 0 and _packs.is_empty():
 		for center in spread_over_disc(Vector3(grazing_center.x, start.y, grazing_center.y), grazing_radius, maxi(pack_count, 1)):
 			center.y += _rng.randf_range(-grazing_height_spread, grazing_height_spread)
@@ -956,6 +965,21 @@ func _spawn_cast() -> Array[Zurd]:
 		shadow.start_cruise(spot.y)
 	spawned.append_array(new_shadows)
 	return spawned
+
+
+## Sets the difficulty this world runs at, for Zurds spawned from now on and for the Threat Level.
+## Tests use it; a world takes its difficulty from the `Difficulty` autoload as it starts.
+func set_difficulty(settings: DifficultyLevel) -> void:
+	difficulty = settings
+	if threat and settings:
+		threat.apply_difficulty(settings)
+
+
+## How many Grazers the cast has: [member grazer_count] times the difficulty's
+## [member DifficultyLevel.grazer_count_scale], rounded.
+func get_cast_grazer_count() -> int:
+	var scale := difficulty.grazer_count_scale if difficulty else 1.0
+	return maxi(roundi(grazer_count * scale), 0)
 
 
 ## The index of the pack with the fewest Grazers (the first of equals).
