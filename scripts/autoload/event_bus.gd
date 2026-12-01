@@ -76,6 +76,11 @@ signal objects_broken_off(mass: SculptureMass, objects: Array[RigidBody3D])
 @warning_ignore("unused_signal")
 signal objects_combined(obj: Node3D, absorbed_parts: int)
 
+## An object the players launched joined [param mass], by fusing on or combining with a matching piece
+## (plan 2026-11-25-fewer-hostiles-and-fuse-flash).
+@warning_ignore("unused_signal")
+signal launched_object_joined(mass: SculptureMass)
+
 
 ## Fired when an object changes size: it grew from combining or shrank from a Zurd's bite. Its collision
 ## shapes and visuals are already at [param new_size]; effects can animate the visuals from [param old_size].
@@ -134,3 +139,13 @@ signal zurd_stunned(zurd: Node3D)
 ## Fired when a swat drives a Zurd off: it flies away from the ship for a while.
 @warning_ignore("unused_signal")
 signal zurd_driven_off(zurd: Node3D)
+
+
+## Fired when the world's Threat Level (0 to 5) changes.
+@warning_ignore("unused_signal")
+signal threat_level_changed(level: int)
+
+## Fired when a new cloud's blast throws every Zurd away from the ship (plan 2026-11-23-cloud-blast).
+## [param origin]: where the blast started (the ship).
+@warning_ignore("unused_signal")
+signal cloud_blast(origin: Vector3)

@@ -3,9 +3,9 @@ extends Node
 
 ## Moves a Zurd (Zurd Core Design Doc §5, §6, §12): wandering around a point, hunting a target,
 ## holding its mouth on what it eats, hovering while it nibbles, the knock-back of a stun, retreating
-## from the ship, and flying to a point (the cloud chase). Between targets it keeps clear of the
-## terrain (a height field, so climbing is enough), out of other Zurds' bubbles and out of the space
-## around the ship (§12.7), and it knocks around the objects it bumps into.
+## from the ship, and flying to a point (a swoop back into view, a ship attack). Between targets it
+## keeps clear of the terrain (a height field, so climbing is enough), out of other Zurds' bubbles and
+## out of the space around the ship (§12.7), and it knocks around the objects it bumps into.
 
 @export_group("Avoidance")
 @export var avoidance_distance: float = 5.0
@@ -32,13 +32,9 @@ extends Node
 ## How much of a wander leg may go up or down (0 = level only, 1 = any direction).
 @export_range(0.0, 1.0) var wander_vertical: float = 0.4
 
-@export_group("Feeding and Watching")
+@export_group("Feeding")
 ## Speed a Passive Zurd goes to food at.
 @export var feeding_speed: float = 10.0
-## How far from a sculpture a Passive Zurd watches it from.
-@export var watch_distance: float = 25.0
-## How long it stops to look at the sculpture before moving to another spot around it.
-@export var watch_pause: float = 3.0
 
 @export_group("Terrain")
 ## Least height a Zurd keeps above the ground (the avoidance layers) while flying between targets;
@@ -71,7 +67,7 @@ extends Node
 
 @export_group("Stun")
 ## How fast the knock-back of a stun eases to a stop.
-@export var stun_slowdown: float = 2.0
+@export var stun_slowdown: float = 1.5
 
 @export_group("Bobbing")
 @export var visual_root: Node3D
@@ -104,11 +100,6 @@ var _visual_base_rotation: Vector3
 var _ground_check_timer: float = 0.0
 var _ground_height: float = -INF
 
-var _watch_spot: Vector3
-var _has_watch_spot: bool = false
-var _watch_timer: float = 0.0
-var _watch_pause_left: float = 0.0
-
 
 func _ready() -> void:
 	if visual_root:
@@ -140,34 +131,6 @@ func process_wander(actor: CharacterBody3D, center: Vector3, radius: float, delt
 	_process_bobbing(actor, delta)
 
 
-## Watches the sculpture at [param center]: flies to a spot [member watch_distance] from it, stops
-## there facing it for [member watch_pause], then moves to another spot around it.
-func process_watch(actor: CharacterBody3D, center: Vector3, delta: float) -> void:
-	_has_wander_target = false
-	if _watch_pause_left > 0.0:
-		_watch_pause_left -= delta
-		_turn_towards(actor, actor.global_position.direction_to(center), wander_turn_speed, delta)
-		_level_roll(actor, delta)
-		actor.velocity = actor.velocity.lerp(_get_separation(actor) + _get_ship_push(actor), _get_exp_decay_weight(10.0, delta))
-		_move(actor, delta)
-		_process_bobbing(actor, delta)
-		if _watch_pause_left <= 0.0:
-			_has_watch_spot = false
-		return
-	_watch_timer += delta
-	if not _has_watch_spot or _watch_spot.distance_to(center) > watch_distance * 1.5:
-		var angle := randf() * TAU
-		_watch_spot = center + Vector3(cos(angle), randf_range(-0.3, 0.3), sin(angle)) * watch_distance
-		_watch_spot.y = maxf(_watch_spot.y, _get_ground_height(actor, _watch_spot) + ground_clearance)
-		_has_watch_spot = true
-		_watch_timer = 0.0
-	if actor.global_position.distance_to(_watch_spot) <= maxf(arrival_distance, watch_distance * 0.2) or _watch_timer >= wander_timeout:
-		_watch_pause_left = watch_pause
-		return
-	_steer_and_move(actor, actor.global_position.direction_to(_watch_spot), wander_speed, wander_turn_speed, delta)
-	_process_bobbing(actor, delta)
-
-
 ## Flies toward [param target] at [param speed] (the hunting speed when negative), slowing down
 ## near it and while it's well off to the side, so the Zurd turns onto it instead of circling it.
 ## It may dip into the ship's space for a target inside it: the ship's push is off while it does.
@@ -187,8 +150,8 @@ func process_hunt(actor: CharacterBody3D, target: Node3D, delta: float, speed: f
 	_process_bobbing(actor, delta)
 
 
-## Flies straight at [param point] at [param speed], keeping clear of the terrain (the cloud chase, a
-## Shadow swooping back). [param carry] is how fast the point itself moves; the speed is on top of it.
+## Flies straight at [param point] at [param speed], keeping clear of the terrain (a Shadow swooping
+## back, a ship attack). [param carry] is how fast the point itself moves; the speed is on top of it.
 func process_fly_to(actor: CharacterBody3D, point: Vector3, speed: float, delta: float, carry: Vector3 = Vector3.ZERO) -> void:
 	_has_wander_target = false
 	_steer_with_carry(actor, actor.global_position.direction_to(point) * speed, carry, hunting_turn_speed, delta)
@@ -214,15 +177,17 @@ func process_stunned(actor: CharacterBody3D, delta: float) -> void:
 	_process_bobbing(actor, delta)
 
 
-## Flies directly away from [param away_from] on the ground plane, at the retreat speed.
-func process_retreat(actor: CharacterBody3D, away_from: Vector3, delta: float) -> void:
+## Flies directly away from [param away_from] across the map at the retreat speed, climbing by
+## [param tilt] (diving when negative; 1 is 45 degrees). It still keeps clear of the ground.
+func process_retreat(actor: CharacterBody3D, away_from: Vector3, delta: float, tilt: float = 0.0) -> void:
 	_has_wander_target = false
 	var away := actor.global_position - away_from
 	away.y = 0.0
 	if away.length_squared() < 0.0001:
 		away = -actor.global_basis.z
 		away.y = 0.0
-	_steer_and_move(actor, away.normalized(), retreat_speed, hunting_turn_speed, delta)
+	var direction := away.normalized() + Vector3.UP * tilt
+	_steer_and_move(actor, direction.normalized(), retreat_speed, hunting_turn_speed, delta)
 	_process_bobbing(actor, delta)
 
 
@@ -295,6 +260,11 @@ func _keep_ground_clearance(actor: CharacterBody3D, direction: Vector3, delta: f
 	var climbing := direction
 	climbing.y = maxf(climbing.y, clampf(1.0 - height / ground_clearance, 0.0, 1.0))
 	return climbing.normalized()
+
+
+## The lowest height this Zurd may fly at over [param point]: the ground plus its clearance.
+func get_lowest_height(actor: CharacterBody3D, point: Vector3) -> float:
+	return _get_ground_height(actor, point) + ground_clearance
 
 
 ## The height of the ground (the avoidance layers) under [param point], or -INF where there's none.

@@ -14,19 +14,26 @@ extends Node3D
 @export_range(0.0, 30.0, 0.1, "degrees") var spread_degrees: float = 4.0
 @export_range(0.0, 10.0, 0.1, "degrees") var jitter_degrees: float = 0.5
 
+## The ship's stamina, which each volley spends (plan 2026-11-25-swat-stamina). Without it, swats are
+## free.
+@export var stamina: LaunchStamina
+
 
 func _ready() -> void:
 	EventBus.swat_requested.connect(_on_swat_requested)
 
-func _on_swat_requested(screen_uv: Vector2) -> void: 
+func _on_swat_requested(screen_uv: Vector2) -> void:
 	if not projectile_scene:
 		push_warning("SwatEmitter: No projectile_scene assigned")
-		return 
+		return
 
 	var viewport: Viewport = get_viewport()
 	var camera: Camera3D = viewport.get_camera_3d()
 	if camera == null:
-		return 
+		return
+	# Paid for only once the volley can fire.
+	if stamina and not stamina.spend_swat():
+		return
 
 	var screen_pos: Vector2 = screen_uv * viewport.get_visible_rect().size
 	var ray_origin: Vector3 = camera.project_ray_origin(screen_pos)

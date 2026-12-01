@@ -12,6 +12,9 @@ const HITS_META := &"mass_hits"
 const TOUCHED_META := &"mass_touched_piece"
 const FUSE_BLOCKED_UNTIL_META := &"mass_fuse_blocked_until"
 const LOOSE_CONTACTS_REPORTED := 4
+## The dev cheat's sculpture when there's none to turn into a cloud: this many catalog objects.
+const CHEAT_OBJECTS := 3
+const CHEAT_CATALOG := "res://data/object_catalog.tres"
 
 @export_group("Mass")
 ## Objects a mass needs to turn into a cloud. A combined object counts as all its parts.
@@ -37,6 +40,11 @@ const LOOSE_CONTACTS_REPORTED := 4
 ## affects later combines; bites always step back to the earlier sizes.
 @export var combine_size_mode: ObjectParts.SizeMode = ObjectParts.SizeMode.ADD_VOLUMES
 
+@export_group("Launching")
+## Seconds after launch before an object can stick to anything, so a fast burst spreads out instead of
+## fusing at the ship. It still bounces off things meanwhile. 0 = no delay.
+@export var launch_no_stick_time: float = 0.5
+
 @export_group("Breaking Off")
 ## Seconds after leaving a mass before an object's hits count again, so it drifts clear instead of
 ## fusing straight back. 0 = no delay.
@@ -49,6 +57,14 @@ const LOOSE_CONTACTS_REPORTED := 4
 ## How far a fused object that grows must push into a neighbour before the neighbour breaks off.
 ## Neighbours it already pushed into this far before growing stay.
 @export var growth_break_depth: float = 0.1
+
+@export_group("Detaching")
+## Every this many seconds, each sculpture that hasn't changed for [member detach_settle_time] lets go
+## of the object added to it last, which floats off loose (plan
+## 2026-11-28-detach-grazing-markers-strafe). A sculpture down to one object breaks up. Clouds never
+## lose objects. 0 turns detaching off.
+@export var detach_interval: float = 20.0
+@export var detach_settle_time: float = 30.0
 
 @export_group("Cloud")
 ## Length of the white burst settling into the cloud look when a mass becomes a cloud. What a cloud
@@ -63,14 +79,27 @@ var _requests: Array[Callable] = []
 ## What objects became earlier in the batch being processed: a loose body -> the piece it fused or
 ## combined into, or the loose body that absorbed it; a fused piece -> the piece that absorbed it.
 var _became_this_batch: Dictionary = {}
+## Objects just launched, which can't stick yet -> the physics frame they can. Untyped keys, because
+## an object may have been freed.
+var _launch_grace: Dictionary = {}
+## Detaching: each sculpture -> [its part count, game time it last changed]. Untyped keys, because a
+## mass may have been freed. Game time and seconds to the next detach.
+var _mass_changes: Dictionary = {}
+var _time: float = 0.0
+var _detach_left: float = 0.0
 
 
 func _ready() -> void:
 	ObjectTracker.object_registered.connect(_on_object_registered)
 	EventBus.eat_requested.connect(_on_eat_requested)
+	EventBus.object_launched.connect(_on_object_launched)
+	_detach_left = detach_interval
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_time += delta
+	_update_launch_grace()
+	_update_detaching(delta)
 	if _requests.is_empty():
 		return
 	var batch := _requests
@@ -80,8 +109,93 @@ func _physics_process(_delta: float) -> void:
 	_became_this_batch.clear()
 
 
+## Dev cheat (plan 2026-11-25-cloud-payoff): turns the sculpture nearest [param point] into a cloud
+## now. With none, it fuses a few catalog objects at [param ahead] into a new sculpture and turns that
+## into a cloud. Returns the cloud, or null when it couldn't make one.
+func form_cloud_near(point: Vector3, ahead: Vector3) -> SculptureMass:
+	var nearest: SculptureMass = null
+	for node in get_tree().get_nodes_in_group(SculptureMass.GROUP):
+		var mass := node as SculptureMass
+		if mass == null or mass.is_cloud or mass.pieces.is_empty() or mass.is_queued_for_deletion():
+			continue
+		if nearest == null or mass.global_position.distance_squared_to(point) < nearest.global_position.distance_squared_to(point):
+			nearest = mass
+	if nearest == null:
+		nearest = _make_cheat_sculpture(ahead)
+	if nearest:
+		nearest.force_cloud()
+	return nearest
+
+
+## Spawns [constant CHEAT_OBJECTS] random catalog objects in a row at [param at] and fuses them into a
+## new sculpture.
+func _make_cheat_sculpture(at: Vector3) -> SculptureMass:
+	var catalog := load(CHEAT_CATALOG) as ObjectCatalog
+	if catalog == null:
+		return null
+	var mass := _create_mass(at)
+	if mass == null:
+		return null
+	var previous: MassPiece = null
+	for i in CHEAT_OBJECTS:
+		var entry := catalog.pick_random()
+		if entry == null or entry.scene == null:
+			continue
+		var body := entry.scene.instantiate() as RigidBody3D
+		if body == null:
+			continue
+		body.gravity_scale = 0.0
+		EventBus.spawn_requested.emit(body)
+		body.global_position = at + Vector3((i - (CHEAT_OBJECTS - 1) * 0.5) * 3.0, 0.0, 0.0)
+		ObjectTracker.register_object(body)
+		previous = _fuse(body, mass, previous)
+	if mass.pieces.is_empty():
+		mass.queue_free()
+		return null
+	return mass
+
+
 func request_break_off(piece: MassPiece) -> void:
 	_requests.append(_process_break_off.bind(piece))
+
+
+## Seconds since [param mass] last gained or lost an object, as far as detaching knows (0 for one it
+## hasn't seen yet).
+func get_unchanged_time(mass: SculptureMass) -> float:
+	var record: Array = _mass_changes.get(mass, [])
+	return _time - float(record[1]) if not record.is_empty() else 0.0
+
+
+## Notes every sculpture's changes, and every [member detach_interval] lets each one left unchanged
+## for [member detach_settle_time] go of its last-added object. Its own detaching doesn't count as a
+## change, so a settled sculpture keeps shedding one object per interval.
+func _update_detaching(delta: float) -> void:
+	if detach_interval <= 0.0:
+		return
+	var live: Array[SculptureMass] = []
+	for node in get_tree().get_nodes_in_group(SculptureMass.GROUP):
+		var mass := node as SculptureMass
+		if not _is_live_mass(mass) or mass.is_cloud:
+			continue
+		live.append(mass)
+		var count := mass.get_part_count()
+		var record: Array = _mass_changes.get(mass, [])
+		if record.is_empty() or int(record[0]) != count:
+			_mass_changes[mass] = [count, _time]
+	for mass in _mass_changes.keys():
+		if not is_instance_valid(mass) or not live.has(mass):
+			_mass_changes.erase(mass)
+	_detach_left = minf(_detach_left, detach_interval) - delta
+	if _detach_left > 0.0:
+		return
+	_detach_left = detach_interval
+	for mass in live:
+		if get_unchanged_time(mass) < detach_settle_time or mass.pieces.is_empty():
+			continue
+		var piece: MassPiece = mass.pieces[-1]
+		_process_break_off(piece)
+		if is_instance_valid(mass) and not mass.is_queued_for_deletion():
+			_mass_changes[mass] = [mass.get_part_count(), _mass_changes[mass][1]]
 
 
 # ==============================================================================
@@ -111,6 +225,9 @@ func _on_loose_body_shape_entered(_body_rid: RID, other: Node, other_shape_index
 func _on_loose_body_entered(other: Node, body: RigidBody3D) -> void:
 	if not _is_fuse_partner(other):
 		return
+	# Neither side sticks while either is fresh from the launcher.
+	if _launch_grace.has(body) or _launch_grace.has(other):
+		return
 	if Time.get_ticks_msec() < int(body.get_meta(FUSE_BLOCKED_UNTIL_META, 0)):
 		return
 	var hits := int(body.get_meta(HITS_META, 0)) + 1
@@ -133,6 +250,29 @@ func _on_mass_body_shape_entered(_body_rid: RID, other: Node, other_shape_index:
 
 func _on_eat_requested(actor: Node3D, obj: Node3D) -> void:
 	_requests.append(_process_eat.bind(obj, actor))
+
+
+func _on_object_launched(obj: RigidBody3D) -> void:
+	if obj == null or launch_no_stick_time <= 0.0:
+		return
+	var frames := ceili(launch_no_stick_time * Engine.physics_ticks_per_second)
+	_launch_grace[obj] = Engine.get_physics_frames() + frames
+
+
+## Ends the no-stick time of objects whose time is up. Contacts are only reported when they begin, so
+## whatever such an object is still touching counts as a hit now.
+func _update_launch_grace() -> void:
+	if _launch_grace.is_empty():
+		return
+	var frame := Engine.get_physics_frames()
+	for body: Variant in _launch_grace.keys():
+		if not is_instance_valid(body):
+			_launch_grace.erase(body)
+		elif frame >= int(_launch_grace[body]):
+			_launch_grace.erase(body)
+			if _is_loose(body):
+				for other in (body as RigidBody3D).get_colliding_bodies():
+					_on_loose_body_entered(other, body)
 
 
 ## Only other objects and masses count as hits (not the ship, Zurds or the environment).
@@ -293,6 +433,9 @@ func _fuse(body: RigidBody3D, mass: SculptureMass, touched: MassPiece) -> MassPi
 
 	ObjectTracker.register_object(piece)
 	EventBus.object_fused.emit(mass, piece)
+	if body.has_meta(LaunchObjectComponent.LAUNCHED_META):
+		mass.has_launched_object = true
+		EventBus.launched_object_joined.emit(mass)
 	mass.refresh()
 	_spin_from_hit(mass, piece.get_center() - old_center, hit_velocity, reduced_weight)
 	return piece
@@ -333,6 +476,7 @@ func _merge(keep: SculptureMass, absorb: SculptureMass, a: MassPiece, b: MassPie
 	keep.linear_velocity = (keep.linear_velocity * keep_weight + absorb.linear_velocity * absorb_weight) / (keep_weight + absorb_weight)
 
 	var absorbed_count := absorb.get_part_count()
+	keep.has_launched_object = keep.has_launched_object or absorb.has_launched_object
 	for piece in absorb.pieces.duplicate():
 		keep.adopt_piece(piece)
 		# Reparenting takes the piece out of the tree, which drops it from the tracker.
@@ -370,6 +514,9 @@ func _combine_loose(a: RigidBody3D, b: RigidBody3D) -> void:
 
 	var old_size := keep_parts.get_size()
 	keep_parts.absorb(absorb_parts, combine_size_mode)
+	# A launched object combined into another still counts as launched, for the HUD's markers.
+	if absorb.has_meta(LaunchObjectComponent.LAUNCHED_META):
+		keep.set_meta(LaunchObjectComponent.LAUNCHED_META, true)
 	keep.set_meta(HITS_META, 0)
 	keep.remove_meta(TOUCHED_META)
 	_became_this_batch[absorb] = keep
@@ -395,6 +542,10 @@ func _combine_into_piece(body: RigidBody3D, piece: MassPiece) -> void:
 
 	_apply_size(piece, old_size)
 	EventBus.objects_combined.emit(piece, body_parts.count())
+	if body.has_meta(LaunchObjectComponent.LAUNCHED_META):
+		piece.set_meta(LaunchObjectComponent.LAUNCHED_META, true)
+		mass.has_launched_object = true
+		EventBus.launched_object_joined.emit(mass)
 	_break_overlapped(piece, old_size)
 	if _is_live_piece(piece):
 		_spin_from_hit(mass, piece.get_center() - old_center, hit_velocity, reduced_weight)
@@ -411,6 +562,8 @@ func _combine_pieces(a: MassPiece, b: MassPiece) -> void:
 	var old_size := keep.parts.get_size()
 	var absorbed_parts := absorb.parts.count()
 	keep.parts.absorb(absorb.parts, combine_size_mode)
+	if absorb.has_meta(LaunchObjectComponent.LAUNCHED_META):
+		keep.set_meta(LaunchObjectComponent.LAUNCHED_META, true)
 	for neighbor in absorb.neighbors:
 		keep.link(neighbor)
 	_became_this_batch[absorb] = keep

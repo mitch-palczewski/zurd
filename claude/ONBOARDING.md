@@ -7,7 +7,46 @@ first; this document covers the *tech stack* and *how to work in it*.
 
 ---
 
+## What's new: the EK build (December 2026)
+
+The `tinker/pursuit-zurds` branch, built up over playtests from 2026-11-22 to 2026-11-28 and
+cleaned up on 2026-12-01 (`claude/plans/archive/2026-12-01-pre-merge-prune-plan.md`), is merged
+into `main`. If you played before, this is what changed:
+
+- **One launch button.** The launch station is the only launch: **Space** or **K** (X on the
+  8BitDo). The pedestal in the cockpit always shows the object the next launch fires: random by
+  default; **J / L** (LB / RB) step through the objects when released; holding one for 0.8 s
+  locks the shown object in (a gold ring), or unlocks it. The old pilot launch is gone.
+- **Launch stamina** replaces the launch cooldown: launches and swats fill a meter that drains on
+  its own. Filling it locks launching for 5 s while the ship's bottom pulses red.
+- **New controls:** strafing (**Z / C**, the triggers), a swat straight ahead (**E**, A on the
+  8BitDo), and a faster ship with snappier steering. See [Controls](#controls).
+- **A ship HUD:** a compass, and yellow markers on sculptures holding objects you launched. The
+  cockpit floor leans into turns, and the ship floats on its own after 20 s without input.
+- **Threat Level and Pursuit Zurds:** provoking the Zurds raises a hidden Threat Level (0–5). It
+  sends Pursuit Zurds, hostile reinforcements that arrive out of view, and makes every Hostile
+  Zurd tougher: faster, stealing launches, latching onto or charging the ship, harder to drive
+  off, and sometimes coming back with a grudge.
+- **Cloud blast:** a new cloud knocks the Zurds near the ship away and gives you a 30 s calm,
+  while the whole world pulses super-saturated. It replaces the cloud chase.
+- **The world cleans itself up:** calm Zurds graze any object left loose for 20 s, and a sculpture
+  nobody has touched for 30 s slowly sheds objects.
+- **A Zurd's colour shows what it's doing** (see Zurds below), in place of role tints and anger
+  bars.
+- **Removed:** Sentinels and their landmarks, the cloud chase, the anger bars, dodging and the EK
+  Test world. The Zurd roles are now Shadow, Grazer and Pursuit.
+- **If you set up controllers:** the arcade kit has to learn its launch button again (its old
+  pilot-launch binding is dropped), and a Standard gamepad layout learned before 2026-11-28 needs
+  *Reset to default* on the Controller Setup screen.
+- **Dev cheat:** **F9** turns the sculpture nearest the ship into a cloud at once, for testing.
+
+---
+
 ## What's new (pulled 2026-11-29)
+
+Older than the EK build above: where the two differ (Sentinels, the cloud chase, the
+pilot launch, the test time), the EK build section is current.
+
 
 47 commits landed on `main` between 2026-11-01 and 2026-11-20 (`eef8d9e..1e891dc`, all by
 Mitch). If you last pulled before November, these are the changes that matter:
@@ -103,13 +142,13 @@ so the project compiles.
 
 ### Autoloads (singletons)
 Scripts registered as **autoloads** are global — accessible from anywhere by name without
-instancing a scene. This project registers three (in `project.godot`):
+instancing a scene. This project registers five (in `project.godot`):
 
 | Name | Script | Responsibility |
 |---|---|---|
-| `EventBus` | `scripts/autoload/event_bus.gd` | Central signal bus. Signals: `spawn_requested(Node3D)`, `object_eaten(actor, obj, mass)`, lidar/input `swat_requested(uv)` and `pointer_moved(uv)`, and the sculpture-mass events `object_hit`, `object_fused`, `masses_merged`, `objects_broken_off`, `cloud_progress_changed`, `cloud_formed`. |
+| `EventBus` | `scripts/autoload/event_bus.gd` | Central signal bus. Signals: `spawn_requested(Node3D)`, `object_eaten(actor, obj, mass)`, lidar/input `swat_requested(uv)` and `pointer_moved(uv)`, the sculpture-mass events `object_hit`, `object_fused`, `masses_merged`, `objects_broken_off`, `cloud_progress_changed`, `cloud_formed`, `launched_object_joined`, the launch station's `launch_selection_changed`, and the Zurd events (`object_launched`, `zurd_state_changed`, `zurd_stunned`, `zurd_driven_off`, `threat_level_changed`, `cloud_blast`, …). |
 | `SceneChanger` | `scripts/autoload/scene_changer.gd` | Synchronous and threaded/async scene loading + transitions. A failed async load fires `load_failed`, so the loading screen closes and the menu works again. |
-| `ObjectTracker` | `scripts/autoload/object_tracker.gd` | Tracks every Zurd target — loose launched `RigidBody3D`s **and** fused `MassPiece`s — and auto-cleans freed ones. API: `register_object`/`unregister_object`, `is_trackable`, `get_random_object`, `get_closest_object`, and an `object_registered` signal. |
+| `ObjectTracker` | `scripts/autoload/object_tracker.gd` | Tracks every Zurd target — loose launched `RigidBody3D`s **and** fused `MassPiece`s — and auto-cleans freed ones. API: `register_object`/`unregister_object`, `is_trackable`, `get_random_object`, `get_closest_object`, `get_loose_age` (how long a loose object has been loose), and an `object_registered` signal. |
 | `Controllers` | `scripts/autoload/controllers.gd` | Gives each connected controller a `ControllerProfile` (Standard gamepad, Arcade kit, or Off) and binds its buttons and axes to that controller only. Remembers choices and learned layouts in `user://controller_config.json`. API: `get_devices`, `set_profile`, `save_learned_profile`, `reset_profile`, and a `devices_changed` signal. |
 | `Graphics` | `scripts/autoload/graphics.gd` | Performance settings: a preset (Low, Medium, High) and settings (3D resolution, shadows, reflections, sky canopy, anti-aliasing, frame limit), chosen in the main menu's *Performance* panel and saved in `user://graphics_config.json`. Applies them to the screen and to every light, reflection and sky canopy as it loads. F3 (`toggle_fps`) shows a frame-rate counter. API: `set_preset`, `set_setting`, `get_setting`, `get_preset`, `set_show_fps`, and a `settings_changed` signal. |
 
@@ -150,34 +189,84 @@ builds the C# project (needs internet once). You need to install these applicati
 4. **Build the C# project**: click **Build** (the hammer icon, top-right of the editor). Do
    this on first open and again any time you pull C# changes — otherwise the lidar code is
    stale/missing. First build restores the `System.IO.Ports` NuGet package (needs internet).
-5. **Press F5** (Play). You'll boot → main menu → press *Start* → the world loads. The menu
-   also has a **Lidar Setup** entry (only needed for the physical install).
-6. **Controls:** **W/S** forward/back, **A/D** turn, **Shift/Ctrl** rise/sink, **Space**
-   launches a random object. **Left-click** swats a Zurd (a timid one flees after one swat; a
-   bolder one is stunned by each swat until it has taken 2–4, then it's driven away for a
-   while). A gamepad works too (left stick or d-pad; Y/A or the triggers to
-   rise/sink; B to launch). The launch station is **J/L** (or LB/RB) to show and choose an
-   object, which appears on a pedestal in the cockpit, and **K** (or X) to launch it; with no
-   object shown, K launches a random one from the right side. Input actions:
-   `ship_forward/reverse`, `ship_turn_left/right`, `ship_rise/sink`, `ship_launch`,
-   `launch_station_fire/prev/next`. The main menu's controls label is read from the live
-   input map, so it always shows the current keys.
+5. **Press F5** (Play). You'll boot → main menu → pick **World 1: Simple Terrain** (the main world) →
+   the world loads. The menu also has a **Lidar Setup** entry (only needed for the physical
+   install).
+6. **Controls:** **W/S** forward/back, **A/D** turn, **Z/C** strafe, **Shift/Ctrl** rise/sink,
+   **Space** (or K) launches the object shown on the cockpit pedestal, **J/L** choose another,
+   and **left-click** (at the cursor) or **E** (straight ahead) swats a Zurd. The full table, the
+   gamepad layout and how to set up your own hardware are under [Controls](#controls). The main
+   menu's controls label is read from the live input map, so it always shows the current keys.
 7. **Controllers:** each connected controller gets a *profile*, its own layout, so a gamepad
    and the arcade kit can be plugged in together (Ship-Controls Design Doc §6.3). The main
    menu's **Controllers** section lists them with a profile each: *Standard gamepad* (the
    8BitDo layout above), *Arcade kit*, or *Off*. The arcade kit's layout is learned once per
-   computer: **Controller setup…** → *Learn* → press any button on the encoder, then each
-   control when asked → *Save*. The same screen lights up pressed controls, to test a layout.
+   computer on the **Controller setup…** screen (steps under [Controls](#controls)). The same
+   screen lights up pressed controls, to test a layout.
    Choices are saved in `user://controller_config.json`. Don't add controller bindings in
    Project Settings: they would match every controller, so the game drops them at startup.
 8. **Run the tests** before committing code changes (see [../tests/README.md](../tests/README.md)).
    One headless command, safe while the editor is open, checks the sculpture masses, flight,
-   launching, the object catalog, controllers and loading in about half a minute:
+   launching, the Zurds, the object catalog, controllers and loading in about 3½ minutes:
    ```
    <Godot console exe> --headless --fixed-fps 60 --path . -s res://tests/run_tests.gd
    ```
    It ends with `RESULT: PASS` (exit code 0) or lists what failed. The console exe sits next to
    the editor exe in the Godot download. The tests never touch your `user://` settings.
+
+---
+
+## Controls
+
+The game reads **actions**, never keys or buttons directly. Each controller is bound through a
+**profile**, per device, so two different controllers can be plugged in at once.
+
+| Action | What it does | Keyboard / mouse | Standard gamepad (8BitDo) |
+|---|---|---|---|
+| `ship_forward` / `ship_reverse` | Fly forward / back | W / S | Left stick or d-pad up / down |
+| `ship_turn_left` / `ship_turn_right` | Turn | A / D | Left stick or d-pad left / right |
+| `ship_strafe_left` / `ship_strafe_right` | Slide sideways without turning | Z / C | Right trigger (RT) / left trigger (LT) |
+| `ship_rise` / `ship_sink` | Rise / sink | Shift / Ctrl | Top face button (Y) / right face button (B) |
+| `launch_station_fire` | Launch the object on the pedestal | Space or K | Left face button (X) |
+| `launch_station_prev` / `launch_station_next` | Step down / up through the objects; hold 0.8 s to lock | J / L | Left / right bumper (LB / RB) |
+| `ship_swat_ahead` | Swat straight ahead | E | Bottom face button (A) |
+| `ship_swat` | Swat at the cursor | Left mouse button | (mouse only) |
+| `toggle_fps` | Frame-rate counter | F3 | |
+| `dev_form_cloud` | Dev cheat: the sculpture nearest the ship becomes a cloud | F9 | |
+
+Face buttons are named by position, because 8BitDo and Nintendo-style pads print different
+letters on them. The Controller Setup screen shows Godot's numbers ("Button 3", "Axis 5 +").
+
+- **The pedestal** in the cockpit always shows what the next launch fires. **Random** is the
+  default: each launch fires the object shown, then a new random one appears. A **step** happens
+  when you *release* a step button; in Random, the object you step to fires once, then Random
+  carries on. **Holding** a step button for 0.8 s locks the shown object (a thin gold ring
+  appears) so every launch fires it; hold again to unlock. Holding launch only launches.
+- **Launch stamina:** each launch fills a shared meter by 13 and each swat by 6, and it drains on
+  its own. A full meter locks launching for 5 s and pulses the ship's bottom red; swats still work
+  then, once every 0.75 s.
+- **Ramming** a Zurd with the ship counts as a swat and costs nothing.
+- **Strafing** is analog: a light trigger pull is slower. The stick flies the ship forward
+  (*Stick drives*), and the ship never pitches or rolls.
+
+**Setting up your own hardware:**
+
+1. On the main menu, press **Controller setup…**.
+2. Pick a profile: **Arcade kit** (empty, for custom hardware), or **Standard gamepad** if your
+   pad matches the table above.
+3. Press **Learn**, press any button on the controller to set it up, then press each control when
+   asked: joystick forward, back, left, right; strafe left, right; up, down; swat; station
+   previous, launch, next. A control you skip keeps its binding.
+4. Press **Save**. Outside Learn, pressed controls light up on this screen, so you can test the
+   layout. **Reset to default** restores the built-in layout.
+5. Back on the main menu, the **Controllers** section sets each connected controller's profile,
+   or Off.
+
+Choices and learned layouts are saved **per computer** in `user://controller_config.json` (on
+Windows under `%APPDATA%\Godot\app_userdata\zurd\`). They aren't in the repo and don't affect
+anyone else. Keyboard keys are set in **Project Settings → Input Map** in the editor. Don't add
+controller events there: the game drops them at startup with a warning, because controllers go
+through profiles.
 
 ---
 
@@ -189,7 +278,7 @@ builds the C# project (needs internet once). You need to install these applicati
   `SceneChanger.change_scene_async(...)` to load the **world**.
 - **World:** `scenes/world/base_world.tscn` is the template every world builds on. It has
   four parts: `Environment` (sky and light), `GameSystems` (the sculpture `MassManager` and its
-  effects), `Input` (mouse swats; the lidar later) and `Actors`, with a container each for the
+  effects), `Input` (mouse and button swats; the lidar later) and `Actors`, with a container each for the
   `Ship`, `Zurds`, loose `Objects`, sculpture `Masses` and swat `Projectiles`. Its script
   (`base_world.gd`, `class_name BaseWorld`) listens for `EventBus.spawn_requested` and puts each
   spawned node in its container. The main playable world, `zurd_world01.tscn`, is `base_world.tscn`
@@ -197,53 +286,54 @@ builds the C# project (needs internet once). You need to install these applicati
   scenery scenes (`scenes/scenery/`) grouped into areas (`scenes/world/areas/`). The world doesn't wrap: the toroidal world
   was removed in November 2026, and teleportation may come later for a small part of the map.
 - **Player ship** (`scenes/characters/player/`, designed in
-  `claude/design/Ship-Controls Design Doc.md`): `PlayerShip` (`class_name PlayerShip`, a
+  `claude/design/Ship-Controls Design Doc.md` and `claude/design/Launch-Station Design Doc.md`,
+  each with a 2026-12-01 note on what changed since): `PlayerShip` (`class_name PlayerShip`, a
   `CharacterBody3D`) sets up `PlayerFlightController` on ready. The controller flies the ship
-  "like a fish in water" from the `ship_*` inputs: thrust, turn, rise and sink, each eased in
-  so a digital arcade stick feels smooth. With no input the ship coasts to a hover with a
-  gentle drift and a cockpit bob. It only ever turns around global Y, so the projected view
-  never pitches or rolls, and it stays between a ground clearance and a ceiling. It emits
-  `impact_occurred` on collision. `LaunchObjectComponent` (the `LaunchMuzzle` node) is the one
-  shared launcher: `launch_object(scene, side_offset)` spawns that scene (or a random one from
-  its object catalog) straight ahead, from the middle or moved sideways to a station's own
-  side, gravity-free with linear-damp "braking" so it coasts to a stop, adds random
-  scale/spin/spread and half the ship's velocity, briefly excludes the player from collision
-  until the object clears, then emits `EventBus.spawn_requested` and registers it with
-  `ObjectTracker`. The **object catalog** (`data/object_catalog.tres`, an `ObjectCatalog`
-  resource from `scripts/objects/`) lists every launchable object: its scene and one group
-  (Animals, Figures, …; labels only for now). Random launches pick evenly from it, and every
-  launched object carries its group as meta `catalog_group`, which it keeps while fused into a
-  mass and after breaking off. Launch buttons live under `Stations`: each
-  `LaunchStation` has its own cooldown and side offset. The launch station also keeps a
-  selected object (designed in `claude/design/Launch-Station Design Doc.md`): the first
-  select press shows it on its `LaunchPreview` (a pedestal in the cockpit with a turning,
-  mesh-only copy of the object), later presses step, and its launch button fires it until
-  the preview hides 5 s after the last press. Then it's back to random objects
-  (`launch_selection_changed`, null on hide). Each `StationActivity` reports a station going
-  active or empty (`station_activity_changed`).
+  "like a fish in water" from the `ship_*` inputs: thrust, turn, strafe, rise and sink, each eased
+  in so a digital arcade stick feels smooth. With no input the ship coasts to a hover with a
+  cockpit bob; left alone for 20 s it floats, slowly turning. It only ever turns around global Y,
+  so the projected view never pitches or rolls (the cockpit floor leans into turns instead), and
+  it stays between a ground clearance and a ceiling. It emits `impact_occurred` on collision.
+  `LaunchObjectComponent` (the `LaunchMuzzle` node) is the one shared launcher:
+  `launch_object(scene)` spawns that scene (or a random one from its object catalog) straight
+  ahead from the middle of the ship, clear of the ship, gravity-free with linear-damp "braking" so
+  it coasts to a stop, adds random scale/spin/spread and half the ship's velocity, then emits
+  `EventBus.spawn_requested` and registers it with `ObjectTracker`. For its first 0.5 s it can't
+  stick to anything, so a burst spreads out. The **object catalog** (`data/object_catalog.tres`, an
+  `ObjectCatalog` resource from `scripts/objects/`) lists every launchable object: its scene and
+  one group (Animals, Figures, …; labels only for now). Random launches pick evenly from it, and
+  every launched object carries its group as meta `catalog_group`, which it keeps while fused into
+  a mass and after breaking off. The ship's one launch button is the **launch station**
+  (`Stations/StationLaunch`, a `LaunchStation`): its `LaunchPreview` pedestal always shows the next
+  object (random, stepped or locked; see [Controls](#controls)), and `launch_selection_changed`
+  reports what it shows. `LaunchStamina` is the meter launches and swats fill. Each
+  `StationActivity` reports a station going active or empty (`station_activity_changed`).
+  `ShipHud` draws the compass and the sculpture markers.
 - **Zurds** (`scenes/characters/enemy/`, designed in `claude/design/Zurd Core Design Doc.md`
-  §12; iteration 2.1): they push players to build sculptures instead of scattering objects.
-  Every Zurd has a **role**, a `ZurdRole` resource in `data/zurd_roles/`: **Shadows** follow the
-  ship and swoop back when they fall out of view, **Grazers** roam in packs over a grazing area,
-  heading for loose objects, and **Sentinels** watch landmarks and sculptures. Each Zurd also
-  rolls a **temperament** from its role (temper, patience, greed, boldness, curiosity, pace,
-  starting size) and keeps its **own anger** (`ZurdAnger`): it rises when the Zurd sees mess past
-  a limit, sees the ship launch, sees its watched sculpture grow too big, or is swatted or
-  rammed, and it falls over time and as the Zurd eats. Past a threshold the Zurd turns
-  **Hostile** (red tint) and hunts what it can see, by role; calm, it is **Passive** and decides
-  per object whether to eat (its *appetite* grows with greed and anger). Swats depend on
-  boldness: a timid Zurd flees after one, a bolder one takes 2–4 (more as it grows), each
-  stunning it. A launched object that hits a Zurd is caught and eaten, which calms it. Zurds
-  **grow** with every part they eat and slow down as they get bigger. When a cloud forms, the
-  Zurds that see it **chase** it, bounce off and give up. The **`ZurdDirector`** (in
-  `GameSystems`) spawns the cast when the world starts, runs the Grazer packs, keeps one Zurd
-  per target, and sends Sentinels to sculptures that have settled. `Zurd` (`class_name Zurd`, a
+  §12): they push players to build sculptures instead of scattering objects. Every Zurd has a
+  **role**, a `ZurdRole` resource in `data/zurd_roles/`: **Shadows** keep a spot around the ship
+  in view and swoop back when they fall out of it, **Grazers** roam in packs over a grazing area,
+  heading for loose objects (one pack stays near the ship), and **Pursuit Zurds** are hostile
+  reinforcements. Each Zurd rolls a **temperament** from its role (temper, patience, boldness,
+  pace, starting size) and keeps its **own anger** (`ZurdAnger`): it rises when the Zurd sees mess
+  past a limit, sees the ship launch, or is swatted or rammed, and it falls over time and as the
+  Zurd eats. Past a threshold the Zurd turns **Hostile** and hunts what it can see, by role; calm,
+  it is **Passive** and grazes any object that has been loose for 20 s. A world **Threat Level**
+  (`ZurdThreat`, 0–5) rises as the players provoke the Zurds: it sends Pursuit Zurds and makes
+  every Hostile Zurd tougher (faster, stealing fresh launches, latching onto or charging the ship,
+  harder to drive off). Swats depend on boldness: a timid Zurd flees after one, a bolder one takes
+  2–4 (more with the Threat and as it grows), each stunning it. A launched object that hits a Zurd
+  is caught and eaten, which calms it. Zurds **grow** with every part they eat and slow down as
+  they get bigger. When a cloud forms, its **blast** knocks the Zurds near the ship away and gives
+  the players a 30 s calm. A Zurd's **colour** shows what it's doing: none while calm, orange to
+  red as anger builds, purple while eating, red Hostile, pulsing red latched onto the ship, white
+  flashes when stunned, grey driven off. The **`ZurdDirector`** (in `GameSystems`) spawns the cast,
+  runs the packs and the Threat Level, and keeps one Zurd per target. `Zurd` (`class_name Zurd`, a
   `CharacterBody3D`) delegates to components: `ZurdSightComponent` (what it sees and goes after),
   `ZurdMovementComponent` (wander, hunt, hold while eating, stun, retreat, keeping clear of the
   ground, other Zurds and the ship) and `ZurdMouthComponent` (eats what stays in its mouth). This
-  component pattern is the intended style for new actors. Placeholder role tints, health and
-  anger bars, and a testing HUD (the Zurds nearest the ship, their roles, states and anger) are
-  there for playtests.
+  component pattern is the intended style for new actors. A placeholder health bar and a testing
+  HUD (the Threat, launch stamina, the Zurds nearest the ship) are there for playtests.
 - **GLB post-importer** (`scripts/import/glb_post_importer.gd`): a `@tool`
   `EditorScenePostImport` script, set as the project's default for scene imports, so a new
   model needs no setup. It only handles models under `assets/models/`, and the folder you drop
@@ -279,7 +369,9 @@ builds the C# project (needs internet once). You need to install these applicati
   (`sculpture_cloud.gdshader`) in a white flash while every object puffs up. Then `CloudSky`
   lifts it into a slow gyre high above the play area, growing it, with puffs on its objects and
   wisps around it (Cloud-Formation Design Doc §4). `SculptureFx` wires placeholder effects to
-  the EventBus signals. Try it in `sandbox/test_sculpture_mass.tscn`.
+  the EventBus signals: a sculpture flashes yellow when an object you launched joins it, and a new
+  cloud pulses the world super-saturated. A sculpture nobody has touched for 30 s sheds its newest
+  object every 20 s (detaching). Try it in `sandbox/test_sculpture_mass.tscn`.
 - **Lidar input** (`scripts/lidar/` + `scenes/tools/lidar_setup/`, all C#): drives the
   physical installation. `LidarDevice` wraps the vendored `RpLidar.NET` serial driver; the
   `touch/` code baselines the empty scene and detects touches; `calibration/` maps lidar
@@ -309,15 +401,17 @@ builds the C# project (needs internet once). You need to install these applicati
 New contributors hit these — they are known and not yet fixed:
 
 1. **Lidar touches don't reach gameplay yet** (see Lidar input above). Use the mouse to swat.
-2. **Zurds are at iteration 2.1.** Roles, anger, packs, growth and the cloud chase work, but
-   there are still two states, no killing, placeholder looks and no sounds. Their numbers are
-   starting points to tune at playtests (the role resources and the director's Inspector).
-   Objectives, which would ramp up the difficulty, don't exist yet.
-3. **Nothing despawns.** Long sessions pile up loose objects and clouds; there's no object
-   budget (the Zurds eating the mess should keep loose objects in check). The world never resets
-   between groups, by design.
+2. **Zurds are at iteration 2.1 plus the EK build.** Roles, anger, packs, growth, the Threat
+   Level, Pursuit Zurds, ship attacks and the cloud blast work, but there are still two states,
+   no killing, placeholder looks and no sounds. Their numbers are starting points to tune at
+   playtests (the role resources and the director's Inspector). Objectives, which would ramp up
+   the difficulty, don't exist yet.
+3. **No object budget.** Calm Zurds graze loose objects and old sculptures shed theirs, but clouds
+   pile up over long sessions. The world never resets between groups, by design.
 4. **The tests skip a few areas on purpose:** visuals, the lidar C# code and the GLB importer
    (see the tests README for the manual importer check).
+5. **F9 is a dev cheat** that ships in exported builds for now: it turns the sculpture nearest
+   the ship into a cloud at once.
 
 Style: every `.gd` and `.gdshader` file is indented with **tabs** (the GDScript style guide;
 `.editorconfig` sets it), and file and folder names are snake_case except C# files.

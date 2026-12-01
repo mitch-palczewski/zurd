@@ -13,9 +13,11 @@ const ACTIONS: Array[StringName] = [
 	&"ship_reverse",
 	&"ship_turn_left",
 	&"ship_turn_right",
+	&"ship_strafe_left",
+	&"ship_strafe_right",
 	&"ship_rise",
 	&"ship_sink",
-	&"ship_launch",
+	&"ship_swat_ahead",
 	&"launch_station_prev",
 	&"launch_station_fire",
 	&"launch_station_next",
@@ -46,10 +48,15 @@ static func create_built_in() -> Array[ControllerProfile]:
 		&"ship_reverse": [axis(JOY_AXIS_LEFT_Y, 1.0), button(JOY_BUTTON_DPAD_DOWN)],
 		&"ship_turn_left": [axis(JOY_AXIS_LEFT_X, -1.0), button(JOY_BUTTON_DPAD_LEFT)],
 		&"ship_turn_right": [axis(JOY_AXIS_LEFT_X, 1.0), button(JOY_BUTTON_DPAD_RIGHT)],
-		&"ship_rise": [button(JOY_BUTTON_Y), axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)],
-		&"ship_sink": [button(JOY_BUTTON_A), axis(JOY_AXIS_TRIGGER_LEFT, 1.0)],
-		&"ship_launch": [button(JOY_BUTTON_B)],
+		# The triggers strafe, RT left and LT right (plan 2026-11-28-strafe-and-calm-patrol).
+		&"ship_strafe_left": [axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)],
+		&"ship_strafe_right": [axis(JOY_AXIS_TRIGGER_LEFT, 1.0)],
+		&"ship_rise": [button(JOY_BUTTON_Y)],
+		&"ship_sink": [button(JOY_BUTTON_B)],
+		&"ship_swat_ahead": [button(JOY_BUTTON_A)],
+		# With the triggers strafing, RB steps up the object list and LB down.
 		&"launch_station_prev": [button(JOY_BUTTON_LEFT_SHOULDER)],
+		# X launches: the launch station is the one launch (plan 2026-12-01-pre-merge-prune).
 		&"launch_station_fire": [button(JOY_BUTTON_X)],
 		&"launch_station_next": [button(JOY_BUTTON_RIGHT_SHOULDER)],
 	}

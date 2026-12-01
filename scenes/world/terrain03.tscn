@@ -54,9 +54,6 @@ transform = Transform3D(15.556031, 0, -68.24961, 0, 70, 0, 68.24961, 0, 15.55603
 [node name="PinkBush2" parent="BushGarden" unique_id=875963961 instance=ExtResource("4_lwsg5")]
 transform = Transform3D(89, 0, 0, 0, 89, 0, 0, 0, 89, -1130.7843, 51.123993, 187.91171)
 
-[node name="ZurdLandmark" type="Marker3D" parent="BushGarden" unique_id=585346318 groups=["zurd_landmarks"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1050, 100, 60)
-
 [node name="CircleGrids" type="Node3D" parent="." unique_id=1675520834]
 
 [node name="CircleGrid" parent="CircleGrids" unique_id=133136815 instance=ExtResource("6_mn5ww")]
@@ -67,9 +64,6 @@ transform = Transform3D(-22.794899, 0.19892806, -19.502644, 0.26179612, 29.99886
 
 [node name="CircleGrid3" parent="CircleGrids" unique_id=317237364 instance=ExtResource("6_mn5ww")]
 transform = Transform3D(-26.875265, 0.2980171, 13.327847, 0.6482985, 29.986237, 0.6367702, -13.315407, 0.8584596, -26.86937, 12.472748, 6.903473, 963.58594)
-
-[node name="ZurdLandmark" type="Marker3D" parent="CircleGrids" unique_id=53205793 groups=["zurd_landmarks"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 80, 50, 780)
 
 [node name="half_pipe" parent="." unique_id=1260834405 instance=ExtResource("7_4gh7n")]
 transform = Transform3D(10, 0, 0, 0, 10, 0, 0, 0, 10, -17.544968, -70.2269, 6.8345337)

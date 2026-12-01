@@ -1,22 +1,19 @@
 extends "res://tests/test_case.gd"
 
 ## ZurdAnger: one Zurd's own anger (Zurd Core Design Doc §12.1). Noticing mess past what it
-## tolerates, launches it sees while it does, its sculpture growing past the limit and attacks raise
-## it, scaled by its temper; being fed lowers it a little (§12.7). Every launch it sees holds it; it
+## tolerates, launches it sees while it does and attacks raise it, scaled by its temper; being fed lowers it a little (§12.7). Every launch it sees holds it; it
 ## falls after a quiet spell, scaled by its patience. The hostile and calm thresholds keep the Zurd
 ## from flickering between its states.
 
 
 func test_starts_calm_and_stays_calm_without_provocation() -> void:
 	var anger := ZurdAnger.new()
-	anger.sculpture_anger = 0.1
 	anger.launch_anger = 0.1
 	anger.update(60.0)
 	check_equal(anger.value, 0.0, "with nothing happening, anger stays 0")
 	anger.on_noticed(anger.tolerated_in_view, anger.tolerated_in_view)
 	anger.on_launch_seen(anger.tolerated_in_view)
-	anger.on_sculpture_grew(1, 15, 15)
-	check_equal(anger.value, 0.0, "mess up to the tolerance, launches seen while it isn't passed, and a sculpture up to the limit add nothing")
+	check_equal(anger.value, 0.0, "mess up to the tolerance and launches seen while it isn't passed add nothing")
 
 
 func test_noticing_mess_past_the_tolerance_adds_anger() -> void:
@@ -74,16 +71,6 @@ func test_anger_falls_after_a_quiet_spell_scaled_by_patience() -> void:
 	check_equal(anger.value, 0.0, "down to 0, never below")
 
 
-func test_only_sculpture_growth_past_the_limit_adds_anger() -> void:
-	var anger := ZurdAnger.new()
-	anger.sculpture_anger = 0.05
-	anger.on_sculpture_grew(3, 17, 15)
-	check_near(anger.value, 0.1, 0.0001, "only the parts past the limit count (2 of the 3 added)")
-	anger.value = 0.0
-	anger.on_sculpture_grew(4, 30, 15)
-	check_near(anger.value, 0.2, 0.0001, "a sculpture already past the limit: every added part counts")
-
-
 func test_being_fed_calms_it_a_little() -> void:
 	var anger := ZurdAnger.new()
 	anger.temper = 2.0
@@ -122,7 +109,6 @@ func test_configure_takes_the_role_and_temperament() -> void:
 	role.tolerated_in_view = 7
 	role.mess_anger = 0.11
 	role.launch_anger = 0.12
-	role.sculpture_anger = 0.13
 	role.attack_anger = 0.14
 	var temperament := ZurdTemperament.new()
 	temperament.temper = 1.3
@@ -130,5 +116,5 @@ func test_configure_takes_the_role_and_temperament() -> void:
 	var anger := ZurdAnger.new()
 	anger.configure(role, temperament)
 	check(anger.tolerated_in_view == 7 and anger.mess_anger == 0.11 and anger.launch_anger == 0.12
-			and anger.sculpture_anger == 0.13 and anger.attack_anger == 0.14, "the amounts come from the role")
+			and anger.attack_anger == 0.14, "the amounts come from the role")
 	check(anger.temper == 1.3 and anger.patience == 0.7, "temper and patience from the temperament")

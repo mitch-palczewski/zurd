@@ -24,6 +24,12 @@ const PUNCH_TWEEN_META := &"fx_punch_tween"
 @export var combine_flash_color: Color = Color(1.0, 0.85, 0.0)
 @export var combine_flash_time: float = 0.4
 
+@export_group("Launched Object Joins")
+## When an object the players launched joins a sculpture, the whole sculpture shows this colour for
+## this long (plan 2026-11-25-fewer-hostiles-and-fuse-flash).
+@export var join_flash_color: Color = Color(1.0, 0.9, 0.1)
+@export var join_flash_time: float = 0.1
+
 @export_group("Flashes")
 @export var merge_flash_color: Color = Color(1.0, 1.0, 1.0)
 @export var eaten_flash_color: Color = Color(1.0, 0.0, 0.0)
@@ -39,6 +45,30 @@ const PUNCH_TWEEN_META := &"fx_punch_tween"
 ## Time to settle from the puff to the cloud size.
 @export var cloud_settle_time: float = 1.2
 
+@export_group("Cloud Blast")
+## The placeholder shockwave of a cloud's blast (plan 2026-11-23-cloud-blast): a white shell that
+## grows from the ship to this radius over [member blast_time], fading out.
+@export var blast_radius: float = 600.0
+@export var blast_time: float = 1.5
+@export var blast_color: Color = Color(1.0, 1.0, 1.0, 0.45)
+
+@export_group("Cloud Payoff")
+## When a cloud forms, the whole world pulses super-saturated: [member payoff_beats] beats of
+## [member payoff_on_time] on and [member payoff_off_time] off (plan 2026-11-25-cloud-payoff). It works
+## on the world's environment adjustments, on the world's own copy of the environment.
+@export var payoff_beats: int = 3
+@export var payoff_on_time: float = 0.4
+@export var payoff_off_time: float = 0.4
+## Seconds each switch on or off takes, so the beats snap without a hard cut.
+@export var payoff_edge_time: float = 0.06
+## The peak of a beat (1 is the normal look).
+@export var payoff_saturation: float = 3.0
+@export var payoff_brightness: float = 1.15
+@export var payoff_contrast: float = 1.1
+
+var _payoff_environment: Environment
+var _payoff_tween: Tween
+
 
 func _ready() -> void:
 	EventBus.object_hit.connect(_on_object_hit)
@@ -48,6 +78,90 @@ func _ready() -> void:
 	EventBus.objects_combined.connect(_on_objects_combined)
 	EventBus.object_resized.connect(_on_object_resized)
 	EventBus.cloud_formed.connect(_on_cloud_formed)
+	EventBus.cloud_blast.connect(_on_cloud_blast)
+	EventBus.launched_object_joined.connect(_on_launched_object_joined)
+
+
+func _on_launched_object_joined(mass: SculptureMass) -> void:
+	if is_instance_valid(mass):
+		mass.flash_hold(join_flash_color, join_flash_time)
+
+
+## A white shell grows from [param origin] and fades: the placeholder look of a cloud's blast. Seen
+## from inside at first, so it whitens the view for a moment.
+func _on_cloud_blast(origin: Vector3) -> void:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.albedo_color = blast_color
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	var shell := MeshInstance3D.new()
+	shell.name = "CloudBlast"
+	shell.mesh = sphere
+	shell.material_override = material
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shell)
+	shell.global_position = origin
+	shell.scale = Vector3.ONE * 2.0
+	var tween := shell.create_tween().set_parallel()
+	tween.tween_property(shell, "scale", Vector3.ONE * maxf(blast_radius, 2.0), maxf(blast_time, 0.01)).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tween.tween_property(material, "albedo_color:a", 0.0, maxf(blast_time, 0.01)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.chain().tween_callback(shell.queue_free)
+
+
+## The world's saturation now from the cloud payoff: 1 when it isn't pulsing.
+func get_payoff_saturation() -> float:
+	if _payoff_environment == null or not _payoff_environment.adjustment_enabled:
+		return 1.0
+	return _payoff_environment.adjustment_saturation
+
+
+## The whole world pulses super-saturated, [member payoff_beats] times. A sequence already running
+## starts over rather than stacking. Without a world environment (a bare test scene) it does nothing.
+func _pulse_world() -> void:
+	if _payoff_environment == null and not _take_world_environment():
+		return
+	if _payoff_tween and _payoff_tween.is_valid():
+		_payoff_tween.kill()
+	var edge := clampf(payoff_edge_time, 0.0, minf(payoff_on_time, payoff_off_time))
+	_set_payoff(0.0)
+	_payoff_environment.adjustment_enabled = true
+	_payoff_tween = create_tween()
+	for beat in maxi(payoff_beats, 0):
+		_payoff_tween.tween_method(_set_payoff, 0.0, 1.0, maxf(edge, 0.001))
+		_payoff_tween.tween_interval(maxf(payoff_on_time - edge, 0.0))
+		_payoff_tween.tween_method(_set_payoff, 1.0, 0.0, maxf(edge, 0.001))
+		_payoff_tween.tween_interval(maxf(payoff_off_time - edge, 0.0))
+	_payoff_tween.tween_callback(func() -> void:
+		_set_payoff(0.0)
+		_payoff_environment.adjustment_enabled = false)
+
+
+## Gives the world's WorldEnvironment its own copy of its environment, so the payoff never changes the
+## shared scene resource. False when the world has none.
+func _take_world_environment() -> bool:
+	var world: Node = self
+	while world.get_parent() and world.get_parent() != get_tree().root:
+		world = world.get_parent()
+	var found := world.find_children("*", "WorldEnvironment", true, false)
+	if found.is_empty():
+		return false
+	var holder := found[0] as WorldEnvironment
+	if holder.environment == null:
+		return false
+	_payoff_environment = holder.environment.duplicate() as Environment
+	holder.environment = _payoff_environment
+	return true
+
+
+## Sets the payoff's strength: 0 is the normal look, 1 the peak.
+func _set_payoff(strength: float) -> void:
+	_payoff_environment.adjustment_saturation = lerpf(1.0, payoff_saturation, strength)
+	_payoff_environment.adjustment_brightness = lerpf(1.0, payoff_brightness, strength)
+	_payoff_environment.adjustment_contrast = lerpf(1.0, payoff_contrast, strength)
 
 
 func _on_object_hit(obj: RigidBody3D, _other: Node3D) -> void:
@@ -92,6 +206,7 @@ func _on_object_resized(obj: Node3D, old_size: float, new_size: float) -> void:
 ## bigger than it was. Each grows around its own middle, not its pivot, so tall objects puff in place.
 ## The pieces sit under the cloud's body by now, so the middle is worked out in the piece's parent.
 func _on_cloud_formed(mass: SculptureMass) -> void:
+	_pulse_world()
 	for piece in mass.pieces:
 		# The last object to fuse may still be in its fuse punch: puff from its normal size.
 		var base_scale: Vector3 = piece.get_meta(BASE_SCALE_META, piece.scale)

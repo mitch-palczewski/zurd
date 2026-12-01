@@ -2,7 +2,7 @@ extends CanvasLayer
 
 ## Playtest-only readout of the Zurds (Zurd Core Design Doc §12.1): the Zurds nearest the ship with
 ## their role, state and anger, their average as the nearby anger, how many of each role there are
-## and how many are Hostile, and how many settled sculptures have a Sentinel. The [ZurdDirector] adds
+## and how many are Hostile, and how many clouds the players have made. The [ZurdDirector] adds
 ## it as its child when its show_testing_hud is on.
 
 const BAR_LENGTH := 10
@@ -40,21 +40,35 @@ func _process(_delta: float) -> void:
 	var role_counts := PackedStringArray()
 	for role_name in roles:
 		role_counts.append("%s %d" % [role_name.to_lower(), roles[role_name]])
-	var settled := _director.get_sculptures().filter(func(mass: SculptureMass) -> bool: return _director.is_settled(mass))
-	var watched := settled.filter(func(mass: SculptureMass) -> bool: return zurds.any(func(zurd: Zurd) -> bool: return zurd.home_sculpture == mass)).size()
 
 	var lines := PackedStringArray([
 		"ZURDS (testing)",
+		"threat  %s %d/%d   score %d   pursuit %d/%d" % [
+			_bar(_director.get_threat_level() / float(ZurdThreat.MAX_LEVEL)),
+			_director.get_threat_level(), ZurdThreat.MAX_LEVEL, roundi(_director.get_threat_score()),
+			_director.get_pursuit_zurds().size(), _director.get_pursuit_cap()],
+		_stamina_line(ship as PlayerShip),
 		"nearby anger  %s %.2f" % [_bar(nearby), nearby],
 		"hostile  %d of %d   (driven off: %d)" % [hostile, zurds.size(), away],
 		"   ".join(role_counts),
-		"settled sculptures  %d   (with a sentinel: %d)" % [settled.size(), watched],
+		"clouds made  %d" % _director.clouds_made,
 		"",
 	])
+	if _director.is_post_blast_calm():
+		lines.insert(3, "calm after cloud blast  %d s" % ceili(_director.get_post_blast_calm_left()))
 	for zurd in near:
 		var distance := zurd.global_position.distance_to(ship.global_position) if ship else 0.0
 		lines.append("%s  %s  %s %.2f  %d m" % [zurd.get_role_name(), _state(zurd), _bar(zurd.anger.value), zurd.anger.value, roundi(distance)])
 	_readout.text = "\n".join(lines)
+
+
+func _stamina_line(ship: PlayerShip) -> String:
+	if ship == null or ship.stamina == null:
+		return "stamina  -"
+	var stamina := ship.stamina
+	return "stamina  %s %d/%d%s" % [
+		_bar(stamina.display_value / stamina.max_stamina), floori(stamina.display_value), roundi(stamina.max_stamina),
+		"   EXHAUSTED" if stamina.is_exhausted else ""]
 
 
 func _bar(value: float) -> String:
@@ -63,6 +77,8 @@ func _bar(value: float) -> String:
 
 
 func _state(zurd: Zurd) -> String:
+	if zurd.is_leaving():
+		return "leaving"
 	if zurd.is_driven_off():
 		return "driven off"
 	if zurd.is_calming:

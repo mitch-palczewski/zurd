@@ -6,6 +6,9 @@ extends RigidBody3D
 ## children of the mass. The [MassManager] creates masses and does all fusing, merging and removal.
 ## The mass keeps its pieces, its cloud progress and its look, and runs its own cloud transformation.
 
+## Every mass is in this group, so a dev cheat can find the nearest one (plan 2026-11-25-cloud-payoff).
+const GROUP := &"sculpture_masses"
+
 ## Template for the blend material: the solid look before the mass is a cloud. Each mass works on its
 ## own copy, so one value drives the look of all its pieces.
 @export var blend_material: ShaderMaterial = preload("res://assets/materials/sculpture_mass.tres")
@@ -19,6 +22,10 @@ var pieces: Array[MassPiece] = []
 var cloud_progress: float = 0.0
 ## Permanent once set (Design Doc §4.7).
 var is_cloud: bool = false
+## True once an object the player launched has joined this mass (fused, combined or merged in). It
+## stays true even if those objects are eaten later. The HUD marks only these masses
+## (plan 2026-11-26-compass-cloud-marker-and-bank).
+var has_launched_object: bool = false
 
 var _material: ShaderMaterial
 ## This mass's copy of [member cloud_material]; null until it becomes a cloud.
@@ -30,6 +37,7 @@ var _cloud_body: Node3D
 
 
 func _ready() -> void:
+	add_to_group(GROUP)
 	if blend_material:
 		_material = blend_material.duplicate() as ShaderMaterial
 	else:
@@ -227,6 +235,33 @@ func flash(color: Color, blinks: int = 2, duration: float = 0.5) -> void:
 	for _blink in blinks:
 		_flash_tween.tween_method(_set_flash_amount, 0.0, 1.0, step)
 		_flash_tween.tween_method(_set_flash_amount, 1.0, 0.0, step)
+
+
+## Turns the whole mass [param color] at once for [param duration] seconds, then back, with no fade.
+func flash_hold(color: Color, duration: float) -> void:
+	if is_cloud:
+		return
+	_material.set_shader_parameter(&"flash_color", color)
+	if _flash_tween:
+		_flash_tween.kill()
+	_set_flash_amount(1.0)
+	_flash_tween = create_tween()
+	_flash_tween.tween_interval(maxf(duration, 0.0))
+	_flash_tween.tween_callback(_set_flash_amount.bind(0.0))
+
+
+## How strongly the mass shows its flash colour now (0 to 1).
+func get_flash_amount() -> float:
+	var amount: Variant = _material.get_shader_parameter(&"flash_amount")
+	return amount if amount is float else 0.0
+
+
+## Dev cheat: turns the mass into a cloud now, whatever its size (plan 2026-11-25-cloud-payoff). Does
+## nothing to a cloud or an empty mass.
+func force_cloud() -> void:
+	if is_cloud or pieces.is_empty():
+		return
+	_become_cloud()
 
 
 ## Turns the mass into a permanent cloud (Design Doc §4.7): it stops colliding and stops being a

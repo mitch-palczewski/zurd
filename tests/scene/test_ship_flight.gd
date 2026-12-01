@@ -47,7 +47,24 @@ func test_coasts_to_a_hover() -> void:
 	await wait_seconds(flight.hover_blend_time + 0.1)
 	check_near(flight.hover_amount, 1.0, 0.001, "then it hovers")
 	var horizontal := Vector2(ship.velocity.x, ship.velocity.z)
-	check(horizontal.length() <= flight.idle_drift_speed + 0.001, "drifting no faster than idle_drift_speed")
+	check_near(horizontal.length(), 0.0, 0.001, "and stays where it is until it starts to float")
+
+
+func test_strafes_sideways_without_turning() -> void:
+	var facing := ship.global_rotation.y
+	var start := ship.global_position
+	hold(&"ship_strafe_right")
+	await wait_seconds(flight.input_ramp_time + 0.5)
+	var sideways := ship.velocity.dot(ship.global_basis.x)
+	check_near(sideways, flight.max_strafe_speed, 0.5, "holding strafe right moves the ship to its right at max_strafe_speed")
+	check_near(ship.global_rotation.y, facing, 0.001, "without turning")
+	check_near(ship.global_basis.y, Vector3.UP, 0.001, "or tilting")
+	check((ship.global_position - start).dot(ship.global_basis.x) > 1.0, "it has moved right")
+	release(&"ship_strafe_right")
+	hold(&"ship_strafe_left")
+	await wait_seconds(flight.input_ramp_time * 2.0 + 0.5)
+	check(ship.velocity.dot(ship.global_basis.x) < -flight.max_strafe_speed * 0.9, "strafe left goes the other way")
+	release(&"ship_strafe_left")
 
 
 func test_turns_at_its_turn_rate_without_tilting() -> void:
@@ -62,22 +79,70 @@ func test_turns_at_its_turn_rate_without_tilting() -> void:
 	check_near(ship.global_basis.y, Vector3.UP, 0.0001, "the ship never pitches or rolls")
 
 
-func test_hover_drift_stays_near_the_spot() -> void:
-	check(flight.idle_drift_speed < flight.min_impact_speed, "a hovering ship drifts slower than an impact, so resting against a mass breaks nothing")
-	await wait_seconds(flight.hover_blend_time + 0.1)
+func test_an_idle_ship_holds_still_until_the_float_delay() -> void:
 	var spot := ship.global_position
+	var heading := ship.global_rotation.y
+	await wait_seconds(3.0)
+	check(not flight.is_floating(), "it isn't floating yet")
+	check_near(ship.global_position, spot, 0.001, "it stays put")
+	check_near(ship.global_rotation.y, heading, 0.0001, "and its view doesn't turn")
+
+
+func test_a_floating_ship_turns_and_orbits_near_its_spot() -> void:
+	check(flight.float_orbit_speed < flight.min_impact_speed, "it floats slower than an impact, so resting against a mass breaks nothing")
+	flight.float_delay = 0.2
+	flight.float_blend_in = 0.1
+	var spot := ship.global_position
+	var heading := ship.global_rotation.y
 	var furthest := 0.0
 	var fastest := 0.0
-	for i in ceili(flight.drift_period * Engine.physics_ticks_per_second):
+	var turned := 0.0
+	var level := true
+	for i in 40 * Engine.physics_ticks_per_second:
 		await get_tree().physics_frame
 		var offset := ship.global_position - spot
 		furthest = maxf(furthest, Vector2(offset.x, offset.z).length())
 		fastest = maxf(fastest, Vector2(ship.velocity.x, ship.velocity.z).length())
-	check(furthest > 0.0, "an idle ship drifts")
-	check(fastest <= flight.idle_drift_speed + 0.001, "no faster than idle_drift_speed")
-	var bound := flight.idle_drift_speed * flight.drift_period * 0.5
-	check(furthest <= bound, "it stays near its hover spot over a drift period (%.1f m, within %.1f m)" % [furthest, bound])
-	check_near(ship.global_position.y, spot.y, 0.001, "without changing height (only the cockpit bobs)")
+		turned = maxf(turned, absf(rad_to_deg(angle_difference(heading, ship.global_rotation.y))))
+		level = level and ship.global_basis.y.is_equal_approx(Vector3.UP)
+	check(furthest >= 5.0, "it travels along an orbit (%.1f m)" % furthest)
+	check(furthest <= flight.float_orbit_radius * 4.0, "and stays near where it started (%.1f m)" % furthest)
+	check(fastest <= flight.float_orbit_speed + 0.001, "no faster than float_orbit_speed")
+	check(turned >= 5.0, "its view slowly turns (%.0f degrees)" % turned)
+	check(level, "it never pitches or rolls")
+	check_near(ship.global_position.y, spot.y, 0.001, "without changing height (only the cockpit swells)")
+
+
+func test_any_control_ends_the_float() -> void:
+	flight.float_delay = 0.2
+	flight.float_blend_in = 0.1
+	var controls := PlayerFlightController.get_controls()
+	check(ControllerProfile.ACTIONS.all(func(action: StringName) -> bool: return controls.has(action)) and controls.has(&"ship_swat"),
+			"every controller action, and the mouse swat, counts as playing")
+	for action in controls:
+		await wait_until(func() -> bool: return is_equal_approx(flight.float_amount, 1.0), 2.0)
+		check(flight.is_floating(), "set-up: floating before %s" % action)
+		hold(action)
+		await wait_physics(2)
+		check(not flight.is_floating(), "%s ends the float" % action)
+		await wait_seconds(flight.float_blend_out + 0.1)
+		check_near(flight.float_amount, 0.0, 0.001, "and it eases out while %s is held" % action)
+		release(action)
+		await wait_physics(2)
+
+
+func test_a_floating_ship_keeps_clear_of_the_ground() -> void:
+	var ground := _ground_height(ship.global_position)
+	if not check(not is_nan(ground), "set-up: there's ground under the ship"):
+		return
+	ship.global_position.y = ground + flight.ground_clearance + 0.5
+	flight.float_delay = 0.2
+	flight.float_blend_in = 0.1
+	var clear := true
+	for i in 15 * Engine.physics_ticks_per_second:
+		await get_tree().physics_frame
+		clear = clear and ship.global_position.y >= _ground_height(ship.global_position) + flight.ground_clearance - 0.3
+	check(clear, "it stays at its ground clearance")
 
 
 func test_rising_stops_at_the_ceiling() -> void:

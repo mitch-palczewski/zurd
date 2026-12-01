@@ -66,9 +66,7 @@ func test_worlds_built_on_the_base_keep_their_additions() -> void:
 	var ocean_world := (load(OCEAN_WORLD) as PackedScene).instantiate()
 	check(ocean_world is BaseWorld and ocean_world.has_node(^"Actors/Ship/PlayerShip"), "the ocean world builds on the base world")
 	check(ocean_world.get_node_or_null(^"Ocean") is Ocean, "and has its ocean")
-	var ocean_director := ocean_world.get_node_or_null(^"GameSystems/ZurdDirector") as ZurdDirector
-	if check(ocean_director != null, "and the Zurd director"):
-		check_equal(ocean_director.sentinel_count, 0, "with no Sentinels, since it has no landmarks")
+	check(ocean_world.get_node_or_null(^"GameSystems/ZurdDirector") is ZurdDirector, "and the Zurd director")
 	ocean_world.free()
 
 	if ResourceLoader.exists(SANDBOX_WORLD):

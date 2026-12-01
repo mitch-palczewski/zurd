@@ -310,7 +310,7 @@ unless changed here.
 |---|---|---|---|---|
 | **Shadow** | 3 | Its own spot around the ship (its own bearing, *proposed* 150–300 m out), following the ship's path a few seconds late; never on its tail | Launches near it; the ship bumping it | Goes after the loose objects nearest the ship |
 | **Grazer** | 15 | Its pack (2.1: 3 packs of 5): the pack's middle roams a disc around the world centre (1500 m) and heads for loose objects, like a vacuum; the Grazers wander around it. (2.0: its own patch of the map, spread evenly over the disc.) | Loose objects it sees; **sculptures count like loose objects** | Clears the ground around its pack (sculptures included), then strays nearby |
-| **Sentinel** | 5 (scales, see below) | One landmark or one sculpture, which it circles and watches. **One Sentinel per sculpture or landmark.** | Its sculpture growing past the limit | Eats from its sculpture |
+| **Sentinel** (removed 2026-12-01, 12.9) | 5 (scales, see below) | One landmark or one sculpture, which it circles and watches. **One Sentinel per sculpture or landmark.** | Its sculpture growing past the limit | Eats from its sculpture |
 | **Brute** (later) | 0 | None: appears where Zurds are angry | Everything | Tougher, hard to drive off; the future ship attacker |
 
 - Each role is a settings file: home, anger weights, hunting, toughness, and its temperament
@@ -339,11 +339,11 @@ Each Zurd rolls a few traits within its role's ranges:
 
 - **Temper:** how fast it gets angry.
 - **Patience:** how fast it calms down.
-- **Greed:** its baseline appetite.
+- **Greed** (removed 2026-12-01, 12.9): its baseline appetite.
 - **Boldness:** how close it comes to the ship, and how it takes a swat:
   - **A timid Zurd flees and calms after a single swat.**
   - **A bolder one takes more swats to drive off,** and gets angrier with each.
-- **Curiosity:** how long it lingers to watch.
+- **Curiosity** (removed 2026-12-01, 12.9): how long it lingers to watch.
 - **Body:** a little variety in size, speed and tint (2.1 builds the size: 0.9–1.1×).
 
 ### 12.4 Growth (2.1)
@@ -351,7 +351,7 @@ Each Zurd rolls a few traits within its role's ranges:
 Zurds grow as they eat and **stay big forever**, up to a cap (*proposed:* 4–5× their starting size).
 A bigger Zurd is **a little slower** and **takes more swats** to drive off.
 
-### 12.5 The cloud chase (2.1)
+### 12.5 The cloud chase (2.1; replaced by the cloud blast, 12.9)
 
 - **Who joins:** every Zurd that can see the new cloud (decided 2026-11-17).
 - **Hostile Zurds drop their hostility:** they stop what they're doing, their anger falls, and
@@ -432,7 +432,7 @@ all tunable:
 | Packs | `ZurdDirector` | 3 packs of 5, spread over the 1500 m disc at the start; Grazers wander within 60 m of the pack's middle; Hostile ones hunt within 250 m of it; a pack smells loose objects 600 m out and moves at 8 m/s; packs keep about 400 m apart |
 | Growth | `Zurd` | +0.1 per part eaten, up to 4.5×; speeds × size^−0.3; +1 swat per +1.0 grown (not for timid Zurds); each starts at 0.9–1.1× (the role's `body`) |
 | Cloud chase | `Zurd` | 15 s at 50 m/s (6 s at first; longer after a request on 2026-11-20); anger falls to the calm threshold (0.3); a bounce lasts 0.8 s at 25 m/s, spinning 12 rad/s |
-| Anger bars | `Zurd`, while the testing HUD is on | 8 cells over each Zurd: green, yellow, then red at the hostile threshold (red while Hostile); arrows while it's rising or falling; the same size on screen at any distance, hidden past 800 m |
+| Anger bars (removed 2026-12-01, 12.9) | `Zurd`, while the testing HUD is on | 8 cells over each Zurd: green, yellow, then red at the hostile threshold (red while Hostile); arrows while it's rising or falling; the same size on screen at any distance, hidden past 800 m |
 
 **How it plays out:**
 - **Shadows move with the ship.** A Shadow's spot moves with the ship, so it carries the ship's
@@ -448,3 +448,34 @@ all tunable:
   has its own copies of the shapes. The body node stays unscaled.
 - **The cloud chase** sizes the cloud once, when it forms, and scales that as the cloud grows. A
   Zurd chasing a cloud can't turn Hostile until it gives up.
+
+### 12.9 Pre-merge prune (2026-12-01)
+
+Before the EK test branch (`tinker/pursuit-zurds`) was merged into `main`, what it had left behind
+was cut (`claude/plans/archive/2026-12-01-pre-merge-prune-plan.md`). The branch's own additions (the Threat
+Level, Pursuit Zurds, ship attacks, the cloud blast, grazing, detaching) are described in CLAUDE.md
+and its plans.
+- **Greed** (12.3) is gone. Calm Zurds graze every object that has been loose for 20 s, so a calm
+  appetite no longer varies from Zurd to Zurd.
+- **Sentinels** (12.2) are gone, with the landmarks they watched and the curiosity trait (12.3) that
+  set how long they lingered. In play they were barely noticed: with the role tints gone a Sentinel
+  looked like any other Zurd, and it reached a sculpture only after the players had stopped building
+  it for 30 s, just as detaching (a sculpture left alone sheds an object every 20 s) began to wear it
+  down. Detaching is now the one answer to a sculpture nobody builds on. What a Sentinel did that
+  stays: Grazers count sculptures in view as mess, and Hostile Grazers, Shadows and Pursuit Zurds eat
+  sculptures. What goes: the only anger at a sculpture *growing* past the limit, so building one big
+  sculpture is a little safer.
+- **The cloud chase** (12.5) is gone. The branch's cloud blast replaced it: a new cloud knocks the
+  Zurds near the ship away and gives the players a calm, so the chase only ran in tests that turned
+  the blast off.
+- **The anger bars** (12.8) are gone. Since the branch a Zurd's colour shows its anger (plan
+  `2026-11-25-zurd-colour-only`), and the bars were already switched off.
+- **Dodging** (a branch feature, plan `2026-11-28-tougher-zurds-variants`) was cut: a bold Zurd
+  darting out of a swat volley's path reads to players as a miss, so it added code they wouldn't
+  notice.
+- **Slower bites while the world is calm** (`calm_eat_time`, 5 s against 3 s) were cut.
+  **For the facial expressions:** how long a bite takes is what an eating expression has to match, so
+  build the animation against the bite times, and bring back a calm bite time then if it helps. Today
+  a Passive bite takes `passive_eat_time` (3 s); a Hostile one the mouth's `eat_duration` (3 s),
+  falling to `full_threat_bite_time` (1.75 s) at Threat 5; food thrown to a Zurd goes 4× faster than a
+  Hostile bite (`catch_eat_speed`).

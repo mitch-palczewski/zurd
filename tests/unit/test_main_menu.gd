@@ -31,11 +31,12 @@ func after_each() -> void:
 
 
 func test_controls_label_follows_the_input_map() -> void:
-	_replace_events(&"ship_launch", [_key(KEY_P)])
+	_replace_events(&"launch_station_fire", [_key(KEY_P)])
 	_replace_events(&"ship_swat", [])
+	_replace_events(&"ship_swat_ahead", [])
 	var menu := await _make_menu()
 	var text: String = (menu.get(&"controls_label") as Label).text
-	check(text.contains("P - launch random object"), "the label shows the key bound right now")
+	check(text.contains("P - launch shown object"), "the label shows the key bound right now")
 	check(text.contains("not bound - swat zurd"), "and says when an action has no key or mouse button")
 
 

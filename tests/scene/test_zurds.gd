@@ -1,12 +1,11 @@
 extends "res://tests/test_case.gd"
 
 ## The Zurds in the game world (Zurd Core Design Doc §5, §6, §12): the starting cast, feeding and
-## appetite, each Zurd's own anger and Hostility, the roles' homes and hunting (Grazer packs, Shadows
-## swooping back into view), Sentinels finding settled sculptures, swats by boldness, ramming,
-## objects thrown to a Zurd, growth, the cloud chase, and the space Zurds keep around each other and
-## the ship. The world has no terrain unless a test needs it. The ship hovers at the origin's height
-## of 100 m; Zurds are placed beside it. Many Zurds here are held still (wander speed 0), so they stay
-## where a test puts them.
+## grazing, each Zurd's own anger and Hostility, the roles' homes and hunting (Grazer packs, Shadows
+## swooping back into view), swats by boldness, ramming, objects thrown to a Zurd, growth, and the
+## space Zurds keep around each other and the ship. The world has no terrain unless a test needs it.
+## The ship hovers at the origin's height of 100 m; Zurds are placed beside it. Many Zurds here are
+## held still (wander speed 0), so they stay where a test puts them.
 
 const AREA := Vector3(150.0, 100.0, 0.0)
 const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
@@ -29,9 +28,8 @@ func test_world_starts_with_its_cast() -> void:
 	await wait_frames(2)
 	var shadows := director.get_zurds_with_role(director.shadow_role)
 	var grazers := director.get_zurds_with_role(director.grazer_role)
-	var sentinels := director.get_zurds_with_role(director.sentinel_role)
-	check(shadows.size() == director.shadow_count and grazers.size() == director.grazer_count and sentinels.size() == director.sentinel_count,
-			"the world starts with its cast: %d Shadows, %d Grazers, %d Sentinels" % [shadows.size(), grazers.size(), sentinels.size()])
+	check(shadows.size() == director.shadow_count and grazers.size() == director.grazer_count,
+			"the world starts with its cast: %d Shadows, %d Grazers" % [shadows.size(), grazers.size()])
 	var placed := true
 	var calm := true
 	for zurd in director.get_zurds():
@@ -55,10 +53,6 @@ func test_world_starts_with_its_cast() -> void:
 		with_pack = with_pack and grazer.pack_index >= 0 and _ground_distance_to(grazer, director.get_pack_center(grazer.pack_index)) <= director.pack_radius + 1.0
 	check(shares, "the Grazers are shared out evenly between the packs")
 	check(with_pack, "each Grazer starts by its pack's middle, the packs well apart")
-	var watching := true
-	for sentinel in sentinels:
-		watching = watching and sentinel.home_landmark != null and sentinel.global_position.distance_to(sentinel.home_landmark.global_position) <= 60.0
-	check(watching, "each Sentinel starts at a landmark")
 	var in_view := true
 	for shadow in shadows:
 		in_view = in_view and _bearing_from_ship(shadow) <= director.shadow_role.view_arc + 5.0
@@ -71,6 +65,7 @@ func test_grazer_keeps_to_its_pack() -> void:
 	await _setup()
 	# A pack that stays put, so only the Grazer moves.
 	director.pack_speed = 0.0
+	director.patrol_pack_speed = 0.0
 	var pack := director.add_pack(AREA)
 	var grazer := director.spawn_zurd(AREA + Vector3(400.0, 0.0, 0.0))
 	director.join_pack(grazer, pack)
@@ -86,6 +81,7 @@ func test_grazer_keeps_to_its_pack() -> void:
 func test_packs_head_for_loose_objects_they_smell() -> void:
 	await _setup()
 	director.pack_speed = 40.0
+	director.patrol_pack_speed = 40.0
 	var near := director.add_pack(AREA)
 	var other := director.add_pack(AREA + Vector3(0.0, 0.0, 900.0))
 	var food := spawn_object(OTHER, AREA + Vector3(400.0, 60.0, 0.0))
@@ -106,6 +102,7 @@ func test_packs_head_for_loose_objects_they_smell() -> void:
 func test_packs_keep_apart_and_on_the_disc() -> void:
 	await _setup()
 	director.pack_speed = 40.0
+	director.patrol_pack_speed = 40.0
 	director.grazing_radius = 1000.0
 	var first := director.add_pack(Vector3(0.0, 100.0, 0.0))
 	var second := director.add_pack(Vector3(100.0, 100.0, 0.0))
@@ -169,7 +166,7 @@ func test_shadow_out_of_view_swoops_back() -> void:
 func test_passive_zurd_feeds_on_loose_objects_it_sees() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
-	zurd.temperament.greed = 1.0
+	zurd.graze_delay = 0.0
 	var food := spawn_object(OTHER, AREA + Vector3(30.0, 0.0, 0.0))
 	var out_of_sight := spawn_object(OTHER, AREA + Vector3(0.0, 0.0, zurd.sight_component.sight_radius + 50.0))
 	var food_ref: WeakRef = weakref(food)
@@ -187,54 +184,33 @@ func test_passive_zurd_feeds_on_loose_objects_it_sees() -> void:
 	check(food_ref.get_ref() == null, "a Passive Zurd goes after a loose object it sees and eats it")
 	check(not zurd.is_hostile, "while staying Passive")
 	check(fastest <= zurd.movement_component.feeding_speed + 0.5, "it goes to it no faster than its feeding_speed (%.1f m/s, feeding speed %.1f)" % [fastest, zurd.movement_component.feeding_speed])
-	check_near(time - eating_from, zurd.passive_eat_time, 1.0, "it eats a bite in passive_eat_time")
+	check_near(time - eating_from, zurd.passive_eat_time, 1.0, "it eats a bite in its Passive bite time")
 	check(is_instance_valid(out_of_sight), "it leaves an object out of sight alone")
 
 
-func test_appetite_rises_with_its_anger() -> void:
+func test_calm_zurds_graze_every_object_once_it_has_been_loose_a_while() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
-	# Decisions last appetite_recheck; 0 makes each one due again on the next frame.
-	zurd.appetite_recheck = 0.0
-	zurd.anger.decay_rate = 0.0
-	var objects: Array[Node3D] = []
-	for i in 400:
-		objects.append(Node3D.new())
-	var greed := zurd.temperament.greed
-	var share := float(objects.filter(func(obj: Node3D) -> bool: return zurd.wants_to_eat(obj)).size()) / objects.size()
-	check(share >= greed - 0.1 and share <= greed + 0.1, "calm, a Zurd eats about its greed's share of what it sees (%.0f%%, greed %.0f%%)" % [share * 100.0, greed * 100.0])
-	await wait_physics(1)
-	zurd.anger.value = 1.0
-	check(objects.all(func(obj: Node3D) -> bool: return zurd.wants_to_eat(obj)), "at full anger it wants to eat them all")
-	for obj in objects:
-		obj.free()
-
-
-func test_declined_objects_wait_for_a_second_look() -> void:
-	await _setup()
-	var zurd := _spawn_still_zurd(AREA)
-	zurd.temperament.greed = 0.0
-	zurd.appetite_recheck = 3.0
+	zurd.graze_delay = 2.0
 	var food := spawn_object(OTHER, AREA + Vector3(30.0, 0.0, 0.0))
 	await wait_seconds(1.0)
-	check(zurd.get_target() == null and is_instance_valid(food), "a Passive Zurd that decided against an object leaves it alone")
-	zurd.temperament.greed = 1.0
-	var reconsidered := await wait_until(func() -> bool: return zurd.get_target() == food, zurd.appetite_recheck + 1.0)
-	check(reconsidered, "after appetite_recheck it decides again (and now wants it)")
+	check(zurd.get_target() == null and is_instance_valid(food), "a fresh object is left alone")
+	var grazing := await wait_until(func() -> bool: return zurd.get_target() == food, 3.0)
+	check(grazing, "once it has been loose for graze_delay, the Zurd goes for it")
+	check(not zurd.is_hostile, "while staying Passive")
 
 
-func test_hostile_zurds_eat_what_they_declined() -> void:
+func test_hostile_zurds_eat_fresh_objects_too() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
-	zurd.temperament.greed = 0.0
-	zurd.appetite_recheck = 1000.0
+	zurd.graze_delay = 1000.0
 	zurd.anger.decay_rate = 0.0
-	var spurned := spawn_object(OTHER, AREA + Vector3(30.0, 0.0, 0.0))
+	var fresh := spawn_object(OTHER, AREA + Vector3(30.0, 0.0, 0.0))
 	await wait_seconds(1.0)
-	check(zurd.get_target() == null, "set-up: the Passive Zurd decided against the object")
+	check(zurd.get_target() == null, "set-up: the Passive Zurd leaves the fresh object alone")
 	zurd.anger.value = 1.0
-	var hunted := await wait_until(func() -> bool: return zurd.is_hostile and zurd.get_target() == spurned, 2.0)
-	check(hunted, "once Hostile, it goes after the object anyway")
+	var hunted := await wait_until(func() -> bool: return zurd.is_hostile and zurd.get_target() == fresh, 2.0)
+	check(hunted, "once Hostile, it goes after it anyway")
 
 
 # ==============================================================================
@@ -399,102 +375,6 @@ func test_zurds_share_a_sculpture_by_pieces() -> void:
 
 
 # ==============================================================================
-# SENTINELS
-# ==============================================================================
-
-func test_only_sentinels_watch_sculptures() -> void:
-	await _setup()
-	var sculpture := await _make_sculpture(AREA + Vector3(0.0, 0.0, -60.0), 2)
-	var parts := sculpture.get_part_count()
-	var sentinel := director.spawn_zurd(AREA, director.sentinel_role)
-	sentinel.home_sculpture = sculpture
-	var grazer := director.spawn_zurd(AREA + Vector3(0.0, 0.0, -40.0))
-	var watch_distance := sentinel.movement_component.watch_distance
-	var closest := INF
-	var ever_targeted := false
-	for frame in 15 * Engine.physics_ticks_per_second:
-		await get_tree().physics_frame
-		closest = minf(closest, sentinel.global_position.distance_to(sculpture.get_global_center_of_mass()))
-		ever_targeted = ever_targeted or sentinel.get_target() is MassPiece or grazer.get_target() is MassPiece
-	check(closest <= watch_distance * 1.6, "a Sentinel comes to watch its sculpture (%.0f m away at closest)" % closest)
-	check(not ever_targeted, "neither it nor a Passive Grazer nearby goes after the sculpture")
-	check_equal(sculpture.get_part_count(), parts, "and none of it is eaten")
-
-
-func test_a_sentinels_sculpture_growing_past_the_limit_angers_it() -> void:
-	await _setup()
-	director.tolerated_sculpture_size = 2
-	var sculpture := await _make_sculpture(AREA, 2)
-	var sentinel := _spawn_still_zurd(AREA + Vector3(0.0, 0.0, 40.0), director.sentinel_role)
-	sentinel.home_sculpture = sculpture
-	var grazer := _spawn_still_zurd(AREA + Vector3(0.0, 0.0, -40.0))
-	await wait_physics(2)
-	check_equal(sentinel.anger.value, 0.0, "a sculpture up to the size limit doesn't anger its Sentinel")
-	await _add_to_sculpture(sculpture, THIRD)
-	await wait_physics(2)
-	check_near(sentinel.anger.value, sentinel.anger.sculpture_anger * sentinel.anger.temper, 0.0001, "each part past the limit does")
-	check_equal(grazer.anger.value, 0.0, "a Grazer nearby isn't angered by one sculpture (one item of mess)")
-
-
-func test_a_settled_sculpture_gets_one_sentinel() -> void:
-	await _setup()
-	director.settle_time = 1.0
-	var near := director.spawn_zurd(AREA + Vector3(0.0, 0.0, 60.0), director.sentinel_role)
-	var far := director.spawn_zurd(AREA + Vector3(0.0, 0.0, 300.0), director.sentinel_role)
-	var sculpture := await _make_sculpture(AREA, 2)
-	await wait_seconds(director.settle_time * 0.5)
-	await _add_to_sculpture(sculpture, THIRD)
-	await wait_seconds(director.settle_time * 0.7)
-	director.update_sentinels()
-	check(near.home_sculpture == null and far.home_sculpture == null, "a sculpture still being added to isn't settled: no Sentinel yet")
-	await wait_seconds(director.settle_time * 0.5)
-	director.update_sentinels()
-	check(near.home_sculpture == sculpture, "once left alone for settle_time, the nearest free Sentinel takes it")
-	check(far.home_sculpture == null, "and only that one")
-	var arrived := await wait_until(func() -> bool: return near.global_position.distance_to(sculpture.get_global_center_of_mass()) <= near.movement_component.watch_distance * 1.6, 30.0)
-	check(arrived, "it wanders over to watch it")
-
-
-func test_a_new_sentinel_comes_when_all_are_busy_up_to_the_cap() -> void:
-	await _setup()
-	director.settle_time = 0.0
-	director.sentinel_cap = 2
-	var first := director.spawn_zurd(AREA, director.sentinel_role)
-	var one := await _make_sculpture(AREA + Vector3(0.0, 0.0, -40.0), 2)
-	var two := await _make_sculpture(AREA + Vector3(0.0, 0.0, 200.0), 2)
-	var three := await _make_sculpture(AREA + Vector3(0.0, 0.0, 400.0), 2)
-	await wait_physics(2)
-	director.update_sentinels()
-	var sentinels := director.get_zurds_with_role(director.sentinel_role)
-	check_equal(sentinels.size(), director.sentinel_cap, "with every Sentinel busy, new ones come, up to the cap")
-	var watched := sentinels.map(func(sentinel: Zurd) -> SculptureMass: return sentinel.home_sculpture)
-	check(first.home_sculpture != null and watched.count(one) + watched.count(two) + watched.count(three) == director.sentinel_cap,
-			"each watches a different settled sculpture; the one left over waits")
-	check(sentinels.filter(func(sentinel: Zurd) -> bool: return sentinel.is_extra).size() == 1, "the newcomer is an extra")
-
-
-func test_sentinels_leave_a_sculpture_that_becomes_a_cloud() -> void:
-	await _setup()
-	director.settle_time = 0.0
-	var manager := get_mass_manager(world)
-	manager.cloud_threshold_count = 3
-	var sentinel := director.spawn_zurd(AREA + Vector3(0.0, 0.0, 60.0), director.sentinel_role)
-	var extra := director.spawn_zurd(AREA + Vector3(0.0, 0.0, -60.0), director.sentinel_role)
-	extra.is_extra = true
-	var first := await _make_sculpture(AREA, 2)
-	var second := await _make_sculpture(AREA + Vector3(0.0, 0.0, -100.0), 2)
-	await wait_physics(2)
-	sentinel.home_sculpture = first
-	extra.home_sculpture = second
-	await _add_to_sculpture(first, THIRD)
-	await _add_to_sculpture(second, THIRD)
-	check(first.is_cloud and second.is_cloud, "set-up: both sculptures became clouds")
-	director.update_sentinels()
-	check(sentinel.home_sculpture == null and sentinel.home_landmark != null, "a Sentinel whose sculpture became a cloud goes back to a landmark")
-	check(extra.role == director.grazer_role and not extra.is_extra, "an extra Sentinel becomes a Grazer instead")
-
-
-# ==============================================================================
 # SWATS AND HITS
 # ==============================================================================
 
@@ -516,7 +396,7 @@ func test_a_bold_zurd_takes_more_swats_and_gets_angrier() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
 	_set_boldness(zurd, 1.0)
-	zurd.temperament.greed = 1.0
+	zurd.graze_delay = 0.0
 	zurd.away_time = 2.0
 	check_equal(zurd.drive_off_swats, zurd.bold_swats.y, "the boldest Zurd takes the most swats")
 	var stunned := watch(EventBus.zurd_stunned)
@@ -639,42 +519,6 @@ func test_bigger_zurds_are_slower_and_take_more_swats() -> void:
 
 
 # ==============================================================================
-# THE CLOUD CHASE
-# ==============================================================================
-
-func test_zurds_that_see_a_new_cloud_chase_it_then_go_home() -> void:
-	await _setup()
-	get_mass_manager(world).cloud_threshold_count = 3
-	var sculpture := await _make_sculpture(AREA, 2)
-	var chaser := director.spawn_zurd(AREA + Vector3(60.0, 0.0, 0.0))
-	var home := AREA + Vector3(300.0, 0.0, 0.0)
-	chaser.pack_center = home
-	var food := spawn_object(OTHER, AREA + Vector3(100.0, 0.0, 0.0))
-	chaser.anger.decay_rate = 0.0
-	chaser.anger.value = 1.0
-	var bystander := _spawn_still_zurd(AREA + Vector3(0.0, 0.0, 400.0))
-	bystander.anger.decay_rate = 0.0
-	bystander.anger.value = 0.5
-	await wait_physics(3)
-	check(chaser.is_hostile and chaser.get_target() == food, "set-up: a Hostile Zurd going after food")
-	await _add_to_sculpture(sculpture, THIRD)
-	check(sculpture.is_cloud, "set-up: the sculpture became a cloud")
-	food.queue_free()
-	check(chaser.is_chasing_cloud(), "a Zurd that sees a new cloud chases it")
-	check(not chaser.is_hostile and chaser.get_target() == null, "dropping its hostility and its target")
-	check(chaser.anger.value <= chaser.anger.calm_threshold, "its anger falls to the calm threshold")
-	check(not bystander.is_chasing_cloud() and bystander.anger.value == 0.5, "one that can't see the cloud carries on")
-	var bounced := await wait_until(func() -> bool: return chaser.cloud_bounces > 0, chaser.chase_time)
-	check(bounced, "it reaches the cloud and bounces off it")
-	check_equal(sculpture.get_part_count(), 3, "it can't eat the cloud")
-	var gave_up := await wait_until(func() -> bool: return not chaser.is_chasing_cloud(), chaser.chase_time + 0.5)
-	check(gave_up, "after chase_time it gives up")
-	var away := _ground_distance_to(chaser, home)
-	await wait_seconds(3.0)
-	check(_ground_distance_to(chaser, home) < away - 20.0, "and heads home (%.0f m from home, was %.0f m)" % [_ground_distance_to(chaser, home), away])
-
-
-# ==============================================================================
 # GETTING AROUND
 # ==============================================================================
 
@@ -696,7 +540,7 @@ func test_zurds_keep_out_of_the_ships_space() -> void:
 	var out := await wait_until(func() -> bool: return idle.global_position.distance_to(ship.global_position) >= space * 0.85, 6.0)
 	check(out, "a Zurd inside the space around the ship is pushed out of it")
 	var hungry := _spawn_still_zurd(ship.global_position + Vector3(0.0, 0.0, 90.0))
-	hungry.temperament.greed = 1.0
+	hungry.graze_delay = 0.0
 	var food := spawn_object(OTHER, ship.global_position + Vector3(0.0, 0.0, 20.0))
 	var fetched := await wait_until_freed(food, 25.0)
 	check(fetched, "but one may dip in for food there")

@@ -2,7 +2,8 @@ class_name PlayerFlightController
 extends Node
 
 ## Flies the ship like a fish in water (Ship-Controls Design Doc §5.2): the joystick drives and
-## turns, two buttons rise and sink, and with no input the ship slows to a hover and drifts.
+## turns, two buttons rise and sink, and with no input the ship slows to a hover. Left alone for a
+## while it floats like a ball on still water: slowly turning and tracing its own loose orbit.
 ## The ship only ever turns around global Y, so the projected view never pitches or rolls.
 
 ## [param collider_shape]: the shape the ship hit (a [CollisionShape3D]), so a sculpture mass knows
@@ -11,6 +12,10 @@ signal impact_occurred(collider: Object, force: float, collider_shape: Object)
 
 ## How far below the ship the ground ray reaches. Past this the ship counts as having no ground.
 const GROUND_PROBE_LENGTH: float = 1000.0
+## Below this speed along its facing, a ship with no input counts as hovering.
+const HOVER_SPEED: float = 0.5
+## The mouse swat: the one control that isn't also a controller action.
+const MOUSE_SWAT := &"ship_swat"
 
 @export_group("Speed")
 @export var max_forward_speed: float = 18.0
@@ -27,6 +32,9 @@ const GROUND_PROBE_LENGTH: float = 1000.0
 ## Turn speed at full input, in degrees per second.
 @export_range(0.0, 180.0, 0.1, "degrees") var max_turn_rate_degrees: float = 45.0
 @export var rise_speed: float = 5.0
+## Sideways speed at a full strafe input (plan 2026-11-28-detach-grazing-markers-strafe). The triggers
+## are analog, so a light pull strafes slower. The ship doesn't turn or roll as it strafes.
+@export var max_strafe_speed: float = 50.0
 
 @export_group("Altitude")
 ## Closest the ship may sink toward the ground (Environment layer) below it.
@@ -38,20 +46,45 @@ const GROUND_PROBE_LENGTH: float = 1000.0
 @export_flags_3d_physics var ground_mask: int = 1
 
 @export_group("Hover")
-## Top speed of the gentle drift while hovering. Keep it below [member min_impact_speed] so a
-## resting ship never breaks objects off a mass.
-@export var idle_drift_speed: float = 0.5
-## Seconds for one slow drift loop around the hover spot.
-@export var drift_period: float = 40.0
-## Time for the drift and bob to fade in once the ship is idle, and out again on input.
+## Time for the bob to fade in once the ship is idle, and out again on input.
 @export var hover_blend_time: float = 1.0
 @export var hover_bob_height: float = 0.2
 ## Bobs per second.
 @export var hover_bob_frequency: float = 0.15
 
+@export_group("Idle Float")
+## Seconds without any control before the ship starts to float.
+@export var float_delay: float = 20.0
+## Time for the float to ease in.
+@export var float_blend_in: float = 3.0
+## Time for the float to ease out once someone touches a control.
+@export var float_blend_out: float = 0.5
+## How fast the view turns while floating (degrees per second; min, max). It eases through a stop
+## whenever it changes direction.
+@export var float_turn_rate: Vector2 = Vector2(2.0, 5.0)
+## Rough radius of the loose orbit it traces.
+@export var float_orbit_radius: float = 30.0
+## Top speed along the orbit. Keep it below [member min_impact_speed] so a floating ship never
+## breaks objects off a mass.
+@export var float_orbit_speed: float = 1.2
+## Height of the cockpit's swell while floating.
+@export var float_swell_height: float = 0.6
+
 @export_group("View")
 ## Fixed downward tilt of the camera. It never changes during play.
 @export_range(-30.0, 30.0, 0.1, "degrees") var camera_tilt_degrees: float = 0.0
+
+@export_group("Bank")
+## How far the cockpit interior (the ship's bottom and the pedestal) leans into a turn at full turn
+## input. Only the interior banks; the camera stays level (plan 2026-11-26-compass-cloud-marker-and-bank).
+@export_range(0.0, 90.0, 0.1, "degrees") var max_bank_degrees: float = 10.0
+## Time for the bank to ease most of the way to where the turn input puts it.
+@export var bank_ease_time: float = 0.6
+
+@export_group("Knocks")
+## How fast a knock's push fades (per second). A Zurd latched onto the ship (Blend 1) or charging it
+## (Blend 3) knocks it (plan 2026-11-28-tougher-zurds-variants).
+@export var knock_slowdown: float = 4.0
 
 @export_group("Collision Interaction")
 @export var push_force: float = 12.0
@@ -60,18 +93,38 @@ const GROUND_PROBE_LENGTH: float = 1000.0
 var ship: CharacterBody3D
 var cockpit: Node3D
 var camera: Camera3D
+## The cockpit's `Interior` node, which banks in turns. Null if the cockpit has none.
+var interior: Node3D
+## The interior's current bank, in degrees. Positive leans left (turning left).
+var bank_degrees: float = 0.0
 
 ## Speed along the ship's facing; negative in reverse.
 var forward_speed: float = 0.0
 var vertical_speed: float = 0.0
-## 0 while the pilot flies, 1 once the ship hovers. Scales the drift and the bob.
+## 0 while the pilot flies, 1 once the ship hovers. Scales the bob.
 var hover_amount: float = 0.0
+## 0 until the ship has been left alone, 1 once it floats fully. Scales the turn, orbit and swell.
+var float_amount: float = 0.0
 
 var _thrust: float = 0.0
 var _turn: float = 0.0
 var _lift: float = 0.0
+## Eased strafe input: positive is right.
+var _strafe: float = 0.0
 var _hover_time: float = 0.0
+## Seconds since any control was last used.
+var _idle_time: float = 0.0
+## The controls that end the idle float ([method get_controls]).
+var _controls: Array[StringName] = get_controls()
+## Seconds into this float, and its random start, so each float takes a different path.
+var _float_time: float = 0.0
+var _float_seed: float = 0.0
 var _base_cockpit_position: Vector3 = Vector3.ZERO
+## A knock's push, fading, and its shake: time left, length and size.
+var _knock_velocity: Vector3 = Vector3.ZERO
+var _shake_left: float = 0.0
+var _shake_time: float = 0.0
+var _shake_size: float = 0.0
 
 
 func setup(player_ship: CharacterBody3D, player_cockpit: Node3D, player_camera: Camera3D) -> void:
@@ -84,6 +137,7 @@ func setup(player_ship: CharacterBody3D, player_cockpit: Node3D, player_camera: 
 	if cockpit:
 		cockpit.rotation = Vector3.ZERO
 		_base_cockpit_position = cockpit.position
+		interior = cockpit.get_node_or_null(^"Interior") as Node3D
 	if camera:
 		camera.rotation = Vector3(-deg_to_rad(camera_tilt_degrees), 0.0, 0.0)
 
@@ -98,15 +152,24 @@ func _process_flight(delta: float) -> void:
 	var thrust_input := Input.get_axis(&"ship_reverse", &"ship_forward")
 	var turn_input := Input.get_axis(&"ship_turn_right", &"ship_turn_left")
 	var lift_input := Input.get_axis(&"ship_sink", &"ship_rise")
-	var has_input := thrust_input != 0.0 or turn_input != 0.0 or lift_input != 0.0
+	var strafe_input := Input.get_axis(&"ship_strafe_left", &"ship_strafe_right")
+	var has_input := thrust_input != 0.0 or turn_input != 0.0 or lift_input != 0.0 or strafe_input != 0.0
 
 	_ease_inputs(thrust_input, turn_input, lift_input, delta)
+	_strafe = move_toward(_strafe, strafe_input, delta / maxf(input_ramp_time, 0.001))
 	_apply_thrust(delta)
 	_apply_turn(delta)
+	_update_bank(delta)
 	_update_hover(has_input, delta)
+	_update_float(delta)
+	ship.global_rotate(Vector3.UP, deg_to_rad(_get_float_turn_rate()) * delta)
 
 	vertical_speed = _limit_vertical_speed(_lift * rise_speed, delta)
-	ship.velocity = -ship.global_basis.z * forward_speed + Vector3.UP * vertical_speed + _get_drift_velocity()
+	ship.velocity = -ship.global_basis.z * forward_speed + Vector3.UP * vertical_speed + _get_float_velocity(delta)
+	ship.velocity += ship.global_basis.x * _strafe * max_strafe_speed
+	ship.velocity += _knock_velocity
+	_knock_velocity *= exp(-knock_slowdown * delta)
+	_shake_left = maxf(_shake_left - delta, 0.0)
 	var pre_slide_velocity := ship.velocity
 	ship.move_and_slide()
 
@@ -134,18 +197,80 @@ func _apply_turn(delta: float) -> void:
 	ship.global_rotate(Vector3.UP, deg_to_rad(max_turn_rate_degrees) * _turn * delta)
 
 
+## Leans the cockpit interior into the pilot's turn, eased. The idle float's turns don't bank it.
+func _update_bank(delta: float) -> void:
+	var target := _turn * max_bank_degrees
+	var blend := 1.0 - exp(-3.0 * delta / maxf(bank_ease_time, 0.001))
+	bank_degrees = lerpf(bank_degrees, target, blend)
+	if interior:
+		# A positive roll around Z raises the right side and lowers the left, as seen from the cockpit.
+		interior.rotation = Vector3(0.0, 0.0, deg_to_rad(bank_degrees))
+
+
 func _update_hover(has_input: bool, delta: float) -> void:
 	_hover_time += delta
-	var is_idle := not has_input and absf(forward_speed) <= idle_drift_speed
+	var is_idle := not has_input and absf(forward_speed) <= HOVER_SPEED
 	hover_amount = move_toward(hover_amount, 1.0 if is_idle else 0.0, delta / maxf(hover_blend_time, 0.01))
 
 
-func _get_drift_velocity() -> Vector3:
-	# Two slow waves at different rates trace a loose loop, so the ship drifts like a moored boat
-	# and stays near its hover spot. Position only: the view never turns by itself.
-	var phase := TAU * _hover_time / maxf(drift_period, 0.01)
-	var drift := Vector3(sin(phase), 0.0, sin(phase * 0.7 + 1.3))
-	return drift.limit_length(1.0) * idle_drift_speed * hover_amount
+## True once the ship has been left alone for [member float_delay].
+func is_floating() -> bool:
+	return _idle_time >= float_delay
+
+
+func _update_float(delta: float) -> void:
+	_idle_time = 0.0 if _is_any_control_used() else _idle_time + delta
+	var floating := is_floating()
+	if floating and float_amount <= 0.0:
+		_float_time = 0.0
+		_float_seed = randf() * TAU
+	var blend := float_blend_in if floating else float_blend_out
+	float_amount = move_toward(float_amount, 1.0 if floating else 0.0, delta / maxf(blend, 0.01))
+	if float_amount > 0.0:
+		_float_time += delta
+
+
+## Every control that counts as someone playing: each action a controller can drive
+## ([constant ControllerProfile.ACTIONS], from keys and buttons alike) and the mouse swat. Any of them
+## ends the idle float. Built from the controller actions, so a new control can't be missed.
+static func get_controls() -> Array[StringName]:
+	var controls: Array[StringName] = ControllerProfile.ACTIONS.duplicate()
+	controls.append(MOUSE_SWAT)
+	return controls
+
+
+func _is_any_control_used() -> bool:
+	for action in _controls:
+		if Input.is_action_pressed(action) or Input.is_action_just_pressed(action):
+			return true
+	return false
+
+
+## The float's turn (degrees per second, positive to the left): two slow waves, so its pace wanders
+## and it eases through a stop whenever it changes direction.
+func _get_float_turn_rate() -> float:
+	if float_amount <= 0.0:
+		return 0.0
+	var wave := 0.7 * sin(0.045 * _float_time + _float_seed) + 0.3 * sin(0.13 * _float_time + _float_seed * 2.0)
+	var strength := absf(wave)
+	var rate := lerpf(float_turn_rate.x, float_turn_rate.y, clampf(strength, 0.0, 1.0))
+	return signf(wave) * rate * smoothstep(0.0, 0.2, strength) * float_amount
+
+
+## Where the orbit is at [param time], from a middle that stays put: a loop whose size and middle
+## wander, so the path doesn't repeat and the ship stays in the same part of the world.
+func _get_orbit_offset(time: float) -> Vector3:
+	var radius := float_orbit_radius * (1.0 + 0.3 * sin(0.037 * time + _float_seed))
+	var angle := _float_seed + time * 0.7 * float_orbit_speed / maxf(float_orbit_radius, 0.01) + 0.6 * sin(0.023 * time)
+	var wander := Vector3(sin(0.013 * time), 0.0, cos(0.017 * time + _float_seed)) * float_orbit_radius * 0.4
+	return Vector3(cos(angle), 0.0, sin(angle)) * radius + wander
+
+
+func _get_float_velocity(delta: float) -> Vector3:
+	if float_amount <= 0.0:
+		return Vector3.ZERO
+	var along_orbit := (_get_orbit_offset(_float_time + delta) - _get_orbit_offset(_float_time)) / delta
+	return along_orbit.limit_length(float_orbit_speed) * float_amount
 
 
 func _limit_vertical_speed(wanted_speed: float, delta: float) -> float:
@@ -172,8 +297,35 @@ func _get_floor_height() -> float:
 
 func _update_bob() -> void:
 	# The whole cockpit (camera and visible floor) bobs together, so the floor stays fixed in the view.
-	var bob := sin(TAU * hover_bob_frequency * _hover_time) * hover_bob_height * hover_amount
-	cockpit.position = _base_cockpit_position + Vector3(0.0, bob, 0.0)
+	var wave := sin(TAU * hover_bob_frequency * _hover_time)
+	# Floating, a second slower wave makes the swell uneven, like water.
+	var swell := 0.65 * wave + 0.35 * sin(TAU * hover_bob_frequency * 0.63 * _hover_time + 1.1)
+	var height := lerpf(hover_bob_height, float_swell_height, float_amount)
+	var bob := lerpf(wave, swell, float_amount) * height * hover_amount
+	cockpit.position = _base_cockpit_position + Vector3(0.0, bob, 0.0) + _get_shake()
+
+
+## Knocks the ship: [param push] is added to its velocity and fades, and the view shakes for
+## [param shake_time] seconds by up to [param shake_size] metres. The shake only moves the cockpit
+## sideways and up and down; the view never pitches or rolls.
+func knock(push: Vector3, shake_time: float = 0.0, shake_size: float = 0.0) -> void:
+	_knock_velocity += push
+	if shake_time > 0.0 and shake_size > 0.0:
+		_shake_time = shake_time
+		_shake_left = shake_time
+		_shake_size = shake_size
+
+
+## True while a knock still shakes the view.
+func is_shaking() -> bool:
+	return _shake_left > 0.0
+
+
+func _get_shake() -> Vector3:
+	if _shake_left <= 0.0:
+		return Vector3.ZERO
+	var strength := _shake_size * _shake_left / maxf(_shake_time, 0.001)
+	return Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * strength
 
 
 func _handle_collisions(pre_slide_velocity: Vector3, delta: float) -> void:

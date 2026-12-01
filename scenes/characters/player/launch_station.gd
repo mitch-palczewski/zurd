@@ -1,41 +1,53 @@
 class_name LaunchStation
 extends Node
 
-## One launch button or launch station (Ship-Controls Design Doc §5.3, Launch-Station Design Doc §3).
-## It fires through the ship's shared [LaunchObjectComponent] from its own side and keeps its own
-## cooldown. With previous / next actions it also keeps a selected object: the first press shows it
-## on the station's [LaunchPreview], later presses step, and Launch fires it until the preview times
-## out. Otherwise, and without those actions, it launches random objects.
+## The ship's launch station (Ship-Controls Design Doc §5.3, Launch-Station Design Doc §3): since
+## 2026-12-01 its button is the ship's one launch (plan 2026-12-01-pre-merge-prune). It fires through the
+## ship's [LaunchObjectComponent], paying for each launch from the ship's [LaunchStamina].
+##
+## With previous / next actions it holds the ship's selection, shown at all times on its
+## [LaunchPreview] (plan 2026-11-27-pedestal-lock), so what's shown is always what launches:
+## - Random (the default): the pedestal shows the next object, rolled at random. A launch fires it, then
+##   a new one is rolled.
+## - Locked: holding previous or next for [member lock_hold_time] locks in the shown object, and every
+##   launch fires it. Holding again unlocks, back to Random (plan 2026-11-28-step-hold-lock). The
+##   launch button only launches.
+## - Previous / next step from the shown object through the catalog, wrapping, when released (a hold
+##   that toggled the lock doesn't step). Unlocked, the stepped-to object fires once and Random carries
+##   on; locked, it becomes the locked object.
 
 ## Names this station in [signal EventBus.launch_selection_changed].
-@export var station_id: StringName = &"pilot"
+@export var station_id: StringName = &"launch_station"
 @export var launcher: LaunchObjectComponent
-## Sideways offset of this station's launch point and pedestal from the middle of the ship, matching
-## the side the station stands on in the room. Positive is right.
+## The bar each launch is paid from. Empty: launches are free.
+@export var stamina: LaunchStamina
+## Sideways offset of the launch point from the middle of the ship. Positive is right. Launches leave
+## from the middle; the pedestal is placed in the ship scene, on the station's side of the room.
 @export var side_offset: float = 0.0
-## Shows the selected object. Optional: a station without one still selects, it just shows nothing.
+## Shows the selection. Optional: a station without one still selects, it just shows nothing.
 @export var preview: LaunchPreview
 
 @export_group("Input")
-@export var fire_action: StringName = &"ship_launch"
-## Leave both selection actions empty for a button that launches random objects.
+@export var fire_action: StringName = &"launch_station_fire"
+## Leave both selection actions empty for a button that doesn't choose: it launches random objects.
 @export var prev_action: StringName = &""
 @export var next_action: StringName = &""
 
 @export_group("Timing")
-@export var cooldown_time: float = 0.5
-## Time after the last select or launch press before the preview hides and the station goes back to
-## random objects.
-@export var preview_hide_delay: float = 5.0
+## Seconds a previous / next button must be held to lock the selection, or to unlock it.
+@export var lock_hold_time: float = 0.8
 
-## Index of the selected object among the launcher's catalog objects
-## ([method LaunchObjectComponent.get_object_scene]).
-var selected_index: int = 0
-## True while the selected object is shown, so a launch fires it.
-var is_showing: bool = false
+## The shown object: an index among the launcher's catalog objects
+## ([method LaunchObjectComponent.get_object_scene]), or -1 when the catalog has none.
+var selected_index: int = -1
+## True while the selection is locked: launches keep firing the shown object.
+var is_locked: bool = false
 
-var _cooldown_timer: float = 0.0
-var _hide_timer: float = 0.0
+## The step button being held (1 next, -1 previous, 0 none), how long, and whether this hold already
+## toggled the lock (then its release doesn't step).
+var _step_held: int = 0
+var _step_hold_time: float = 0.0
+var _step_hold_used: bool = false
 
 
 func _ready() -> void:
@@ -44,80 +56,111 @@ func _ready() -> void:
 	for action: StringName in [fire_action, prev_action, next_action]:
 		if action != &"" and not InputMap.has_action(action):
 			push_error("LaunchStation '%s': input action '%s' does not exist." % [station_id, action])
-	if preview:
-		preview.position.x = side_offset
+	if has_selection() and launcher:
+		selected_index = launcher.pick_random_index()
+		_show_selection()
 
 
 func _process(delta: float) -> void:
-	if _cooldown_timer > 0.0:
-		_cooldown_timer -= delta
-
 	if not launcher:
 		return
 
-	# Presses come before the hide timer, so a press in its last frame keeps the preview.
 	if has_selection():
-		var prev_pressed := _is_just_pressed(prev_action)
-		var next_pressed := _is_just_pressed(next_action)
-		if prev_pressed or next_pressed:
-			_select(int(next_pressed) - int(prev_pressed))
+		_update_step_hold(delta)
 
-	if _is_just_pressed(fire_action):
-		if is_showing:
-			_hide_timer = preview_hide_delay
-		if _cooldown_timer <= 0.0:
-			launcher.launch_object(get_launch_scene(), side_offset)
-			_cooldown_timer = cooldown_time
-
-	if is_showing:
-		_hide_timer -= delta
-		if _hide_timer <= 0.0:
-			_hide()
+	if _is_just_pressed(fire_action) and (stamina == null or stamina.spend()):
+		launcher.launch_object(get_launch_scene(), side_offset)
+		if has_selection():
+			on_launched()
 
 
-## True when this station chooses its object, false when it launches random objects.
+## True when this station holds a selection of its own.
 func has_selection() -> bool:
 	return prev_action != &"" or next_action != &""
 
 
-## The selected object's scene, or null when this station launches random objects.
+## The shown object's scene: what the next launch fires. Null when there's no selection (a random
+## object) or the catalog is empty.
 func get_selected_scene() -> PackedScene:
 	if not has_selection() or not launcher:
 		return null
-	var count := launcher.get_object_count()
-	if count == 0:
-		return null
-	selected_index = wrapi(selected_index, 0, count)
+	if selected_index < 0 or selected_index >= launcher.get_object_count():
+		selected_index = launcher.pick_random_index()
+		_show_selection()
 	return launcher.get_object_scene(selected_index)
 
 
-## The object a launch fires: the shown object, or null (random) while nothing is shown.
+## The object a launch fires: the shown one.
 func get_launch_scene() -> PackedScene:
-	return get_selected_scene() if is_showing else null
+	return get_selected_scene()
 
 
-## Shows the selected object without stepping when it's hidden, so a guest never skips an object they
-## didn't see. When it's already showing, steps by [param step].
-func _select(step: int) -> void:
-	var count := launcher.get_object_count()
-	if count == 0:
+## Called after a launch of the shown object. Unlocked, rolls the next random object.
+func on_launched() -> void:
+	if is_locked:
 		return
-	if is_showing:
-		selected_index = wrapi(selected_index + step, 0, count)
-	is_showing = true
-	_hide_timer = preview_hide_delay
-	var scene := get_selected_scene()
-	if preview:
-		preview.show_object(scene)
-	EventBus.launch_selection_changed.emit(station_id, scene)
+	_set_index(launcher.pick_random_index())
 
 
-func _hide() -> void:
-	is_showing = false
+## Steps the shown object by [param step] through the catalog, wrapping. Unlocked, the new object fires
+## on the next launch only; locked, it becomes the locked object.
+func step(by: int) -> void:
+	var count := launcher.get_object_count() if launcher else 0
+	if by == 0 or count == 0:
+		return
+	_set_index(wrapi(selected_index + by, 0, count))
+
+
+## Locks the selection on the shown object, or unlocks it and rolls a random object.
+func toggle_lock() -> void:
+	is_locked = not is_locked
 	if preview:
-		preview.hide_preview()
-	EventBus.launch_selection_changed.emit(station_id, null)
+		preview.set_locked(is_locked)
+	if not is_locked:
+		_set_index(launcher.pick_random_index())
+
+
+func _set_index(index: int) -> void:
+	if index == selected_index:
+		return
+	selected_index = index
+	_show_selection()
+	EventBus.launch_selection_changed.emit(station_id, get_selected_scene())
+
+
+## A previous / next button steps when it's released. Held for [member lock_hold_time], it toggles the
+## lock instead, once per hold. While one is held, the other is ignored.
+func _update_step_hold(delta: float) -> void:
+	if _step_held == 0:
+		if _is_just_pressed(next_action):
+			_step_held = 1
+		elif _is_just_pressed(prev_action):
+			_step_held = -1
+		_step_hold_time = 0.0
+		_step_hold_used = false
+		return
+	if _is_held(next_action if _step_held > 0 else prev_action):
+		if not _step_hold_used:
+			_step_hold_time += delta
+			if _step_hold_time >= lock_hold_time:
+				_step_hold_used = true
+				toggle_lock()
+		return
+	if not _step_hold_used:
+		step(_step_held)
+	_step_held = 0
+
+
+func _show_selection() -> void:
+	if not preview:
+		return
+	var scene := launcher.get_object_scene(selected_index) if launcher and selected_index >= 0 else null
+	preview.show_object(scene)
 
 
 func _is_just_pressed(action: StringName) -> bool:
 	return action != &"" and InputMap.has_action(action) and Input.is_action_just_pressed(action)
+
+
+func _is_held(action: StringName) -> bool:
+	return action != &"" and InputMap.has_action(action) and Input.is_action_pressed(action)

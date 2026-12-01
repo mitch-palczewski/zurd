@@ -6,32 +6,27 @@ extends "res://tests/test_case.gd"
 
 const SHADOW := preload("res://data/zurd_roles/shadow.tres")
 const GRAZER := preload("res://data/zurd_roles/grazer.tres")
-const SENTINEL := preload("res://data/zurd_roles/sentinel.tres")
+const PURSUIT := preload("res://data/zurd_roles/pursuit.tres")
 
 
 func test_each_role_has_its_home_and_its_main_anger() -> void:
-	check(SHADOW.home == ZurdRole.Home.SHIP and GRAZER.home == ZurdRole.Home.PACK and SENTINEL.home == ZurdRole.Home.WATCH,
-			"Shadows home on the ship, Grazers in a pack, Sentinels on what they watch")
-	check(SHADOW.launch_anger > GRAZER.launch_anger and SHADOW.launch_anger > SENTINEL.launch_anger,
-			"Shadows are the ones launches near them anger most")
-	check(GRAZER.mess_anger > SHADOW.mess_anger and GRAZER.mess_anger > SENTINEL.mess_anger,
-			"Grazers are the ones mess around them angers most")
-	check(GRAZER.sculptures_count_as_mess and not SHADOW.sculptures_count_as_mess and not SENTINEL.sculptures_count_as_mess,
-			"only Grazers count a sculpture like a loose object")
-	check(SENTINEL.sculpture_anger > 0.0 and SHADOW.sculpture_anger == 0.0 and GRAZER.sculpture_anger == 0.0,
-			"only Sentinels are angered by the sculpture they watch growing")
+	check(SHADOW.home == ZurdRole.Home.SHIP and GRAZER.home == ZurdRole.Home.PACK and PURSUIT.home == ZurdRole.Home.PURSUIT,
+			"Shadows home on the ship, Grazers in a pack, Pursuit Zurds on the ship as reinforcements")
+	check(SHADOW.launch_anger > GRAZER.launch_anger, "Shadows are the ones launches near them anger most")
+	check(GRAZER.mess_anger > SHADOW.mess_anger, "Grazers are the ones mess around them angers most")
+	check(GRAZER.sculptures_count_as_mess and not SHADOW.sculptures_count_as_mess, "only Grazers count a sculpture like a loose object")
 
 
 func test_temperaments_roll_within_the_role_ranges() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	for role: ZurdRole in [SHADOW, GRAZER, SENTINEL]:
+	for role: ZurdRole in [SHADOW, GRAZER, PURSUIT]:
 		var inside := true
 		for i in 200:
 			var temperament := ZurdTemperament.roll(role, rng)
 			inside = inside and _within(temperament.temper, role.temper) and _within(temperament.patience, role.patience)
-			inside = inside and _within(temperament.greed, role.greed) and _within(temperament.boldness, role.boldness)
-			inside = inside and _within(temperament.curiosity, role.curiosity) and _within(temperament.pace, role.pace)
+			inside = inside and _within(temperament.boldness, role.boldness)
+			inside = inside and _within(temperament.pace, role.pace)
 			inside = inside and _within(temperament.body, role.body)
 		check(inside, "every %s trait rolls within its range, its starting size too" % role.role_name)
 

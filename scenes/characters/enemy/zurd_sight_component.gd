@@ -86,18 +86,6 @@ func find_area_target(from: Vector3, center: Vector3, radius: float, is_free := 
 	return piece_target if piece_target else stray
 
 
-## The nearest object of [param mass] that [param is_free] accepts: a Hostile Sentinel eating its
-## sculpture. Null when there's none.
-func find_piece_of(mass: SculptureMass, from: Vector3, is_free := Callable()) -> Node3D:
-	if not is_instance_valid(mass):
-		return null
-	var free_pieces: Array = []
-	for piece in mass.pieces:
-		if ObjectTracker.is_trackable(piece) and (not is_free.is_valid() or is_free.call(piece)):
-			free_pieces.append(piece)
-	return _nearest_piece(from, free_pieces)
-
-
 ## The mess this Zurd can see: every loose object in sight, and with [param count_sculptures] every
 ## sculpture with an object in sight (one entry per sculpture). What it may notice (§12.1).
 func get_mess_in_sight(from: Vector3, count_sculptures: bool) -> Array:
