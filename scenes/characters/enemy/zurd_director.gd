@@ -114,10 +114,8 @@ class GrazerPack:
 
 @export_group("Cloud Blast")
 ## A new cloud knocks the Zurds near the ship away and resets the Threat Level (plans
-## 2026-11-23-cloud-blast, 2026-11-24-gentle-cloud-blast). Off, Zurds that see a new cloud chase it
-## instead.
-@export var cloud_blast_enabled: bool = true
-## Zurds within this distance of the ship are blasted; those farther away are left alone.
+## 2026-11-23-cloud-blast, 2026-11-24-gentle-cloud-blast). Zurds within this distance of the ship are
+## blasted; those farther away are left alone.
 @export var blast_radius: float = 300.0
 ## Seconds with no new threats after a blast. A world that spawns its cast at start then tops it up.
 @export var blast_calm_time: float = 30.0
@@ -309,7 +307,7 @@ func get_threat_factor() -> float:
 func rally_packmate(zurd: Zurd) -> Zurd:
 	var nearest: Zurd = null
 	for member in get_pack_members(zurd.pack_index):
-		if member == zurd or member.is_hostile or member.is_driven_off() or member.is_chasing_cloud():
+		if member == zurd or member.is_hostile or member.is_driven_off():
 			continue
 		if nearest == null or member.global_position.distance_to(zurd.global_position) < nearest.global_position.distance_to(zurd.global_position):
 			nearest = member
@@ -694,20 +692,10 @@ func _try_steal(obj: RigidBody3D, ship: Node3D) -> void:
 		thief.steal_object(obj)
 
 
-## A new cloud (Zurd Core Design Doc §12.5): every Zurd that can see it gives chase, except those
-## driven off.
-func _on_cloud_formed(mass: SculptureMass) -> void:
+## A new cloud: its blast knocks the Zurds near the ship away ([method cloud_blast]).
+func _on_cloud_formed(_mass: SculptureMass) -> void:
 	clouds_made += 1
-	if cloud_blast_enabled:
-		cloud_blast()
-		return
-	var body := mass.get_cloud_body()
-	if body == null:
-		return
-	var radius := CloudSky.get_cloud_radius(body)
-	for zurd in get_zurds():
-		if not zurd.is_driven_off() and zurd.can_see(body.global_position):
-			zurd.start_cloud_chase(mass, radius)
+	cloud_blast()
 
 
 ## A claim counts while its Zurd is alive and still going after that target.

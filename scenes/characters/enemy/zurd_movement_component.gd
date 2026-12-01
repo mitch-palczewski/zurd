@@ -3,9 +3,9 @@ extends Node
 
 ## Moves a Zurd (Zurd Core Design Doc §5, §6, §12): wandering around a point, hunting a target,
 ## holding its mouth on what it eats, hovering while it nibbles, the knock-back of a stun, retreating
-## from the ship, and flying to a point (the cloud chase). Between targets it keeps clear of the
-## terrain (a height field, so climbing is enough), out of other Zurds' bubbles and out of the space
-## around the ship (§12.7), and it knocks around the objects it bumps into.
+## from the ship, and flying to a point (a swoop back into view, a ship attack). Between targets it
+## keeps clear of the terrain (a height field, so climbing is enough), out of other Zurds' bubbles and
+## out of the space around the ship (§12.7), and it knocks around the objects it bumps into.
 
 @export_group("Avoidance")
 @export var avoidance_distance: float = 5.0
@@ -150,8 +150,8 @@ func process_hunt(actor: CharacterBody3D, target: Node3D, delta: float, speed: f
 	_process_bobbing(actor, delta)
 
 
-## Flies straight at [param point] at [param speed], keeping clear of the terrain (the cloud chase, a
-## Shadow swooping back). [param carry] is how fast the point itself moves; the speed is on top of it.
+## Flies straight at [param point] at [param speed], keeping clear of the terrain (a Shadow swooping
+## back, a ship attack). [param carry] is how fast the point itself moves; the speed is on top of it.
 func process_fly_to(actor: CharacterBody3D, point: Vector3, speed: float, delta: float, carry: Vector3 = Vector3.ZERO) -> void:
 	_has_wander_target = false
 	_steer_with_carry(actor, actor.global_position.direction_to(point) * speed, carry, hunting_turn_speed, delta)

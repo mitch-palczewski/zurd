@@ -2,11 +2,10 @@ extends "res://tests/test_case.gd"
 
 ## The Zurds in the game world (Zurd Core Design Doc §5, §6, §12): the starting cast, feeding and
 ## grazing, each Zurd's own anger and Hostility, the roles' homes and hunting (Grazer packs, Shadows
-## swooping back into view), swats by boldness, ramming,
-## objects thrown to a Zurd, growth, the cloud chase, and the space Zurds keep around each other and
-## the ship. The world has no terrain unless a test needs it. The ship hovers at the origin's height
-## of 100 m; Zurds are placed beside it. Many Zurds here are held still (wander speed 0), so they stay
-## where a test puts them.
+## swooping back into view), swats by boldness, ramming, objects thrown to a Zurd, growth, and the
+## space Zurds keep around each other and the ship. The world has no terrain unless a test needs it.
+## The ship hovers at the origin's height of 100 m; Zurds are placed beside it. Many Zurds here are
+## held still (wander speed 0), so they stay where a test puts them.
 
 const AREA := Vector3(150.0, 100.0, 0.0)
 const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
@@ -517,43 +516,6 @@ func test_bigger_zurds_are_slower_and_take_more_swats() -> void:
 	check_near(bold.movement_component.hunting_speed, speed * pow(bold.size / size, -bold.size_slowdown), 0.001, "bigger is slower")
 	check_equal(bold.drive_off_swats, bold.bold_swats.y + 2, "a bold Zurd takes one more swat per growth_per_swat it has grown")
 	check_equal(timid.drive_off_swats, 1, "a timid one still flees at the first")
-
-
-# ==============================================================================
-# THE CLOUD CHASE
-# ==============================================================================
-
-func test_zurds_that_see_a_new_cloud_chase_it_then_go_home() -> void:
-	await _setup()
-	director.cloud_blast_enabled = false
-	get_mass_manager(world).cloud_threshold_count = 3
-	var sculpture := await _make_sculpture(AREA, 2)
-	var chaser := director.spawn_zurd(AREA + Vector3(60.0, 0.0, 0.0))
-	var home := AREA + Vector3(300.0, 0.0, 0.0)
-	chaser.pack_center = home
-	var food := spawn_object(OTHER, AREA + Vector3(100.0, 0.0, 0.0))
-	chaser.anger.decay_rate = 0.0
-	chaser.anger.value = 1.0
-	var bystander := _spawn_still_zurd(AREA + Vector3(0.0, 0.0, 400.0))
-	bystander.anger.decay_rate = 0.0
-	bystander.anger.value = 0.5
-	await wait_physics(3)
-	check(chaser.is_hostile and chaser.get_target() == food, "set-up: a Hostile Zurd going after food")
-	await _add_to_sculpture(sculpture, THIRD)
-	check(sculpture.is_cloud, "set-up: the sculpture became a cloud")
-	food.queue_free()
-	check(chaser.is_chasing_cloud(), "a Zurd that sees a new cloud chases it")
-	check(not chaser.is_hostile and chaser.get_target() == null, "dropping its hostility and its target")
-	check(chaser.anger.value <= chaser.anger.calm_threshold, "its anger falls to the calm threshold")
-	check(not bystander.is_chasing_cloud() and bystander.anger.value == 0.5, "one that can't see the cloud carries on")
-	var bounced := await wait_until(func() -> bool: return chaser.cloud_bounces > 0, chaser.chase_time)
-	check(bounced, "it reaches the cloud and bounces off it")
-	check_equal(sculpture.get_part_count(), 3, "it can't eat the cloud")
-	var gave_up := await wait_until(func() -> bool: return not chaser.is_chasing_cloud(), chaser.chase_time + 0.5)
-	check(gave_up, "after chase_time it gives up")
-	var away := _ground_distance_to(chaser, home)
-	await wait_seconds(3.0)
-	check(_ground_distance_to(chaser, home) < away - 20.0, "and heads home (%.0f m from home, was %.0f m)" % [_ground_distance_to(chaser, home), away])
 
 
 # ==============================================================================

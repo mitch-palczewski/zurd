@@ -351,7 +351,7 @@ Each Zurd rolls a few traits within its role's ranges:
 Zurds grow as they eat and **stay big forever**, up to a cap (*proposed:* 4–5× their starting size).
 A bigger Zurd is **a little slower** and **takes more swats** to drive off.
 
-### 12.5 The cloud chase (2.1)
+### 12.5 The cloud chase (2.1; replaced by the cloud blast, 12.9)
 
 - **Who joins:** every Zurd that can see the new cloud (decided 2026-11-17).
 - **Hostile Zurds drop their hostility:** they stop what they're doing, their anger falls, and
@@ -465,3 +465,6 @@ and its plans.
   stays: Grazers count sculptures in view as mess, and Hostile Grazers, Shadows and Pursuit Zurds eat
   sculptures. What goes: the only anger at a sculpture *growing* past the limit, so building one big
   sculpture is a little safer.
+- **The cloud chase** (12.5) is gone. The branch's cloud blast replaced it: a new cloud knocks the
+  Zurds near the ship away and gives the players a calm, so the chase only ran in tests that turned
+  the blast off.

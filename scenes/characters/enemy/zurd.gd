@@ -15,8 +15,8 @@ extends CharacterBody3D
 ## angrier with each, until the last drives it away from the ship for a while. A launched object
 ## flying into it is food: it snatches it, eats it quickly and calms a little (§12.7).
 ## It grows with every part it eats, up to a cap, and stays big: bigger is slower and takes more
-## swats (§12.4). A new cloud it sees sets it chasing the cloud, bouncing off it, until it gives up
-## (§12.5).
+## swats (§12.4). A new cloud's blast knocks it away from the ship ([method expel],
+## [method knock_away]).
 
 const GROUP := &"zurds"
 ## Testing anger bar: seconds between redraws, how many redraws back its rising or falling arrow
@@ -169,18 +169,6 @@ const CRUISE_GROUND_CHECK := 0.5
 ## Speed it swoops back at (the ship flies at up to 55 m/s).
 @export var swoop_speed: float = 90.0
 
-@export_group("Cloud Chase")
-## Seconds it chases a new cloud before it gives up and goes home.
-@export var chase_time: float = 15.0
-## Speed it chases the cloud at.
-@export var chase_speed: float = 50.0
-## Seconds a bounce off the cloud lasts.
-@export var bounce_time: float = 0.8
-## Speed it bounces off at, easing to a stop over the bounce.
-@export var bounce_speed: float = 25.0
-## How fast it spins while it bounces off (radians per second).
-@export var bounce_spin: float = 12.0
-
 @export_group("Cloud Blast")
 ## After the blast's knock (a swat's throw and tumble, [member stun_time] long), the speed it drifts
 ## away from the ship at, dazed (plan 2026-11-24-gentle-cloud-blast).
@@ -237,8 +225,6 @@ var drive_off_swats: int = 3
 ## Its size: 1 is the Zurd as built. It starts at its temperament's body size and grows as it eats
 ## (see [method set_size]).
 var size: float = 1.0
-## How often it has bounced off a cloud.
-var cloud_bounces: int = 0
 
 ## A Grazer's pack: its middle (world; the director moves it as the pack roams), the radius the
 ## members wander in, the radius a Hostile member hunts in, and the pack's index among the director's
@@ -329,12 +315,6 @@ var _reported_anger: float = 0.0
 ## Seconds a Shadow has been out of the camera's view, and whether it's swooping back.
 var _out_of_view_time: float = 0.0
 var _swooping: bool = false
-## The cloud it's chasing, the cloud's radius in its body's space, the chase time left and the time
-## left of a bounce off it.
-var _chased_cloud: SculptureMass
-var _cloud_radius: float = 1.0
-var _chase_left: float = 0.0
-var _bounce_left: float = 0.0
 ## Its parts at size 1: shape radii (the shapes are its own copies) and node positions.
 var _base_radii: Dictionary[CollisionShape3D, float] = {}
 var _base_positions: Dictionary[Node3D, Vector3] = {}
@@ -543,9 +523,6 @@ func _physics_process(delta: float) -> void:
 		# It stays around where it retreated to until it comes back.
 		movement_component.process_wander(self, _away_spot, retreat_distance * 0.2, delta)
 		return
-	if _chase_left > 0.0:
-		_process_cloud_chase(delta)
-		return
 	if _latched:
 		_process_latched(delta)
 		return
@@ -641,7 +618,6 @@ func expel(from: Vector3) -> void:
 	_caught = null
 	_set_state(false)
 	anger.calm_down()
-	_end_cloud_chase()
 	_leaving = false
 	_retreating = false
 	_away_left = 0.0
@@ -670,7 +646,6 @@ func knock_away(from: Vector3) -> void:
 		return
 	_drop_target()
 	_caught = null
-	_end_cloud_chase()
 	anger.calm_down()
 	var away := global_position - from
 	if away.length_squared() < 0.01:
@@ -696,14 +671,8 @@ func start_leaving() -> void:
 	_caught = null
 	_set_state(false)
 	anger.calm_down()
-	_end_cloud_chase()
 	_roll_retreat_tilt()
 	_leaving = true
-
-
-## True while it chases a new cloud.
-func is_chasing_cloud() -> bool:
-	return _chase_left > 0.0
 
 
 ## True while a Shadow swoops back into the players' view.
@@ -738,10 +707,10 @@ func take_swat(swat_velocity: Vector3) -> void:
 
 ## A launched object [param obj] flew into the Zurd: food thrown to it (Zurd Core Design Doc §12.7).
 ## It snatches it out of the air, turns onto it and eats it quickly, then carries on; each part of it
-## calms the Zurd a little. No stun, and not a swat. A driven-off Zurd, one chasing a cloud and one
-## still eating a thrown object ignore it.
+## calms the Zurd a little. No stun, and not a swat. A driven-off Zurd and one still eating a thrown
+## object ignore it.
 func catch_object(obj: RigidBody3D) -> void:
-	if is_driven_off() or is_chasing_cloud() or ObjectTracker.is_trackable(_caught):
+	if is_driven_off() or ObjectTracker.is_trackable(_caught):
 		return
 	_drop_target()
 	_caught = obj
@@ -752,10 +721,10 @@ func catch_object(obj: RigidBody3D) -> void:
 		director.claim(self, obj, true)
 
 
-## True when it may steal a launch: Hostile, not driven off or chasing a cloud, and not already
-## eating something thrown to it.
+## True when it may steal a launch: Hostile, not driven off or latched onto the ship, and not
+## already eating something thrown to it.
 func can_steal() -> bool:
-	return is_hostile and not is_driven_off() and not is_chasing_cloud() and not _latched and not ObjectTracker.is_trackable(_caught)
+	return is_hostile and not is_driven_off() and not _latched and not ObjectTracker.is_trackable(_caught)
 
 
 ## Steals the freshly launched [param obj] (plan 2026-11-28-tougher-zurds-variants, Blend 1): it
@@ -965,23 +934,6 @@ func _end_charge() -> void:
 	_bouncing_back = false
 
 
-## A cloud formed where it can see it (Zurd Core Design Doc §12.5): it drops its target and its
-## hostility (its anger falls to the calm threshold) and chases the cloud for [member chase_time],
-## bouncing off it, then gives up and goes home. [param body_radius] is the cloud's radius in its
-## cloud body's space, before it grows. A driven-off Zurd ignores it.
-func start_cloud_chase(cloud: SculptureMass, body_radius: float) -> void:
-	if is_driven_off():
-		return
-	_drop_target()
-	_caught = null
-	_set_state(false)
-	anger.value = minf(anger.value, anger.calm_threshold)
-	_chased_cloud = cloud
-	_cloud_radius = body_radius
-	_chase_left = chase_time
-	_bounce_left = 0.0
-
-
 func _apply_anger_settings() -> void:
 	if role:
 		anger.configure(role, temperament)
@@ -1003,9 +955,9 @@ func _update_drive_off_swats() -> void:
 
 
 ## Turns Hostile when its anger calls for it, and calms (after the hostile cooldown) when it has
-## fallen below the calm threshold. Not while it's away or chasing a cloud.
+## fallen below the calm threshold. Not while it's away.
 func _update_hostility() -> void:
-	if is_driven_off() or is_chasing_cloud():
+	if is_driven_off():
 		return
 	if is_pursuit():
 		anger.value = 1.0
@@ -1208,44 +1160,6 @@ func _is_in_view() -> bool:
 	return camera == null or camera.is_position_in_frustum(global_position)
 
 
-## Chases the cloud: flies at its middle and bounces off with a spin whenever it reaches it, until
-## the chase time is up. It can't eat the cloud.
-func _process_cloud_chase(delta: float) -> void:
-	_chase_left -= delta
-	var body: Node3D = _chased_cloud.get_cloud_body() if is_instance_valid(_chased_cloud) else null
-	if _chase_left <= 0.0 or body == null:
-		_end_cloud_chase()
-		return
-	if _bounce_left > 0.0:
-		_bounce_left -= delta
-		rotate_object_local(Vector3.UP, bounce_spin * delta)
-		movement_component.process_stunned(self, delta)
-		return
-	var center := body.global_position
-	var reach := _cloud_radius * body.global_basis.get_scale().x + get_body_radius()
-	if global_position.distance_to(center) <= reach:
-		_bounce_off(center)
-		return
-	movement_component.process_fly_to(self, center, chase_speed * get_speed_factor(), delta)
-
-
-## Boing: knocked away from the cloud's middle and up a little.
-func _bounce_off(center: Vector3) -> void:
-	var away := global_position - center
-	if away.length_squared() < 0.0001:
-		away = Vector3.UP
-	velocity = (away.normalized() + Vector3.UP * 0.5).normalized() * bounce_speed
-	_bounce_left = bounce_time
-	cloud_bounces += 1
-
-
-func _end_cloud_chase() -> void:
-	_chase_left = 0.0
-	_bounce_left = 0.0
-	_chased_cloud = null
-	_look_timer = 0.0
-
-
 func _stun(push: Vector3) -> void:
 	_stun_left = get_stun_time()
 	_knock_back(push)
@@ -1299,7 +1213,6 @@ func _drive_off(push: Vector3 = Vector3.ZERO) -> void:
 	_retreat_origin = global_position
 	_stun_left = 0.0
 	_caught = null
-	_end_cloud_chase()
 	_throw_left = drive_off_throw_time
 	_roll_retreat_tilt()
 	_knock_back(push)
