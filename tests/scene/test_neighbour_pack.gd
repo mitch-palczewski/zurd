@@ -26,7 +26,7 @@ func test_the_cast_has_one_neighbour_pack_nearest_the_ship() -> void:
 	director.shadow_count = 0
 	director.blast_calm_time = 0.1
 	director.cloud_blast()
-	await wait_until(func() -> bool: return not director.is_calm(), 1.0)
+	await wait_until(func() -> bool: return not director.is_post_blast_calm(), 1.0)
 	var neighbour := director.get_neighbour_pack()
 	check(neighbour >= 0, "the cast has a neighbour pack")
 	var nearest := true

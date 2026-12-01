@@ -49,7 +49,7 @@ func test_a_new_cloud_throws_every_zurd_away_from_the_ship() -> void:
 		calm = calm and not zurd.is_hostile and zurd.get_target() == null
 	check(away, "every Zurd, of every role, is thrown away from the ship")
 	check(calm, "calm, with no target")
-	check(director.is_calm(), "the calm begins")
+	check(director.is_post_blast_calm(), "the calm begins")
 
 
 func test_a_thrown_zurd_out_of_view_drifts_for_its_time_then_shrinks_away() -> void:
@@ -186,7 +186,7 @@ func test_missing_grazers_return_during_the_calm_out_of_view() -> void:
 	director.shadow_count = 1
 	director.blast_calm_time = 0.1
 	director.cloud_blast()
-	await wait_until(func() -> bool: return not director.is_calm(), 1.0)
+	await wait_until(func() -> bool: return not director.is_post_blast_calm(), 1.0)
 	await wait_physics(1)
 	check_equal(director.get_zurds().size(), 5, "set-up: the cast is in")
 	var grazers := director.get_zurds_with_role(director.grazer_role)
@@ -211,7 +211,7 @@ func test_missing_grazers_return_during_the_calm_out_of_view() -> void:
 		if not before.has(zurd):
 			hidden = hidden and zurd.pack_index >= 0 and not camera.is_position_in_frustum(zurd.global_position)
 	check(hidden, "each returns out of view, in a pack")
-	check(director.is_calm() and director.get_zurds_with_role(director.shadow_role).is_empty(),
+	check(director.is_post_blast_calm() and director.get_zurds_with_role(director.shadow_role).is_empty(),
 			"the Shadow still waits for the calm to end")
 
 
@@ -250,7 +250,7 @@ func test_a_second_blast_restarts_the_calm() -> void:
 	await wait_seconds(0.7)
 	director.cloud_blast()
 	await wait_seconds(0.7)
-	check(director.is_calm(), "the calm runs from the latest blast")
+	check(director.is_post_blast_calm(), "the calm runs from the latest blast")
 
 
 func test_the_cast_is_topped_up_after_the_calm_out_of_view() -> void:
@@ -264,7 +264,7 @@ func test_the_cast_is_topped_up_after_the_calm_out_of_view() -> void:
 		before = director.get_zurds()
 		director.cloud_blast()
 		var survivors := director.get_zurds()
-		var arrived := await wait_until(func() -> bool: return not director.is_calm(), 2.0)
+		var arrived := await wait_until(func() -> bool: return not director.is_post_blast_calm(), 2.0)
 		check(arrived, "the calm ends")
 		await wait_physics(1)
 		var zurds := director.get_zurds()

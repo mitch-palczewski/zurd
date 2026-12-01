@@ -246,13 +246,14 @@ func _return_grazers(delta: float) -> void:
 	join_pack(grazer, nearest)
 
 
-## True during the calm after a cloud's blast.
-func is_calm() -> bool:
+## True during the calm after a cloud's blast. Not to be confused with [method is_world_calm]: the
+## Threat at 0 and no Zurd Hostile.
+func is_post_blast_calm() -> bool:
 	return _calm_left > 0.0
 
 
 ## Seconds left of the calm after a cloud's blast.
-func get_calm_left() -> float:
+func get_post_blast_calm_left() -> float:
 	return maxf(_calm_left, 0.0)
 
 
