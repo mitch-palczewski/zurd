@@ -1,25 +1,13 @@
 class_name SwatProjectile
 extends Area3D
 
-## Every flying swat projectile, so a Zurd can see a volley coming and dodge it (plan
-## 2026-11-28-tougher-zurds-variants, Blend 3).
-const GROUP := &"swat_projectiles"
-
-## The volley it was fired in: every projectile of one swat shares the number.
-var volley: int = 0
-
 var _velocity: Vector3 = Vector3.ZERO
 var _time_left: float = 0.0
 
 
 func _ready() -> void:
-	add_to_group(GROUP)
 	set_physics_process(false)
 	body_entered.connect(_on_body_entered)
-
-
-func get_velocity() -> Vector3:
-	return _velocity
 
 
 func launch(start: Vector3, direction: Vector3, up_hint: Vector3, speed: float, max_range: float) -> void:

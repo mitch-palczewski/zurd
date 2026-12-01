@@ -470,3 +470,6 @@ and its plans.
   the blast off.
 - **The anger bars** (12.8) are gone. Since the branch a Zurd's colour shows its anger (plan
   `2026-11-25-zurd-colour-only`), and the bars were already switched off.
+- **Dodging** (a branch feature, plan `2026-11-28-tougher-zurds-variants`) was cut: a bold Zurd
+  darting out of a swat volley's path reads to players as a miss, so it added code they wouldn't
+  notice.

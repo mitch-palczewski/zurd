@@ -110,19 +110,6 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var bounce_back_distance: float = 60.0
 @export var charge_cooldown: float = 8.0
 
-@export_group("Dodging")
-## A Zurd that isn't timid may dodge a swat volley heading at it (plan
-## 2026-11-28-tougher-zurds-variants, Blend 3), with a chance per volley of its boldness times the
-## Threat factor: once a projectile is this close and on course to hit it...
-@export var dodge_trigger: float = 60.0
-## ...it darts this far plus its own body radius across the volley's path, taking this long.
-## (Built as 60 m / 0.2 s, not the planned 25 m / 0.3 s: a volley reaches a Zurd 50 m away in about a
-## quarter of a second and is some 12 m wide, so the slower, later dart was always hit.)
-@export var dodge_distance: float = 12.0
-@export var dodge_time: float = 0.2
-## Seconds after a dodge before it can dodge again, so a quick second volley can catch it.
-@export var dodge_cooldown: float = 2.0
-
 @export_group("Hits")
 ## Boldness below which a Zurd is timid: one swat drives it off and calms it.
 @export_range(0.0, 1.0) var timid_below: float = 0.3
@@ -296,12 +283,6 @@ var _threat_seen: float = 0.0
 var _charging: bool = false
 var _bouncing_back: bool = false
 var _charge_wait: float = 0.0
-## Dodging: its dart's velocity and seconds left, seconds before it can dodge again, and the last
-## volley it decided on (it decides once per volley).
-var _dodge_velocity: Vector3 = Vector3.ZERO
-var _dodge_left: float = 0.0
-var _dodge_wait: float = 0.0
-var _dodge_volley: int = -1
 ## Its own overlay, recoloured as its behaviour changes.
 var _look_material: StandardMaterial3D
 ## Seconds until a hit counts again.
@@ -478,7 +459,6 @@ func _physics_process(delta: float) -> void:
 	_hit_cooldown_left -= delta
 	_ship_attack_wait = maxf(_ship_attack_wait - delta, 0.0)
 	_charge_wait = maxf(_charge_wait - delta, 0.0)
-	_dodge_wait = maxf(_dodge_wait - delta, 0.0)
 	_follow_threat()
 	anger.update(delta)
 	_update_hostility()
@@ -514,11 +494,6 @@ func _physics_process(delta: float) -> void:
 		return
 	if _latched:
 		_process_latched(delta)
-		return
-	if _dodge_left > 0.0 or _check_dodge():
-		_dodge_left -= delta
-		velocity = _dodge_velocity
-		move_and_slide()
 		return
 
 	_look_timer -= delta
@@ -826,54 +801,6 @@ func _end_ship_attack() -> void:
 	_ship_attack = false
 	_latched = false
 	_ship_attack_wait = latch_cooldown
-
-
-## True while it darts aside from a swat volley.
-func is_dodging() -> bool:
-	return _dodge_left > 0.0
-
-
-## Looks for a swat projectile about to hit it, from a volley it hasn't decided on yet, and decides
-## once for that volley whether to dodge it: a chance of its boldness times the Threat factor; never
-## for a timid Zurd. Returns true when it starts a dodge.
-func _check_dodge() -> bool:
-	if _dodge_wait > 0.0 or temperament.is_timid(timid_below):
-		return false
-	var reach := get_body_radius() + 2.0
-	for node in get_tree().get_nodes_in_group(SwatProjectile.GROUP):
-		var projectile := node as SwatProjectile
-		if projectile == null or projectile.volley == _dodge_volley:
-			continue
-		var course := projectile.get_velocity()
-		var offset := global_position - projectile.global_position
-		if course.length_squared() < 0.01 or offset.length() > dodge_trigger or course.dot(offset) <= 0.0:
-			continue
-		var along := course.normalized()
-		var miss := offset - along * offset.dot(along)
-		if miss.length() > reach:
-			continue
-		_dodge_volley = projectile.volley
-		if randf() >= temperament.boldness * get_threat_factor():
-			return false
-		# Away from the volley's middle, across its path.
-		var middle := Vector3.ZERO
-		var count := 0
-		for other in get_tree().get_nodes_in_group(SwatProjectile.GROUP):
-			if other is SwatProjectile and (other as SwatProjectile).volley == projectile.volley:
-				middle += (other as SwatProjectile).global_position
-				count += 1
-		var from_middle := global_position - middle / maxf(count, 1)
-		var side := from_middle - along * from_middle.dot(along)
-		if side.length_squared() < 0.01:
-			side = along.cross(Vector3.UP)
-			if side.length_squared() < 0.01:
-				side = Vector3.RIGHT
-			side *= 1.0 if randf() < 0.5 else -1.0
-		_dodge_velocity = side.normalized() * (dodge_distance + get_body_radius()) / maxf(dodge_time, 0.01)
-		_dodge_left = dodge_time
-		_dodge_wait = dodge_cooldown
-		return true
-	return false
 
 
 ## True while it charges the ship.
