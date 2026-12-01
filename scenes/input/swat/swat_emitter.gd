@@ -26,13 +26,14 @@ func _on_swat_requested(screen_uv: Vector2) -> void:
 	if not projectile_scene:
 		push_warning("SwatEmitter: No projectile_scene assigned")
 		return
-	if stamina and not stamina.spend_swat():
-		return
 
 	var viewport: Viewport = get_viewport()
 	var camera: Camera3D = viewport.get_camera_3d()
 	if camera == null:
-		return 
+		return
+	# Paid for only once the volley can fire.
+	if stamina and not stamina.spend_swat():
+		return
 
 	var screen_pos: Vector2 = screen_uv * viewport.get_visible_rect().size
 	var ray_origin: Vector3 = camera.project_ray_origin(screen_pos)

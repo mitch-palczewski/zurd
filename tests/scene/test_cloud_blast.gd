@@ -244,6 +244,23 @@ func test_no_zurds_come_during_the_calm() -> void:
 	check(came, "after the calm, the Threat sends Pursuit Zurds again")
 
 
+func test_provocations_during_the_calm_add_no_threat() -> void:
+	director.start_threat()
+	director.blast_calm_time = 0.5
+	var zurd := director.spawn_zurd(_ahead(80.0))
+	await wait_physics(1)
+	director.cloud_blast()
+	EventBus.zurd_stunned.emit(zurd)
+	EventBus.zurd_driven_off.emit(zurd)
+	EventBus.zurd_state_changed.emit(zurd, true)
+	(ship.get_node(^"LaunchMuzzle") as LaunchObjectComponent).launch_object(null)
+	check_equal(director.get_threat_score(), 0.0, "stuns, drive-offs, Zurds turning Hostile and launches add nothing during the calm")
+	check_equal(director.get_threat_level(), 0, "so no Zurd steals or attacks in it")
+	check(await wait_until(func() -> bool: return not director.is_post_blast_calm(), 2.0), "set-up: the calm ends")
+	EventBus.zurd_stunned.emit(zurd)
+	check(director.get_threat_score() > 0.0, "after it they count again")
+
+
 func test_a_second_blast_restarts_the_calm() -> void:
 	director.blast_calm_time = 1.0
 	director.cloud_blast()

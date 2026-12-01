@@ -288,6 +288,18 @@ func test_a_swat_spends_its_stamina() -> void:
 	check(stamina.swat_cost < stamina.launch_cost, "less than a launch")
 
 
+func test_a_swat_that_cannot_fire_costs_nothing() -> void:
+	var stamina := ship.stamina
+	stamina.recover_rate = 0.0
+	var volleys := _count_volleys()
+	ship.camera.clear_current(false)
+	EventBus.swat_requested.emit(Vector2(0.5, 0.5))
+	await wait_physics(1)
+	ship.camera.make_current()
+	check_equal(volleys[0], 0, "with no camera to aim from, a swat fires nothing")
+	check_equal(stamina.value, 0.0, "and costs nothing")
+
+
 func test_a_lockout_slows_swatting_but_doesnt_stop_it() -> void:
 	var stamina := ship.stamina
 	stamina.recover_rate = 0.0

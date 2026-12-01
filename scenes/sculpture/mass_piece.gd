@@ -27,12 +27,15 @@ var body_angular_damp: float = 0.0
 
 
 ## Remembers how [param body] was set up, so [method restore_body] can rebuild it later. The piece
-## takes over the body's catalog group meta ([constant ObjectCatalog.GROUP_META]).
+## takes over the body's catalog group meta ([constant ObjectCatalog.GROUP_META]) and its mark as an
+## object the players launched ([constant LaunchObjectComponent.LAUNCHED_META]).
 func capture_body(body: RigidBody3D) -> void:
 	parts = ObjectParts.of(body)
 	source_scene_path = body.scene_file_path
 	if body.has_meta(ObjectCatalog.GROUP_META):
 		set_meta(ObjectCatalog.GROUP_META, body.get_meta(ObjectCatalog.GROUP_META))
+	if body.has_meta(LaunchObjectComponent.LAUNCHED_META):
+		set_meta(LaunchObjectComponent.LAUNCHED_META, true)
 	body_gravity_scale = body.gravity_scale
 	body_linear_damp_mode = body.linear_damp_mode
 	body_linear_damp = body.linear_damp
@@ -41,10 +44,13 @@ func capture_body(body: RigidBody3D) -> void:
 
 
 ## Applies the settings saved by [method capture_body] to a fresh instance of the object, including
-## its parts, size and weight, so a combined object stays combined, and its catalog group.
+## its parts, size and weight, so a combined object stays combined, its catalog group, and its mark as
+## an object the players launched (so the sculpture it joins next gets the HUD's marker).
 func restore_body(body: RigidBody3D) -> void:
 	if has_meta(ObjectCatalog.GROUP_META):
 		body.set_meta(ObjectCatalog.GROUP_META, get_meta(ObjectCatalog.GROUP_META))
+	if has_meta(LaunchObjectComponent.LAUNCHED_META):
+		body.set_meta(LaunchObjectComponent.LAUNCHED_META, true)
 	body.gravity_scale = body_gravity_scale
 	body.linear_damp_mode = body_linear_damp_mode
 	body.linear_damp = body_linear_damp

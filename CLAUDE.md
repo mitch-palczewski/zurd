@@ -28,7 +28,7 @@ There is no CLI build for the game itself. The only NuGet package is `System.IO.
 2. Press **F5** (play main scene) or **F6** (play current scene).
 3. Main scene is `res://scenes/ui/loading_screen/boot.tscn` → main menu → world.
 
-**Tests** (`tests/`, see `tests/README.md`): one command runs them all headless in game mode (safe while the editor is open) in about half a minute, with the Godot 4.7.2 .NET *console* exe (not on PATH; it sits next to the editor exe):
+**Tests** (`tests/`, see `tests/README.md`): one command runs them all headless in game mode (safe while the editor is open) in about 3½ minutes, with the Godot 4.7.2 .NET *console* exe (not on PATH; it sits next to the editor exe):
 `<Godot console exe> --headless --fixed-fps 60 --path . -s res://tests/run_tests.gd > "$TEMP/zurd_tests.txt" 2>&1` — exit code 0 and `RESULT: PASS` when everything passed. Add `-- unit` or `-- test_<name>` to run some only. The tests never touch `user://`, and the run fails if a guarded file changed.
 
 Headless import check (only if a Godot binary is on PATH): `godot --headless --path . --quit`.

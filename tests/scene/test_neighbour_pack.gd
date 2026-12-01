@@ -69,6 +69,25 @@ func test_a_far_neighbour_pack_catches_up_out_of_view() -> void:
 	check(hidden, "out of view")
 
 
+func test_a_driven_off_member_is_left_out_of_the_catch_up() -> void:
+	var index := director.add_pack(Vector3(0.0, 100.0, 200.0))
+	var members: Array[Zurd] = []
+	for i in 3:
+		var zurd := director.spawn_zurd(Vector3(i * 10.0, 100.0, 200.0), director.grazer_role)
+		director.join_pack(zurd, index)
+		members.append(zurd)
+	director.set_neighbour_pack(index)
+	await wait_physics(2)
+	members[0].drive_off_swats = 1
+	members[0].take_swat(Vector3.RIGHT * 20.0)
+	check(members[0].is_driven_off(), "set-up: one member is driven off")
+	ship.global_position = Vector3(1200.0, 100.0, 0.0)
+	var caught_up := await wait_until(func() -> bool: return _flat(director.get_pack_center(index)) <= director.grazer_return_distance.y + 1.0, 2.0)
+	check(caught_up, "the pack still catches up")
+	check(_flat(members[1].global_position) <= director.grazer_return_distance.y + director.pack_radius + 5.0, "with the members that are around")
+	check(_flat(members[0].global_position) > director.neighbour_catch_up_distance, "but the driven-off one isn't moved: it rejoins once it's back")
+
+
 func test_other_packs_stay_on_the_disc() -> void:
 	var index := director.add_pack(Vector3(director.grazing_radius - 50.0, 100.0, 0.0))
 	ship.global_position = Vector3(director.grazing_radius + 1500.0, 100.0, 0.0)

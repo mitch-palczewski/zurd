@@ -1,7 +1,7 @@
 # Tests
 
 Automated checks of the game's rules: sculpture masses, the ship's flight, launching, the object
-catalog, controllers, graphics settings, loading and the project's files. They run headless in about half a minute.
+catalog, controllers, graphics settings, loading and the project's files. They run headless in about 3½ minutes.
 Run them before committing code changes; a failure means a rule changed, on purpose or not.
 
 ## Running

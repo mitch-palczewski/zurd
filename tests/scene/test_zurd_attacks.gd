@@ -50,6 +50,18 @@ func test_at_full_threat_a_hostile_zurd_steals_a_launch() -> void:
 	check(not thief.is_stealing(), "and stops stealing")
 
 
+func test_a_stunned_zurd_does_not_steal() -> void:
+	await _setup()
+	_set_threat(5)
+	var zurd := _hostile_zurd(Vector3(90.0, 10.0, -40.0))
+	await wait_physics(2)
+	zurd.drive_off_swats = 3
+	zurd.take_swat(Vector3.RIGHT * 20.0)
+	check(zurd.is_stunned(), "set-up: stunned")
+	_launch()
+	check(not zurd.is_stealing(), "a stunned Zurd can't go for a launch")
+
+
 func test_at_threat_0_launches_are_not_stolen() -> void:
 	await _setup()
 	var zurd := _hostile_zurd(Vector3(60.0, 0.0, -40.0))
@@ -209,6 +221,31 @@ func test_a_swat_stops_a_charge() -> void:
 	zurd.drive_off_swats = 3
 	zurd.take_swat(Vector3.RIGHT * 20.0)
 	check(not zurd.is_charging() and zurd.is_stunned(), "a swat stuns it and stops the charge")
+
+
+func test_a_ship_attack_gives_up_when_the_ship_gets_away() -> void:
+	await _setup()
+	_set_threat(5)
+	var charger := _hostile_zurd(Vector3(90.0, 0.0, -90.0), 0.0)
+	if not check(await wait_until(func() -> bool: return charger.is_charging(), 5.0), "set-up: charging"):
+		return
+	ship.global_position += Vector3(0.0, 0.0, -1000.0)
+	await wait_physics(2)
+	check(not charger.is_charging(), "a charger that loses sight of the ship gives up")
+	check_equal(director.get_ship_attacker_count(), 0, "and frees its place among the attackers")
+	await wait_seconds(1.0)
+	check(not charger.is_charging(), "then waits before trying again")
+
+
+func test_a_ship_attack_gives_up_after_a_while() -> void:
+	await _setup()
+	_set_threat(5)
+	var latcher := _hostile_zurd(Vector3(90.0, 0.0, -90.0), 1.0)
+	latcher.ship_attack_give_up_time = 0.3
+	if not check(await wait_until(func() -> bool: return latcher.is_attacking_ship(), 5.0), "set-up: going for the ship"):
+		return
+	var gave_up := await wait_until(func() -> bool: return not latcher.is_attacking_ship(), 1.0)
+	check(gave_up and not latcher.is_latched(), "one that hasn't reached the ship in ship_attack_give_up_time gives up")
 
 
 func test_at_threat_0_zurds_dont_charge() -> void:

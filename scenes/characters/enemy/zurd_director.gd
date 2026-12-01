@@ -444,15 +444,22 @@ func _is_spot_blocked(at: Vector3) -> bool:
 ## otherwise summon more reinforcements.
 func _on_zurd_state_changed(zurd: Node3D, hostile: bool) -> void:
 	if hostile and zurd is Zurd and not (zurd as Zurd).is_pursuit():
-		threat.add(threat.hostile_score)
+		_provoke(threat.hostile_score)
 
 
 func _on_zurd_stunned(_zurd: Node3D) -> void:
-	threat.add(threat.stun_score)
+	_provoke(threat.stun_score)
 
 
 func _on_zurd_driven_off(_zurd: Node3D) -> void:
-	threat.add(threat.driven_off_score)
+	_provoke(threat.driven_off_score)
+
+
+## Adds [param amount] to the Threat: a provocation. Ignored during the calm after a cloud's blast,
+## which promises no new threats.
+func _provoke(amount: float) -> void:
+	if threat and not is_post_blast_calm():
+		threat.add(amount)
 
 
 ## [param count] points spread evenly over the disc of [param radius] around [param center] (a
@@ -651,7 +658,7 @@ func _on_object_launched(obj: RigidBody3D) -> void:
 			zurd.on_launch_seen()
 			seen = true
 	if seen and threat:
-		threat.add(threat.launch_score)
+		_provoke(threat.launch_score)
 	_try_steal(obj, ship)
 
 
@@ -841,7 +848,8 @@ func _pick_neighbour_spot(pack: GrazerPack, ship_at: Vector3) -> Vector3:
 
 ## Keeps the neighbour pack [param index] near the ship: a roam spot the ship has left behind is
 ## dropped, and left more than [member neighbour_catch_up_distance] behind, with none of its members
-## in view or busy, the pack moves to a spot just out of view and drifts in from there.
+## in view or busy, the pack moves to a spot just out of view and drifts in from there. A driven-off
+## member stays where it is and rejoins the pack once it's back.
 func _keep_neighbour_near(index: int) -> void:
 	var ship := _get_ship()
 	if ship == null:
@@ -852,13 +860,16 @@ func _keep_neighbour_near(index: int) -> void:
 		pack.has_goal = false
 	if _flat_distance(pack.center, ship_at) <= neighbour_catch_up_distance:
 		return
-	var members := get_pack_members(index)
 	var camera := get_viewport().get_camera_3d()
-	for zurd in members:
+	var members: Array[Zurd] = []
+	for zurd in get_pack_members(index):
+		if zurd.is_driven_off():
+			continue
 		if camera and _is_near_view(camera, zurd.global_position):
 			return
 		if zurd.is_hostile or zurd.is_stunned() or zurd.get_target() != null:
 			return
+		members.append(zurd)
 	var at := find_hidden_spawn(grazer_return_distance)
 	if not at.is_finite():
 		return

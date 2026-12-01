@@ -543,6 +543,7 @@ func _combine_into_piece(body: RigidBody3D, piece: MassPiece) -> void:
 	_apply_size(piece, old_size)
 	EventBus.objects_combined.emit(piece, body_parts.count())
 	if body.has_meta(LaunchObjectComponent.LAUNCHED_META):
+		piece.set_meta(LaunchObjectComponent.LAUNCHED_META, true)
 		mass.has_launched_object = true
 		EventBus.launched_object_joined.emit(mass)
 	_break_overlapped(piece, old_size)
@@ -561,6 +562,8 @@ func _combine_pieces(a: MassPiece, b: MassPiece) -> void:
 	var old_size := keep.parts.get_size()
 	var absorbed_parts := absorb.parts.count()
 	keep.parts.absorb(absorb.parts, combine_size_mode)
+	if absorb.has_meta(LaunchObjectComponent.LAUNCHED_META):
+		keep.set_meta(LaunchObjectComponent.LAUNCHED_META, true)
 	for neighbor in absorb.neighbors:
 		keep.link(neighbor)
 	_became_this_batch[absorb] = keep

@@ -75,6 +75,10 @@ const CRUISE_GROUND_CHECK := 0.5
 ## A Hostile Zurd with nothing to eat that can see the ship may attack it (plan
 ## 2026-11-28-final-thieves-duelists): every this many seconds it tries, with a chance of the Threat factor.
 @export var ship_attack_roll_interval: float = 2.0
+## Seconds it keeps going for the ship, to latch on or charge, before it gives up; it gives up at once
+## when it loses sight of the ship. Then it waits its cooldown. Without it a Zurd slower than the ship
+## could chase it across the map (plan 2026-12-01-pre-merge-prune).
+@export var ship_attack_give_up_time: float = 8.0
 ## The chance an attack is a latch (Thieves) rather than a charge (Duelists).
 @export_range(0.0, 1.0) var latch_chance: float = 0.5
 ## It latches on once it's this close to the ship (plus its own body radius).
@@ -275,6 +279,8 @@ var _latch_left: float = 0.0
 var _bump_left: float = 0.0
 var _ship_roll_left: float = 0.0
 var _ship_attack_wait: float = 0.0
+## Seconds it has been going for the ship, to latch on or charge.
+var _attack_time: float = 0.0
 ## The Threat factor it last followed (see [method _follow_threat]).
 var _threat_seen: float = 0.0
 ## Ship charge: charging, bouncing back after a bump, and seconds before it may attack again.
@@ -677,10 +683,11 @@ func catch_object(obj: RigidBody3D) -> void:
 		director.claim(self, obj, true)
 
 
-## True when it may steal a launch: Hostile, not driven off or latched onto the ship, and not
+## True when it may steal a launch: Hostile, not driven off, stunned or latched onto the ship, and not
 ## already eating something thrown to it.
 func can_steal() -> bool:
-	return is_hostile and not is_driven_off() and not _latched and not ObjectTracker.is_trackable(_caught)
+	return (is_hostile and not is_driven_off() and not is_stunned() and not _latched
+			and not ObjectTracker.is_trackable(_caught))
 
 
 ## Steals the freshly launched [param obj] (plan 2026-11-28-tougher-zurds-variants, Blend 1): it
@@ -736,6 +743,7 @@ func _update_ship_attack(delta: float) -> void:
 		_ship_attack = true
 	else:
 		_charging = true
+	_attack_time = 0.0
 
 
 ## Flies at the ship at its hunting speed, carried along with it, and latches on once close.
@@ -747,6 +755,10 @@ func _process_ship_attack(delta: float) -> void:
 		return
 	if global_position.distance_to(ship.global_position) <= latch_distance + get_body_radius():
 		_latch(ship)
+		return
+	if _gives_up_on(ship, delta):
+		_end_ship_attack()
+		_process_home(delta)
 		return
 	movement_component.process_fly_to(self, ship.global_position, get_hunting_speed(), delta, ship.velocity)
 
@@ -832,7 +844,18 @@ func _process_charge(delta: float) -> void:
 		_bouncing_back = true
 		_charge_wait = charge_cooldown
 		return
+	if _gives_up_on(ship, delta):
+		_end_charge()
+		_process_home(delta)
+		return
 	movement_component.process_fly_to(self, ship.global_position, get_hunting_speed(), delta, ship.velocity)
+
+
+## True when it should give up going for [param ship]: it has lost sight of the ship, or has been at it
+## for [member ship_attack_give_up_time].
+func _gives_up_on(ship: Node3D, delta: float) -> bool:
+	_attack_time += delta
+	return _attack_time >= ship_attack_give_up_time or not can_see(ship.global_position)
 
 
 ## Stops a charge or a bounce back; a stopped charge still waits its cooldown.

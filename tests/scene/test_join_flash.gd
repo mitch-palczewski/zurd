@@ -2,8 +2,9 @@ extends "res://tests/test_case.gd"
 
 ## Join feedback (plan 2026-11-25-fewer-hostiles-and-fuse-flash): when an object the players launched
 ## joins a sculpture, by fusing on or by combining with a matching piece, the whole sculpture flashes
-## yellow for a moment. Objects that weren't launched (knocked loose, spawned) join without it. The
-## world has no terrain.
+## yellow for a moment. Objects the players didn't launch join without it; one they launched keeps
+## its mark when it's knocked loose (plan 2026-12-01-pre-merge-prune), so it flashes again if it
+## rejoins. The world has no terrain.
 
 const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
 const OTHER := "res://scenes/objects/rigid/GEO_Stock_06_rigid.tscn"
