@@ -1,6 +1,6 @@
 extends Node
 
-## The difficulty the next world starts at (plan claude/plans/2026-12-01-difficulty-setting-plan.md):
+## The difficulty the next world starts at (plan claude/plans/archive/2026-12-01-difficulty-setting-plan.md):
 ## Peaceful, Easy, Normal or Hard, chosen on the main menu. It turns the Zurds' intensity down or up;
 ## Normal is the game as built and changes nothing. Each level's numbers are a [DifficultyLevel] in
 ## data/difficulty/; the [ZurdDirector] takes them when a world starts, so a running world keeps its
