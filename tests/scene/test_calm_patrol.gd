@@ -1,9 +1,8 @@
 extends "res://tests/test_case.gd"
 
 ## Calm patrols (plan 2026-11-28-strafe-and-calm-patrol): while the world is calm (Threat 0, no Zurd
-## Hostile), Grazer packs roam the whole grazing disc and smell loose objects farther away, and
-## Passive bites are slower. The world has no terrain; the ship
-## hovers at a height of 100 m.
+## Hostile), Grazer packs roam the whole grazing disc and smell loose objects farther away. The world
+## has no terrain; the ship hovers at a height of 100 m.
 
 const OTHER := "res://scenes/objects/rigid/GEO_Stock_06_rigid.tscn"
 
@@ -69,14 +68,4 @@ func test_calm_packs_smell_food_farther_away() -> void:
 	director._sniff(pack, loose)
 	check(not pack.smells_food, "but not once the calm is over")
 
-
-func test_calm_passive_bites_are_slower() -> void:
-	var zurd := director.spawn_zurd(ship.global_position + Vector3(300.0, 0.0, 0.0))
-	await wait_physics(1)
-	check_equal(zurd.get_passive_eat_time(), zurd.calm_eat_time, "while calm a Passive bite takes calm_eat_time")
-	var hostile := director.spawn_zurd(ship.global_position + Vector3(-300.0, 0.0, 0.0))
-	await wait_physics(1)
-	hostile.anger.value = 1.0
-	hostile.set_hostile(true)
-	check_equal(zurd.get_passive_eat_time(), zurd.passive_eat_time, "with a Zurd Hostile elsewhere it's back to passive_eat_time")
 

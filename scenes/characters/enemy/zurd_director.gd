@@ -631,7 +631,7 @@ func get_pack_members(index: int) -> Array[Zurd]:
 
 
 ## True while the world is calm (plan 2026-11-28-strafe-and-calm-patrol): the Threat is at 0 and no Zurd
-## is Hostile. Then packs patrol the whole grazing disc and Passive Zurds eat slowly.
+## is Hostile. Then packs patrol the whole grazing disc.
 func is_world_calm() -> bool:
 	if get_threat_level() > 0:
 		return false

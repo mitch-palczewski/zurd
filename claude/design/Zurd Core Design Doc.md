@@ -473,3 +473,9 @@ and its plans.
 - **Dodging** (a branch feature, plan `2026-11-28-tougher-zurds-variants`) was cut: a bold Zurd
   darting out of a swat volley's path reads to players as a miss, so it added code they wouldn't
   notice.
+- **Slower bites while the world is calm** (`calm_eat_time`, 5 s against 3 s) were cut.
+  **For the facial expressions:** how long a bite takes is what an eating expression has to match, so
+  build the animation against the bite times, and bring back a calm bite time then if it helps. Today
+  a Passive bite takes `passive_eat_time` (3 s); a Hostile one the mouth's `eat_duration` (3 s),
+  falling to `full_threat_bite_time` (1.75 s) at Threat 5; food thrown to a Zurd goes 4× faster than a
+  Hostile bite (`catch_eat_speed`).

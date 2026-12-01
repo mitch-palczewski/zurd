@@ -49,9 +49,6 @@ const CRUISE_GROUND_CHECK := 0.5
 @export_group("Passive")
 ## Seconds a Passive Zurd takes to eat a bite (a Hostile one takes the mouth's eat_duration).
 @export var passive_eat_time: float = 3.0
-## Seconds a Passive bite takes while the world is calm (Threat 0, no Zurd Hostile): calm Zurds eat
-## slowly as they patrol (plan 2026-11-28-strafe-and-calm-patrol).
-@export var calm_eat_time: float = 5.0
 ## A Passive Zurd grazes every loose object it sees once the object has been loose this long (plan
 ## 2026-11-28-detach-grazing-markers-strafe), so fresh launches have time to join a sculpture.
 @export var graze_delay: float = 20.0
@@ -390,12 +387,6 @@ func get_speed_factor() -> float:
 	return pow(size, -size_slowdown)
 
 
-## How long a Passive bite takes: [member calm_eat_time] while the world is calm, else
-## [member passive_eat_time].
-func get_passive_eat_time() -> float:
-	return calm_eat_time if director and director.is_world_calm() else passive_eat_time
-
-
 ## The director's Threat factor: 0 at Threat 0 (and with no director), 1 at Threat 5.
 func get_threat_factor() -> float:
 	return director.get_threat_factor() if director else 0.0
@@ -509,7 +500,7 @@ func _physics_process(delta: float) -> void:
 		_update_ship_attack(delta)
 
 	var caught := _target != null and _target == _caught
-	var eat_speed := mouth_component.eat_duration / maxf(get_passive_eat_time(), 0.01)
+	var eat_speed := mouth_component.eat_duration / maxf(passive_eat_time, 0.01)
 	if caught:
 		eat_speed = catch_eat_speed
 	elif is_hostile:
