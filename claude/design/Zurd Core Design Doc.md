@@ -452,7 +452,7 @@ all tunable:
 ### 12.9 Pre-merge prune (2026-12-01)
 
 Before the EK test branch (`tinker/pursuit-zurds`) was merged into `main`, what it had left behind
-was cut (`claude/plans/2026-12-01-pre-merge-prune-plan.md`). The branch's own additions (the Threat
+was cut (`claude/plans/archive/2026-12-01-pre-merge-prune-plan.md`). The branch's own additions (the Threat
 Level, Pursuit Zurds, ship attacks, the cloud blast, grazing, detaching) are described in CLAUDE.md
 and its plans.
 - **Greed** (12.3) is gone. Calm Zurds graze every object that has been loose for 20 s, so a calm
