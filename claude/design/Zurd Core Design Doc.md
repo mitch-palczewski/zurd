@@ -363,7 +363,7 @@ A bigger Zurd is **a little slower** and **takes more swats** to drive off.
 
 ### 12.6 As built (2.0, 2026-11-17)
 
-Iteration 2.0 is built (`claude/plans/2026-11-17-zurd-personality-plan.md`). Starting values, all
+Iteration 2.0 is built (`claude/plans/archive/2026-11-17-zurd-personality-plan.md`). Starting values, all
 tunable:
 
 | What | Where | Value |
@@ -420,7 +420,7 @@ trickling in, and population growing with the mess.
 
 ### 12.8 As built (2.1, 2026-11-20)
 
-Iteration 2.1 is built (`claude/plans/2026-11-20-zurd-growth-and-packs-plan.md`). Starting values,
+Iteration 2.1 is built (`claude/plans/archive/2026-11-20-zurd-growth-and-packs-plan.md`). Starting values,
 all tunable:
 
 | What | Where | Value |
