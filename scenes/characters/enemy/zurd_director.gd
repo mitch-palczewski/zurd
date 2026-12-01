@@ -148,9 +148,6 @@ class GrazerPack:
 @export_group("Testing")
 ## Shows the testing HUD (the Zurds nearest the ship and their anger), for playtests.
 @export var show_testing_hud: bool = true
-## Also shows an anger bar over each Zurd. Off: a Zurd's colour shows its anger (plan
-## 2026-11-25-zurd-colour-only).
-@export var show_anger_bars: bool = false
 @export var testing_hud_scene: PackedScene
 
 var _rng := RandomNumberGenerator.new()

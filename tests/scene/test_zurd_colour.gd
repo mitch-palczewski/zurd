@@ -1,8 +1,8 @@
 extends "res://tests/test_case.gd"
 
-## Colour shows behaviour (plan 2026-11-25-zurd-colour-only): a Zurd's colour says what it's doing and
-## there's no anger bar over it; the ship's bottom pulses red while launching is locked out. The world
-## has no terrain. The ship hovers at 100 m.
+## Colour shows behaviour (plan 2026-11-25-zurd-colour-only): a Zurd's colour says what it's doing;
+## the ship's bottom pulses red while launching is locked out. The world has no terrain. The ship
+## hovers at 100 m.
 
 var world: Node3D
 var director: ZurdDirector
@@ -17,12 +17,11 @@ func before_each() -> void:
 	await wait_physics(2)
 
 
-func test_a_calm_zurd_has_no_colour_and_no_anger_bar() -> void:
+func test_a_calm_zurd_has_no_colour() -> void:
 	var zurd := _spawn()
 	await wait_physics(2)
 	check_equal(zurd.get_look_color().a, 0.0, "a calm Zurd has no colour")
 	check(zurd.body_mesh.material_overlay == null, "and no overlay")
-	check(zurd.find_child("AngerBar", true, false) == null, "and no anger bar over it")
 
 
 func test_the_role_does_not_colour_a_zurd() -> void:

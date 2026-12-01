@@ -19,11 +19,6 @@ extends CharacterBody3D
 ## [method knock_away]).
 
 const GROUP := &"zurds"
-## Testing anger bar: seconds between redraws, how many redraws back its rising or falling arrow
-## compares with, and its length.
-const ANGER_BAR_INTERVAL := 0.25
-const ANGER_BAR_TREND_STEPS := 3
-const ANGER_BAR_CELLS := 8
 ## Seconds between checks of the ground under a Shadow or Pursuit Zurd's spot.
 const CRUISE_GROUND_CHECK := 0.5
 
@@ -320,17 +315,12 @@ var _base_radii: Dictionary[CollisionShape3D, float] = {}
 var _base_positions: Dictionary[Node3D, Vector3] = {}
 var _base_mesh_scale: Vector3 = Vector3.ONE
 var _body_shape: CollisionShape3D
-## Testing: the anger bar over it, its redraw timer and its anger at the last redraws.
-var _anger_bar: Label3D
-var _anger_bar_timer: float = 0.0
-var _anger_history: Array[float] = []
 
 
 func _ready() -> void:
 	add_to_group(GROUP)
 	_look_material = _make_tint(Color(1.0, 1.0, 1.0, 0.0))
 	_capture_parts()
-	_make_anger_bar()
 	if hit_area:
 		hit_area.body_entered.connect(_on_hit_area_body_entered)
 	EventBus.object_eaten.connect(_on_object_eaten)
@@ -493,7 +483,6 @@ func _physics_process(delta: float) -> void:
 	anger.update(delta)
 	_update_hostility()
 	_report_anger()
-	_update_anger_bar(delta)
 	_update_view(delta)
 	_update_look()
 
@@ -1386,61 +1375,6 @@ func _make_tint(color: Color) -> StandardMaterial3D:
 func _update_health_bar() -> void:
 	if health_label:
 		health_label.text = "■".repeat(swats) + "□".repeat(maxi(drive_off_swats - swats, 0))
-
-
-## Testing: a bar over the Zurd showing its anger, so playtesters see which Zurds are heating up
-## (Zurd Core Design Doc §12.7). Only while the director's show_anger_bars is on. It keeps its size on
-## screen at any distance, and hides far away.
-func _make_anger_bar() -> void:
-	if director == null or not director.show_anger_bars:
-		return
-	_anger_bar = Label3D.new()
-	_anger_bar.name = "AngerBar"
-	_anger_bar.position = Vector3(0.0, 8.0, 0.0)
-	_anger_bar.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_anger_bar.fixed_size = true
-	_anger_bar.pixel_size = 0.0008
-	_anger_bar.font_size = 32
-	_anger_bar.outline_size = 8
-	_anger_bar.outline_modulate = Color(0.0, 0.0, 0.0, 0.6)
-	_anger_bar.visibility_range_end = 800.0
-	_anger_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_anger_bar)
-	_base_positions[_anger_bar] = _anger_bar.position
-
-
-## Redraws the anger bar: filled to its anger, green through yellow to red at the hostile threshold
-## (red while Hostile), with arrows while it's rising or falling.
-func _update_anger_bar(delta: float) -> void:
-	if _anger_bar == null:
-		return
-	_anger_bar_timer -= delta
-	if _anger_bar_timer > 0.0:
-		return
-	_anger_bar_timer = ANGER_BAR_INTERVAL
-	_anger_history.append(anger.value)
-	if _anger_history.size() > ANGER_BAR_TREND_STEPS + 1:
-		_anger_history.pop_front()
-	var change := anger.value - _anger_history[0]
-	var filled := clampi(roundi(anger.value * ANGER_BAR_CELLS), 0, ANGER_BAR_CELLS)
-	var bar := "█".repeat(filled) + "░".repeat(ANGER_BAR_CELLS - filled)
-	# An arrow on each side keeps the bar centred over the Zurd.
-	if change > 0.005:
-		bar = "▲ %s ▲" % bar
-	elif change < -0.005:
-		bar = "▼ %s ▼" % bar
-	_anger_bar.text = bar
-	_anger_bar.modulate = _get_anger_color()
-
-
-func _get_anger_color() -> Color:
-	var hot := Color(1.0, 0.2, 0.15)
-	if is_hostile:
-		return hot
-	var calm := Color(0.35, 1.0, 0.35)
-	var warm := Color(1.0, 0.9, 0.25)
-	var heat := clampf(anger.value / maxf(anger.hostile_threshold, 0.01), 0.0, 1.0)
-	return calm.lerp(warm, heat * 2.0) if heat < 0.5 else warm.lerp(hot, heat * 2.0 - 1.0)
 
 
 ## Only a fast object counts as thrown to it: food the Zurd flies into is slow.

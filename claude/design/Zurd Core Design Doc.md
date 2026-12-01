@@ -432,7 +432,7 @@ all tunable:
 | Packs | `ZurdDirector` | 3 packs of 5, spread over the 1500 m disc at the start; Grazers wander within 60 m of the pack's middle; Hostile ones hunt within 250 m of it; a pack smells loose objects 600 m out and moves at 8 m/s; packs keep about 400 m apart |
 | Growth | `Zurd` | +0.1 per part eaten, up to 4.5×; speeds × size^−0.3; +1 swat per +1.0 grown (not for timid Zurds); each starts at 0.9–1.1× (the role's `body`) |
 | Cloud chase | `Zurd` | 15 s at 50 m/s (6 s at first; longer after a request on 2026-11-20); anger falls to the calm threshold (0.3); a bounce lasts 0.8 s at 25 m/s, spinning 12 rad/s |
-| Anger bars | `Zurd`, while the testing HUD is on | 8 cells over each Zurd: green, yellow, then red at the hostile threshold (red while Hostile); arrows while it's rising or falling; the same size on screen at any distance, hidden past 800 m |
+| Anger bars (removed 2026-12-01, 12.9) | `Zurd`, while the testing HUD is on | 8 cells over each Zurd: green, yellow, then red at the hostile threshold (red while Hostile); arrows while it's rising or falling; the same size on screen at any distance, hidden past 800 m |
 
 **How it plays out:**
 - **Shadows move with the ship.** A Shadow's spot moves with the ship, so it carries the ship's
@@ -468,3 +468,5 @@ and its plans.
 - **The cloud chase** (12.5) is gone. The branch's cloud blast replaced it: a new cloud knocks the
   Zurds near the ship away and gives the players a calm, so the chase only ran in tests that turned
   the blast off.
+- **The anger bars** (12.8) are gone. Since the branch a Zurd's colour shows its anger (plan
+  `2026-11-25-zurd-colour-only`), and the bars were already switched off.
