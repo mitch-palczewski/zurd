@@ -1,37 +1,35 @@
 class_name LaunchStation
 extends Node
 
-## One launch button or launch station (Ship-Controls Design Doc §5.3, Launch-Station Design Doc §3).
-## It fires through the ship's shared [LaunchObjectComponent] from its own side, paying for each launch
-## from the ship's [LaunchStamina]. A button with a [member selection_station] fires that station's
-## selection, so what's shown is always what launches.
+## The ship's launch station (Ship-Controls Design Doc §5.3, Launch-Station Design Doc §3): since
+## 2026-12-01 its button is the ship's one launch (plan 2026-12-01-pre-merge-prune). It fires through the
+## ship's [LaunchObjectComponent], paying for each launch from the ship's [LaunchStamina].
 ##
-## A station with previous / next actions holds the ship's selection, shown at all times on its
-## [LaunchPreview] (plan 2026-11-27-pedestal-lock):
+## With previous / next actions it holds the ship's selection, shown at all times on its
+## [LaunchPreview] (plan 2026-11-27-pedestal-lock), so what's shown is always what launches:
 ## - Random (the default): the pedestal shows the next object, rolled at random. A launch fires it, then
 ##   a new one is rolled.
 ## - Locked: holding previous or next for [member lock_hold_time] locks in the shown object, and every
-##   launch fires it. Holding again unlocks, back to Random (plan 2026-11-28-step-hold-lock). Launch
-##   buttons only launch.
+##   launch fires it. Holding again unlocks, back to Random (plan 2026-11-28-step-hold-lock). The
+##   launch button only launches.
 ## - Previous / next step from the shown object through the catalog, wrapping, when released (a hold
 ##   that toggled the lock doesn't step). Unlocked, the stepped-to object fires once and Random carries
 ##   on; locked, it becomes the locked object.
 
-@export var station_id: StringName = &"pilot"
+## Names this station in [signal EventBus.launch_selection_changed].
+@export var station_id: StringName = &"launch_station"
 @export var launcher: LaunchObjectComponent
 ## The bar each launch is paid from. Empty: launches are free.
 @export var stamina: LaunchStamina
-## Sideways offset of this station's launch point and pedestal from the middle of the ship, matching
-## the side the station stands on in the room. Positive is right.
+## Sideways offset of the launch point from the middle of the ship. Positive is right. Launches leave
+## from the middle; the pedestal is placed in the ship scene, on the station's side of the room.
 @export var side_offset: float = 0.0
 ## Shows the selection. Optional: a station without one still selects, it just shows nothing.
 @export var preview: LaunchPreview
-## The station whose selection this button fires. Empty: its own.
-@export var selection_station: LaunchStation
 
 @export_group("Input")
-@export var fire_action: StringName = &"ship_launch"
-## Leave both selection actions empty for a button that doesn't choose.
+@export var fire_action: StringName = &"launch_station_fire"
+## Leave both selection actions empty for a button that doesn't choose: it launches random objects.
 @export var prev_action: StringName = &""
 @export var next_action: StringName = &""
 
@@ -58,8 +56,6 @@ func _ready() -> void:
 	for action: StringName in [fire_action, prev_action, next_action]:
 		if action != &"" and not InputMap.has_action(action):
 			push_error("LaunchStation '%s': input action '%s' does not exist." % [station_id, action])
-	if preview:
-		preview.position.x = side_offset
 	if has_selection() and launcher:
 		selected_index = launcher.pick_random_index()
 		_show_selection()
@@ -74,9 +70,8 @@ func _process(delta: float) -> void:
 
 	if _is_just_pressed(fire_action) and (stamina == null or stamina.spend()):
 		launcher.launch_object(get_launch_scene(), side_offset)
-		var owner_station := _get_owner_station()
-		if owner_station.has_selection():
-			owner_station.on_launched()
+		if has_selection():
+			on_launched()
 
 
 ## True when this station holds a selection of its own.
@@ -87,8 +82,6 @@ func has_selection() -> bool:
 ## The shown object's scene: what the next launch fires. Null when there's no selection (a random
 ## object) or the catalog is empty.
 func get_selected_scene() -> PackedScene:
-	if selection_station:
-		return selection_station.get_selected_scene()
 	if not has_selection() or not launcher:
 		return null
 	if selected_index < 0 or selected_index >= launcher.get_object_count():
@@ -156,10 +149,6 @@ func _update_step_hold(delta: float) -> void:
 	if not _step_hold_used:
 		step(_step_held)
 	_step_held = 0
-
-
-func _get_owner_station() -> LaunchStation:
-	return selection_station if selection_station else self
 
 
 func _show_selection() -> void:

@@ -22,7 +22,6 @@ const STEPS := [
 	[&"ship_strafe_right", "Strafe right", "Pull the control that should STRAFE RIGHT (left trigger)."],
 	[&"ship_rise", "Up button", "Press the pilot's UP button."],
 	[&"ship_sink", "Down button", "Press the pilot's DOWN button."],
-	[&"ship_launch", "Pilot launch", "Press the pilot's LAUNCH button."],
 	[&"ship_swat_ahead", "Swat", "Press the button that should SWAT straight ahead."],
 	[&"launch_station_prev", "Station previous", "Press the launch station's PREVIOUS button (small, left)."],
 	[&"launch_station_fire", "Station launch", "Press the launch station's big LAUNCH button."],

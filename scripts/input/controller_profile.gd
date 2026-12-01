@@ -17,7 +17,6 @@ const ACTIONS: Array[StringName] = [
 	&"ship_strafe_right",
 	&"ship_rise",
 	&"ship_sink",
-	&"ship_launch",
 	&"ship_swat_ahead",
 	&"launch_station_prev",
 	&"launch_station_fire",
@@ -54,12 +53,11 @@ static func create_built_in() -> Array[ControllerProfile]:
 		&"ship_strafe_right": [axis(JOY_AXIS_TRIGGER_LEFT, 1.0)],
 		&"ship_rise": [button(JOY_BUTTON_Y)],
 		&"ship_sink": [button(JOY_BUTTON_B)],
-		&"ship_launch": [button(JOY_BUTTON_X)],
 		&"ship_swat_ahead": [button(JOY_BUTTON_A)],
 		# With the triggers strafing, RB steps up the object list and LB down.
 		&"launch_station_prev": [button(JOY_BUTTON_LEFT_SHOULDER)],
-		# X launches for both players on this layout, and one press must fire only one object.
-		&"launch_station_fire": [],
+		# X launches: the launch station is the one launch (plan 2026-12-01-pre-merge-prune).
+		&"launch_station_fire": [button(JOY_BUTTON_X)],
 		&"launch_station_next": [button(JOY_BUTTON_RIGHT_SHOULDER)],
 	}
 	return [

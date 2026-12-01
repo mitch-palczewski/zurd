@@ -116,7 +116,10 @@ func test_a_floating_ship_turns_and_orbits_near_its_spot() -> void:
 func test_any_control_ends_the_float() -> void:
 	flight.float_delay = 0.2
 	flight.float_blend_in = 0.1
-	for action in PlayerFlightController.CONTROLS:
+	var controls := PlayerFlightController.get_controls()
+	check(ControllerProfile.ACTIONS.all(func(action: StringName) -> bool: return controls.has(action)) and controls.has(&"ship_swat"),
+			"every controller action, and the mouse swat, counts as playing")
+	for action in controls:
 		await wait_until(func() -> bool: return is_equal_approx(flight.float_amount, 1.0), 2.0)
 		check(flight.is_floating(), "set-up: floating before %s" % action)
 		hold(action)

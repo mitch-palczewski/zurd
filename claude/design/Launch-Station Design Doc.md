@@ -8,6 +8,8 @@ A launch station is a panel of three buttons: one big **Launch** button and two 
 
 So a guest who only hits the big button still plays: they launch random objects. A guest who finds the small buttons gets to choose. Nothing has to be explained.
 
+> **Update 2026-12-01 (plan `2026-12-01-pre-merge-prune`):** the station is the ship's one launch button; the pilot launch was removed. Its pedestal always shows the next object: random by default, stepped by Previous / Next on release, and locked or unlocked by holding either for 0.8 s (plans `2026-11-27-pedestal-lock`, `2026-11-28-step-hold-lock`). There is no hide timer. Launches leave from the middle of the ship; the pedestal stays on the station's side. Launch stamina replaced the cooldown (plan `2026-11-23-launch-stamina`). The sections below still describe the first build.
+
 This doc covers the station's buttons, the preview pedestal (the station's part of the HUD), and where its launches leave the ship. It replaces the "selected-object display" planned in the Ship-Controls Design Doc (§5.3) and changes where station launches start (Ship-Controls §2, §5.3). The pilot station, flight and launch physics stay as that doc describes.
 
 Items marked **(later)** are part of the design but not the first build (see section 8).

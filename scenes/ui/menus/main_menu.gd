@@ -7,9 +7,8 @@ const CONTROL_LINES := [
 	["turn left / right", &"ship_turn_left", &"ship_turn_right"],
 	["strafe left / right", &"ship_strafe_left", &"ship_strafe_right"],
 	["rise / sink", &"ship_rise", &"ship_sink"],
-	["launch random object", &"ship_launch"],
-	["choose object (launch station)", &"launch_station_prev", &"launch_station_next"],
-	["launch chosen or random object (launch station)", &"launch_station_fire"],
+	["launch shown object", &"launch_station_fire"],
+	["choose object (hold to lock it)", &"launch_station_prev", &"launch_station_next"],
 	["swat zurd (at cursor / straight ahead)", &"ship_swat", &"ship_swat_ahead"],
 	["show frame rate", &"toggle_fps"],
 ]

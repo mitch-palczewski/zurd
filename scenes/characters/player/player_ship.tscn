@@ -81,26 +81,18 @@ lockout_mesh = NodePath("../Cockpit/Interior/ShipBottom")
 
 [node name="Stations" type="Node" parent="." unique_id=1520389471]
 
-[node name="PilotLaunch" type="Node" parent="Stations" unique_id=905723418 node_paths=PackedStringArray("launcher", "stamina", "selection_station")]
-script = ExtResource("8_lstat")
-launcher = NodePath("../../LaunchMuzzle")
-stamina = NodePath("../../LaunchStamina")
-selection_station = NodePath("../StationLaunch")
-
 [node name="StationLaunch" type="Node" parent="Stations" unique_id=1688204937 node_paths=PackedStringArray("launcher", "stamina", "preview")]
 script = ExtResource("8_lstat")
 station_id = &"launch_station"
 launcher = NodePath("../../LaunchMuzzle")
 stamina = NodePath("../../LaunchStamina")
-side_offset = 0.6
 preview = NodePath("../../Cockpit/Interior/StationPreview")
-fire_action = &"launch_station_fire"
 prev_action = &"launch_station_prev"
 next_action = &"launch_station_next"
 
 [node name="PilotActivity" type="Node" parent="Stations" unique_id=437118052]
 script = ExtResource("9_sacti")
-actions = Array[StringName]([&"ship_forward", &"ship_reverse", &"ship_turn_left", &"ship_turn_right", &"ship_strafe_left", &"ship_strafe_right", &"ship_rise", &"ship_sink", &"ship_launch", &"ship_swat_ahead"])
+actions = Array[StringName]([&"ship_forward", &"ship_reverse", &"ship_turn_left", &"ship_turn_right", &"ship_strafe_left", &"ship_strafe_right", &"ship_rise", &"ship_sink", &"ship_swat_ahead"])
 
 [node name="LaunchStationActivity" type="Node" parent="Stations" unique_id=1290536614]
 script = ExtResource("9_sacti")

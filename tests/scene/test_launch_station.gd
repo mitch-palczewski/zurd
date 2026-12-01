@@ -1,14 +1,13 @@
 extends "res://tests/test_case.gd"
 
-## Launching (Ship-Controls Design Doc §5.3, §5.5, Launch-Station Design Doc): launch points, launch
-## speed and stop distance, what launched objects carry, the launch station's selection and preview
-## timing, launch stamina, and station activity. The world has no terrain and the ship hovers high, so
-## launched objects fly free.
+## Launching (Ship-Controls Design Doc §5.3, §5.5, Launch-Station Design Doc): the one launch button and
+## where it launches from, launch speed and stop distance, what launched objects carry, the launch
+## station's selection (random, stepping, the lock), launch stamina, and station activity. The world
+## has no terrain and the ship hovers high, so launched objects fly free.
 
 var world: Node3D
 var ship: PlayerShip
 var launcher: LaunchObjectComponent
-var pilot: LaunchStation
 var station: LaunchStation
 ## Every launch_selection_changed emission: [station id, scene].
 var selections: Array
@@ -22,7 +21,6 @@ func before_each() -> void:
 	ship = get_ship(world)
 	ship.global_position = Vector3(0.0, 100.0, 0.0)
 	launcher = ship.get_node(^"LaunchMuzzle")
-	pilot = ship.get_node(^"Stations/PilotLaunch")
 	station = ship.get_node(^"Stations/StationLaunch")
 	launched = []
 	listen(EventBus.spawn_requested, func(node: Node3D) -> void:
@@ -37,7 +35,6 @@ func test_starts_random_showing_the_next_object() -> void:
 	check(selections.is_empty(), "no launch_selection_changed at startup")
 	check(not station.is_locked, "the selection starts unlocked (random)")
 	check(station.get_launch_scene() != null, "the next object is already rolled")
-	check(pilot.get_launch_scene() == station.get_launch_scene(), "both buttons fire it")
 	check(station.preview.pedestal.visible, "the pedestal is up")
 	check(station.preview.get_shown_scene() == station.get_launch_scene(), "showing that object, never a ?")
 	check(not station.preview.is_lock_shown(), "with no lock sign")
@@ -48,7 +45,7 @@ func test_random_launches_fire_the_shown_object_then_roll_a_new_one() -> void:
 	for i in 3:
 		var shown := station.get_launch_scene()
 		var rolls := selections.size()
-		await tap(pilot.fire_action if i % 2 == 0 else station.fire_action)
+		await tap(station.fire_action)
 		if not check_equal(launched.size(), i + 1, "one object per press"):
 			return
 		check_equal(launched[i][0].scene_file_path, shown.resource_path, "launch %d fires the shown object" % i)
@@ -57,17 +54,22 @@ func test_random_launches_fire_the_shown_object_then_roll_a_new_one() -> void:
 	check(not station.is_locked, "short presses never lock")
 
 
-func test_each_button_launches_from_its_side() -> void:
-	await tap(pilot.fire_action)
+func test_the_station_is_the_one_launch_and_fires_from_the_middle() -> void:
+	var stations := ship.get_node(^"Stations").get_children().filter(func(node: Node) -> bool: return node is LaunchStation)
+	check_equal(stations.size(), 1, "the launch station is the ship's one launch button")
+	check(not InputMap.has_action(&"ship_launch"), "the pilot launch is gone")
+	var keys := InputMap.action_get_events(station.fire_action).filter(func(event: InputEvent) -> bool: return event is InputEventKey).map(
+			func(event: InputEventKey) -> Key: return event.physical_keycode)
+	check(keys.has(KEY_SPACE) and keys.has(KEY_K), "Space and K both launch")
 	await tap(station.fire_action)
-	if not check_equal(launched.size(), 2, "one object per press"):
+	if not check_equal(launched.size(), 1, "one object per press"):
 		return
-	check_near(launched[0][1].x, pilot.side_offset, 0.001, "the pilot's button launches from the middle")
-	check_near(launched[1][1].x, station.side_offset, 0.001, "the launch station launches from its own side")
+	check_near(launched[0][1].x, 0.0, 0.001, "it launches from the middle of the ship")
+	check(station.preview.position.x > 0.1, "while its pedestal stays on the station's side, to the right")
 
 
 func test_launch_speed_and_stop_distance() -> void:
-	await tap(pilot.fire_action)
+	await tap(station.fire_action)
 	if not check_equal(launched.size(), 1, "one object launched"):
 		return
 	var body: RigidBody3D = launched[0][0]
@@ -84,7 +86,7 @@ func test_launch_speed_and_stop_distance() -> void:
 
 
 func test_launched_objects_are_tracked_grouped_and_clear_the_ship() -> void:
-	await tap(pilot.fire_action)
+	await tap(station.fire_action)
 	if not check_equal(launched.size(), 1, "one object launched"):
 		return
 	var body: RigidBody3D = launched[0][0]
@@ -116,7 +118,7 @@ func test_stepping_goes_from_the_shown_object_and_wraps() -> void:
 func test_unlocked_a_stepped_object_fires_once_then_random_resumes() -> void:
 	await _tap_step(station.next_action)
 	var chosen := station.get_launch_scene()
-	await tap(pilot.fire_action)
+	await tap(station.fire_action)
 	if not check_equal(launched.size(), 1, "one launch"):
 		return
 	check_equal(launched[0][0].scene_file_path, chosen.resource_path, "the stepped-to object fires")
@@ -124,7 +126,7 @@ func test_unlocked_a_stepped_object_fires_once_then_random_resumes() -> void:
 	# The next object is a fresh roll: launch a few and check they follow the pedestal, not the choice.
 	for i in 3:
 		var shown := station.get_launch_scene()
-		await tap(pilot.fire_action)
+		await tap(station.fire_action)
 		check_equal(launched[-1][0].scene_file_path, shown.resource_path, "later launches fire what's shown (%d)" % i)
 
 
@@ -147,7 +149,7 @@ func test_holding_a_step_button_locks_the_shown_object() -> void:
 	await wait_frames(3)
 	check_equal(station.selected_index, index, "and the release doesn't step")
 	for i in 3:
-		await tap(station.fire_action if i % 2 == 0 else pilot.fire_action)
+		await tap(station.fire_action)
 	check_equal(launched.size(), 3, "set-up: three launches")
 	for i in launched.size():
 		check_equal(launched[i][0].scene_file_path, shown.resource_path, "locked launch %d fires the locked object" % i)
@@ -167,15 +169,14 @@ func test_holding_a_step_button_again_unlocks_back_to_random() -> void:
 
 
 func test_holding_launch_only_launches() -> void:
-	for button: LaunchStation in [pilot, station]:
-		var count := launched.size()
-		await get_tree().process_frame
-		hold(button.fire_action)
-		await wait_seconds(station.lock_hold_time + 0.5)
-		release(button.fire_action)
-		await wait_frames(2)
-		check_equal(launched.size(), count + 1, "holding %s launches once" % button.fire_action)
-		check(not station.is_locked, "and doesn't lock")
+	var count := launched.size()
+	await get_tree().process_frame
+	hold(station.fire_action)
+	await wait_seconds(station.lock_hold_time + 0.5)
+	release(station.fire_action)
+	await wait_frames(2)
+	check_equal(launched.size(), count + 1, "holding launch launches once")
+	check(not station.is_locked, "and doesn't lock")
 
 
 func test_locked_stepping_changes_the_locked_object() -> void:
@@ -185,8 +186,8 @@ func test_locked_stepping_changes_the_locked_object() -> void:
 	check(station.is_locked, "stepping keeps the lock")
 	check_equal(station.selected_index, wrapi(before + 1, 0, launcher.get_object_count()), "on the next object")
 	var locked := station.get_launch_scene()
-	await tap(pilot.fire_action)
-	await tap(pilot.fire_action)
+	await tap(station.fire_action)
+	await tap(station.fire_action)
 	check(launched.size() == 2 and launched.all(func(item: Array) -> bool: return item[0].scene_file_path == locked.resource_path), "which every launch fires")
 
 
@@ -249,7 +250,7 @@ func _pad_trigger(device: int, axis: JoyAxis, value: float) -> InputEventJoypadM
 	return event
 
 
-func test_launches_have_no_cooldown_and_share_one_stamina_bar() -> void:
+func test_launches_have_no_cooldown_and_fill_the_stamina_bar() -> void:
 	var stamina := ship.stamina
 	# Nothing drains during the test's own presses.
 	stamina.recover_rate = 0.0
@@ -257,9 +258,7 @@ func test_launches_have_no_cooldown_and_share_one_stamina_bar() -> void:
 	await tap(station.fire_action)
 	await tap(station.fire_action)
 	check_equal(launched.size(), 2, "a second press right away launches too")
-	await tap(pilot.fire_action)
-	check_equal(launched.size(), 3, "and so does the other button")
-	check_near(stamina.value, start + stamina.launch_cost * 3.0, 0.5, "all three fill one bar")
+	check_near(stamina.value, start + stamina.launch_cost * 2.0, 0.5, "each fills the stamina bar")
 	var before := station.selected_index
 	await _tap_step(station.next_action)
 	check_equal(station.selected_index, wrapi(before + 1, 0, launcher.get_object_count()), "selecting works right after a launch")
@@ -271,12 +270,11 @@ func test_an_exhausted_ship_cannot_launch() -> void:
 	stamina.recover_rate = 0.0
 	var to_fill := ceili((stamina.max_stamina - stamina.value) / stamina.launch_cost)
 	for i in to_fill:
-		await tap(pilot.fire_action if i % 2 == 0 else station.fire_action)
+		await tap(station.fire_action)
 	check_equal(launched.size(), to_fill, "launches fire until the bar is full")
 	check(stamina.is_exhausted, "then the ship is exhausted")
-	await tap(pilot.fire_action)
 	await tap(station.fire_action)
-	check_equal(launched.size(), to_fill, "and neither button fires")
+	check_equal(launched.size(), to_fill, "and the launch button doesn't fire")
 
 
 func test_a_swat_spends_its_stamina() -> void:

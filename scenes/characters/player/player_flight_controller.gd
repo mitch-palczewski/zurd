@@ -14,23 +14,8 @@ signal impact_occurred(collider: Object, force: float, collider_shape: Object)
 const GROUND_PROBE_LENGTH: float = 1000.0
 ## Below this speed along its facing, a ship with no input counts as hovering.
 const HOVER_SPEED: float = 0.5
-## Every control that counts as someone playing: any of them ends the idle float.
-const CONTROLS: Array[StringName] = [
-	&"ship_forward",
-	&"ship_reverse",
-	&"ship_turn_left",
-	&"ship_turn_right",
-	&"ship_strafe_left",
-	&"ship_strafe_right",
-	&"ship_rise",
-	&"ship_sink",
-	&"ship_launch",
-	&"ship_swat",
-	&"ship_swat_ahead",
-	&"launch_station_prev",
-	&"launch_station_fire",
-	&"launch_station_next",
-]
+## The mouse swat: the one control that isn't also a controller action.
+const MOUSE_SWAT := &"ship_swat"
 
 @export_group("Speed")
 @export var max_forward_speed: float = 18.0
@@ -129,6 +114,8 @@ var _strafe: float = 0.0
 var _hover_time: float = 0.0
 ## Seconds since any control was last used.
 var _idle_time: float = 0.0
+## The controls that end the idle float ([method get_controls]).
+var _controls: Array[StringName] = get_controls()
 ## Seconds into this float, and its random start, so each float takes a different path.
 var _float_time: float = 0.0
 var _float_seed: float = 0.0
@@ -243,8 +230,17 @@ func _update_float(delta: float) -> void:
 		_float_time += delta
 
 
+## Every control that counts as someone playing: each action a controller can drive
+## ([constant ControllerProfile.ACTIONS], from keys and buttons alike) and the mouse swat. Any of them
+## ends the idle float. Built from the controller actions, so a new control can't be missed.
+static func get_controls() -> Array[StringName]:
+	var controls: Array[StringName] = ControllerProfile.ACTIONS.duplicate()
+	controls.append(MOUSE_SWAT)
+	return controls
+
+
 func _is_any_control_used() -> bool:
-	for action in CONTROLS:
+	for action in _controls:
 		if Input.is_action_pressed(action) or Input.is_action_just_pressed(action):
 			return true
 	return false
