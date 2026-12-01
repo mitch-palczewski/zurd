@@ -10,8 +10,6 @@ extends Node
 @export var max_stamina: float = 100.0
 ## How much one launch adds.
 @export var launch_cost: float = 13.0
-## Seconds after a launch before the meter starts to fall.
-@export var recover_delay: float = 0.0
 ## How fast the meter falls, per second.
 @export var recover_rate: float = 15.0
 ## Seconds the ship can't launch after filling the meter.
@@ -47,7 +45,6 @@ var display_value: float = 0.0
 ## True for [member exhaust_time] seconds after filling the meter.
 var is_exhausted: bool = false
 
-var _delay_left: float = 0.0
 var _exhaust_left: float = 0.0
 var _swat_wait_left: float = 0.0
 var _glow_material: StandardMaterial3D
@@ -92,13 +89,11 @@ func can_launch() -> bool:
 	return not is_exhausted
 
 
-## Adds one launch to the meter. Returns false, changing nothing, while exhausted, so a blocked press
-## doesn't delay the recovery.
+## Adds one launch to the meter. Returns false, changing nothing, while exhausted.
 func spend() -> bool:
 	if not can_launch():
 		return false
 	value = minf(value + launch_cost, max_stamina)
-	_delay_left = recover_delay
 	if value >= max_stamina:
 		is_exhausted = true
 		_exhaust_left = exhaust_time
@@ -115,7 +110,6 @@ func spend_swat() -> bool:
 		_swat_wait_left = exhausted_swat_interval
 		return true
 	value = minf(value + swat_cost, max_stamina)
-	_delay_left = recover_delay
 	if value >= max_stamina:
 		is_exhausted = true
 		_exhaust_left = exhaust_time
@@ -137,14 +131,9 @@ func add_strain(amount: float) -> void:
 
 ## Advances the recovery by [param delta] seconds.
 func update(delta: float) -> void:
-	var step := delta
 	_swat_wait_left = maxf(_swat_wait_left - delta, 0.0)
 	if is_exhausted:
-		_exhaust_left -= step
+		_exhaust_left -= delta
 		is_exhausted = _exhaust_left > 0.0
-	if _delay_left > 0.0:
-		var waited := minf(_delay_left, delta)
-		_delay_left -= waited
-		delta -= waited
 	value = maxf(value - recover_rate * delta, 0.0)
-	display_value = minf(display_value + display_rise_rate * step, value)
+	display_value = minf(display_value + display_rise_rate * delta, value)

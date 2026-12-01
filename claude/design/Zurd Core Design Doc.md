@@ -339,7 +339,7 @@ Each Zurd rolls a few traits within its role's ranges:
 
 - **Temper:** how fast it gets angry.
 - **Patience:** how fast it calms down.
-- **Greed:** its baseline appetite.
+- **Greed** (removed 2026-12-01, 12.9): its baseline appetite.
 - **Boldness:** how close it comes to the ship, and how it takes a swat:
   - **A timid Zurd flees and calms after a single swat.**
   - **A bolder one takes more swats to drive off,** and gets angrier with each.
@@ -448,3 +448,12 @@ all tunable:
   has its own copies of the shapes. The body node stays unscaled.
 - **The cloud chase** sizes the cloud once, when it forms, and scales that as the cloud grows. A
   Zurd chasing a cloud can't turn Hostile until it gives up.
+
+### 12.9 Pre-merge prune (2026-12-01)
+
+Before the EK test branch (`tinker/pursuit-zurds`) was merged into `main`, what it had left behind
+was cut (`claude/plans/2026-12-01-pre-merge-prune-plan.md`). The branch's own additions (the Threat
+Level, Pursuit Zurds, ship attacks, the cloud blast, grazing, detaching) are described in CLAUDE.md
+and its plans.
+- **Greed** (12.3) is gone. Calm Zurds graze every object that has been loose for 20 s, so a calm
+  appetite no longer varies from Zurd to Zurd.

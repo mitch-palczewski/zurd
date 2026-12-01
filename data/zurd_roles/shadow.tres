@@ -6,7 +6,6 @@
 script = ExtResource("1_role")
 role_name = "Shadow"
 home = 0
-tint = Color(0.3, 0.6, 1, 0.3)
 sight_radius = 350.0
 tolerated_in_view = 3
 mess_anger = 0.05

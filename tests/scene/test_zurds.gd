@@ -197,13 +197,12 @@ func test_passive_zurd_feeds_on_loose_objects_it_sees() -> void:
 func test_calm_zurds_graze_every_object_once_it_has_been_loose_a_while() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
-	zurd.temperament.greed = 0.0
 	zurd.graze_delay = 2.0
 	var food := spawn_object(OTHER, AREA + Vector3(30.0, 0.0, 0.0))
 	await wait_seconds(1.0)
 	check(zurd.get_target() == null and is_instance_valid(food), "a fresh object is left alone")
 	var grazing := await wait_until(func() -> bool: return zurd.get_target() == food, 3.0)
-	check(grazing, "once it has been loose for graze_delay, even a Zurd with no greed goes for it")
+	check(grazing, "once it has been loose for graze_delay, the Zurd goes for it")
 	check(not zurd.is_hostile, "while staying Passive")
 
 

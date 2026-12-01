@@ -348,15 +348,6 @@ func rally_packmate(zurd: Zurd) -> Zurd:
 	return nearest
 
 
-## How many Zurds are charging the ship (plan 2026-11-28-tougher-zurds-variants, Blend 3).
-func get_charging_count() -> int:
-	var count := 0
-	for zurd in get_zurds():
-		if zurd.is_charging():
-			count += 1
-	return count
-
-
 func get_threat_score() -> float:
 	return threat.score if threat else 0.0
 
@@ -801,15 +792,6 @@ func get_ship_attacker_count() -> int:
 ## [member max_ship_attackers] are attacking it.
 func may_attack_ship() -> bool:
 	return get_threat_factor() > 0.0 and get_ship_attacker_count() < max_ship_attackers
-
-
-## How many Zurds are latched onto the ship.
-func get_latched_count() -> int:
-	var count := 0
-	for zurd in get_zurds():
-		if zurd.is_latched():
-			count += 1
-	return count
 
 
 ## A launch may be stolen (plan 2026-11-28-tougher-zurds-variants, Blend 1): with a chance of the

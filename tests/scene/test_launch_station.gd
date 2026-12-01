@@ -251,8 +251,8 @@ func _pad_trigger(device: int, axis: JoyAxis, value: float) -> InputEventJoypadM
 
 func test_launches_have_no_cooldown_and_share_one_stamina_bar() -> void:
 	var stamina := ship.stamina
-	# Long enough a pause that nothing refills during the test's own presses.
-	stamina.recover_delay = 100.0
+	# Nothing drains during the test's own presses.
+	stamina.recover_rate = 0.0
 	var start := stamina.value
 	await tap(station.fire_action)
 	await tap(station.fire_action)
@@ -267,8 +267,8 @@ func test_launches_have_no_cooldown_and_share_one_stamina_bar() -> void:
 
 func test_an_exhausted_ship_cannot_launch() -> void:
 	var stamina := ship.stamina
-	# Long enough a pause that nothing refills during the test's own presses.
-	stamina.recover_delay = 100.0
+	# Nothing drains during the test's own presses.
+	stamina.recover_rate = 0.0
 	var to_fill := ceili((stamina.max_stamina - stamina.value) / stamina.launch_cost)
 	for i in to_fill:
 		await tap(pilot.fire_action if i % 2 == 0 else station.fire_action)

@@ -30,7 +30,7 @@ func test_temperaments_roll_within_the_role_ranges() -> void:
 		for i in 200:
 			var temperament := ZurdTemperament.roll(role, rng)
 			inside = inside and _within(temperament.temper, role.temper) and _within(temperament.patience, role.patience)
-			inside = inside and _within(temperament.greed, role.greed) and _within(temperament.boldness, role.boldness)
+			inside = inside and _within(temperament.boldness, role.boldness)
 			inside = inside and _within(temperament.curiosity, role.curiosity) and _within(temperament.pace, role.pace)
 			inside = inside and _within(temperament.body, role.body)
 		check(inside, "every %s trait rolls within its range, its starting size too" % role.role_name)

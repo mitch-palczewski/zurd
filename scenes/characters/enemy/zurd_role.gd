@@ -23,9 +23,6 @@ enum Home {
 
 @export var role_name: String = "Zurd"
 @export var home: Home = Home.PACK
-## A placeholder colour for the role. Not shown on the body any more: a Zurd's colour shows only what
-## it's doing (plan 2026-11-25-zurd-colour-only).
-@export var tint: Color = Color(1.0, 1.0, 1.0, 0.0)
 
 @export_group("Sight")
 ## Radius of its sight cylinder (Zurd Core Design Doc §4).
@@ -80,7 +77,6 @@ enum Home {
 ## Each trait is rolled between min and max (ZurdTemperament).
 @export var temper: Vector2 = Vector2(0.6, 1.4)
 @export var patience: Vector2 = Vector2(0.6, 1.4)
-@export var greed: Vector2 = Vector2(0.3, 0.7)
 @export var boldness: Vector2 = Vector2(0.0, 1.0)
 @export var curiosity: Vector2 = Vector2(0.6, 1.6)
 @export var pace: Vector2 = Vector2(0.9, 1.1)

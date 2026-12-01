@@ -8,8 +8,6 @@ extends RefCounted
 var temper: float = 1.0
 ## Multiplies how fast its anger falls.
 var patience: float = 1.0
-## Its calm appetite: the chance it eats a loose object it sees while calm.
-var greed: float = 0.5
 ## 0 to 1: how close a Shadow keeps to the ship, and how it takes a swat (see
 ## [method get_drive_off_swats]).
 var boldness: float = 0.5
@@ -26,7 +24,6 @@ static func roll(role: ZurdRole, rng: RandomNumberGenerator) -> ZurdTemperament:
 	var temperament := ZurdTemperament.new()
 	temperament.temper = rng.randf_range(role.temper.x, role.temper.y)
 	temperament.patience = rng.randf_range(role.patience.x, role.patience.y)
-	temperament.greed = rng.randf_range(role.greed.x, role.greed.y)
 	temperament.boldness = rng.randf_range(role.boldness.x, role.boldness.y)
 	temperament.curiosity = rng.randf_range(role.curiosity.x, role.curiosity.y)
 	temperament.pace = rng.randf_range(role.pace.x, role.pace.y)

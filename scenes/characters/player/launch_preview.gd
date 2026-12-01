@@ -3,8 +3,8 @@ extends Node3D
 
 ## A launch station's selection preview (Launch-Station Design Doc §4): a pedestal that rises out of
 ## the cockpit floor with a small copy of the selected object turning on top. It only displays; its
-## [LaunchStation] calls [method show_object] and [method hide_preview]. Each call retargets from
-## wherever the preview is, so transitions never queue.
+## [LaunchStation] calls [method show_object]. Each call retargets from wherever the preview is, so
+## transitions never queue.
 
 ## Scale of a shrunk object. Not 0: a zero scale gives a basis that can't be inverted.
 const MIN_SCALE := 0.01
@@ -72,7 +72,7 @@ func _process(delta: float) -> void:
 
 
 ## Shows [param scene] on the pedestal, raising the pedestal first if it is down. Null hides the
-## preview, like [method hide_preview].
+## preview: the object shrinks away, then the pedestal sinks into the floor.
 func show_object(scene: PackedScene) -> void:
 	if scene == _target_scene:
 		return
@@ -105,11 +105,6 @@ func set_locked(locked: bool) -> void:
 ## True while the lock sign is on (or fading in).
 func is_lock_shown() -> bool:
 	return _locked
-
-
-## Shrinks the object away, then sinks the pedestal into the floor.
-func hide_preview() -> void:
-	show_object(null)
 
 
 func _retarget() -> void:

@@ -43,26 +43,14 @@ func test_a_launch_just_under_the_maximum_still_fires() -> void:
 	check(stamina.is_exhausted, "which exhausts the ship")
 
 
-func test_recovery_waits_then_falls_to_zero() -> void:
-	stamina.recover_delay = 1.0
+func test_it_falls_at_its_rate_down_to_zero() -> void:
 	for i in 4:
 		stamina.spend()
 	var after_launch := stamina.value
-	stamina.update(stamina.recover_delay * 0.9)
-	check_equal(stamina.value, after_launch, "it doesn't fall during the pause")
-	stamina.update(stamina.recover_delay * 0.1 + 0.5)
-	check_near(stamina.value, after_launch - stamina.recover_rate * 0.5, 0.001, "then falls at its rate")
+	stamina.update(0.5)
+	check_near(stamina.value, after_launch - stamina.recover_rate * 0.5, 0.001, "it falls at its rate straight after a launch")
 	stamina.update(1000.0)
 	check_equal(stamina.value, 0.0, "and stops at zero")
-
-
-func test_a_long_step_counts_only_the_time_past_the_pause() -> void:
-	stamina.recover_delay = 1.0
-	for i in 4:
-		stamina.spend()
-	var after_launch := stamina.value
-	stamina.update(stamina.recover_delay + 0.25)
-	check_near(stamina.value, after_launch - stamina.recover_rate * 0.25, 0.001, "the pause is taken out of the step")
 
 
 func test_it_falls_at_once_even_while_exhausted() -> void:
@@ -95,7 +83,8 @@ func test_the_shown_bar_ticks_up_to_the_real_value() -> void:
 	stamina.spend()
 	check_equal(stamina.display_value, 0.0, "a launch doesn't jump the shown bar")
 	var step := stamina.launch_cost / stamina.display_rise_rate * 0.5
-	stamina.recover_delay = 100.0
+	# The meter holds still, so only the shown bar moves.
+	stamina.recover_rate = 0.0
 	stamina.spend()
 	stamina.update(step)
 	check(stamina.display_value > 0.0 and stamina.display_value < stamina.value, "it ticks up")
@@ -111,14 +100,13 @@ func test_the_shown_bar_follows_the_meter_down() -> void:
 	check_equal(stamina.display_value, stamina.value, "it falls with the meter")
 
 
-func test_a_blocked_press_does_not_delay_the_recovery() -> void:
-	stamina.recover_delay = 1.0
+func test_a_blocked_press_changes_nothing() -> void:
 	while stamina.spend():
 		pass
-	stamina.update(stamina.recover_delay * 0.9)
-	stamina.spend()
-	stamina.update(stamina.recover_delay * 0.1 + 1.0)
-	check(stamina.value < stamina.max_stamina, "the pause runs on from the last real launch")
+	stamina.update(0.5)
+	var before := stamina.value
+	check(not stamina.spend(), "a launch while exhausted is blocked")
+	check_equal(stamina.value, before, "and adds nothing to the falling meter")
 
 
 func test_swats_add_their_cost_and_can_exhaust_the_ship() -> void:
