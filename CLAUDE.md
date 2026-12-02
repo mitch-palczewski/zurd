@@ -124,6 +124,7 @@ Headless import check (only if a Godot binary is on PATH): `godot --headless --p
 ## Git & attribution
 
 - Push to `origin` (`https://github.com/mitch-palczewski/zurd.git`) over HTTPS; auth is via `gh auth login` (see ONBOARDING). Only commit/push when the user asks.
+- **Branches (decided 2026-12-02):** the team (Mitch, Aude, Eben) works in rounds: each person works on their own branch in parallel, then the best of each is picked and merged into `main`. Name these branches `<first name>/iteration-NN` in lower case, all three with the same number for the same round (`mitch/iteration-01`, `aude/iteration-01`, `eben/iteration-01`), each made from an up-to-date `main` and pushed with `git push -u origin <branch>`. When a round is merged, tag each branch `archive/<branch>`, push the tag, and delete the branch locally and on GitHub. A branch for one specific feature may be named for it instead (e.g. `aude/floating-head`). When asked to make a branch, follow this unless the user wants something else.
 - End commit messages with:
   `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`
 - End PR descriptions with:

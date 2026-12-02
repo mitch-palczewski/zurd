@@ -423,6 +423,25 @@ Style: every `.gd` and `.gdshader` file is indented with **tabs** (the GDScript 
 
 ## Committing your work
 
+### Branches
+
+We work in **rounds**: each of us works on our own branch in parallel, then we compare, pick the
+best of each and merge it into `main`. For a round, name your branch `<first name>/iteration-NN`,
+with the same number as everyone else's for that round:
+
+```
+git switch main
+git pull
+git switch -c mitch/iteration-01      # aude/iteration-01, eben/iteration-01
+git push -u origin mitch/iteration-01
+```
+
+Start from an up-to-date `main` so the versions compare fairly. When a round is merged, each branch
+is tagged `archive/<branch>` (so it can always be found again) and deleted. Working on one specific
+feature instead? Name the branch for it, e.g. `aude/floating-head`.
+
+### Commit messages
+
 Commit standards live in [../README.md](../README.md): use `tag(scope): description` with
 tags `feat | fix | docs | asset | tool | refactor`.
 
