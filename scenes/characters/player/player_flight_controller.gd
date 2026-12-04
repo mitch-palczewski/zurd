@@ -79,12 +79,12 @@ const MOUSE_SWAT := &"ship_swat"
 @export_range(0.0, 30.0, 0.1, "degrees") var max_camera_pitch_degrees: float = 8.0
 ## Time for the camera's pitch to ease most of the way to where the rise or sink input puts it:
 ## slower than the cockpit's lean, so the view shifts gradually.
-@export var camera_pitch_ease_time: float = 1.5
+@export var camera_pitch_ease_time: float = 3.0
 
 @export_group("Bank")
 ## How far the cockpit interior (the ship's bottom and the pedestal) leans into a turn at full turn
 ## input. Only the interior banks; the camera stays level (plan 2026-11-26-compass-cloud-marker-and-bank).
-@export_range(0.0, 90.0, 0.1, "degrees") var max_bank_degrees: float = 8.0
+@export_range(0.0, 90.0, 0.1, "degrees") var max_bank_degrees: float = 5.0
 ## Time for the bank to ease most of the way to where the turn input puts it.
 @export var bank_ease_time: float = 0.6
 ## How far the cockpit interior's nose tilts up while rising, and down while sinking, at full input:
