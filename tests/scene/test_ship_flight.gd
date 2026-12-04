@@ -67,6 +67,25 @@ func test_strafes_sideways_without_turning() -> void:
 	release(&"ship_strafe_left")
 
 
+func test_rising_tips_the_interior_nose_up_and_sinking_down() -> void:
+	var interior := flight.interior
+	if not check(interior != null, "set-up: the cockpit has an interior"):
+		return
+	hold(&"ship_rise")
+	await wait_seconds(flight.input_ramp_time + flight.bank_ease_time * 2.0)
+	check(interior.rotation.x > 0.0, "rising tips the nose up")
+	check(rad_to_deg(interior.rotation.x) <= flight.max_pitch_degrees + 0.01, "by at most max_pitch_degrees")
+	check(flight.max_pitch_degrees < flight.max_bank_degrees, "less than the turn bank")
+	check_near(flight.camera.global_basis.y, Vector3.UP, 0.001, "while the view stays level")
+	release(&"ship_rise")
+	hold(&"ship_sink")
+	await wait_seconds(flight.input_ramp_time * 2.0 + flight.bank_ease_time * 2.0)
+	check(interior.rotation.x < 0.0, "sinking tips it down")
+	release(&"ship_sink")
+	await wait_seconds(flight.input_ramp_time + flight.bank_ease_time * 3.0)
+	check(absf(rad_to_deg(interior.rotation.x)) < 0.5, "and it levels out again")
+
+
 func test_turns_at_its_turn_rate_without_tilting() -> void:
 	hold(&"ship_turn_left")
 	await wait_seconds(flight.input_ramp_time + 0.1)

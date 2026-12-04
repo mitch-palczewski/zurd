@@ -80,6 +80,9 @@ const MOUSE_SWAT := &"ship_swat"
 @export_range(0.0, 90.0, 0.1, "degrees") var max_bank_degrees: float = 10.0
 ## Time for the bank to ease most of the way to where the turn input puts it.
 @export var bank_ease_time: float = 0.6
+## How far the cockpit interior's nose tilts up while rising, and down while sinking, at full input:
+## a slight response, well under the turn bank. Eased like the bank; the camera stays level.
+@export_range(0.0, 45.0, 0.1, "degrees") var max_pitch_degrees: float = 3.0
 
 @export_group("Knocks")
 ## How fast a knock's push fades (per second). A Zurd latched onto the ship (Blend 1) or charging it
@@ -97,6 +100,8 @@ var camera: Camera3D
 var interior: Node3D
 ## The interior's current bank, in degrees. Positive leans left (turning left).
 var bank_degrees: float = 0.0
+## The interior's current pitch, in degrees. Positive tilts the nose up (rising).
+var pitch_degrees: float = 0.0
 
 ## Speed along the ship's facing; negative in reverse.
 var forward_speed: float = 0.0
@@ -197,14 +202,16 @@ func _apply_turn(delta: float) -> void:
 	ship.global_rotate(Vector3.UP, deg_to_rad(max_turn_rate_degrees) * _turn * delta)
 
 
-## Leans the cockpit interior into the pilot's turn, eased. The idle float's turns don't bank it.
+## Leans the cockpit interior into the pilot's turn, and tilts its nose slightly up while rising and
+## down while sinking, both eased. The idle float's turns don't bank it.
 func _update_bank(delta: float) -> void:
-	var target := _turn * max_bank_degrees
 	var blend := 1.0 - exp(-3.0 * delta / maxf(bank_ease_time, 0.001))
-	bank_degrees = lerpf(bank_degrees, target, blend)
+	bank_degrees = lerpf(bank_degrees, _turn * max_bank_degrees, blend)
+	pitch_degrees = lerpf(pitch_degrees, _lift * max_pitch_degrees, blend)
 	if interior:
-		# A positive roll around Z raises the right side and lowers the left, as seen from the cockpit.
-		interior.rotation = Vector3(0.0, 0.0, deg_to_rad(bank_degrees))
+		# A positive roll around Z raises the right side and lowers the left, as seen from the cockpit;
+		# a positive turn around X lifts the nose (the -Z end).
+		interior.rotation = Vector3(deg_to_rad(pitch_degrees), 0.0, deg_to_rad(bank_degrees))
 
 
 func _update_hover(has_input: bool, delta: float) -> void:
