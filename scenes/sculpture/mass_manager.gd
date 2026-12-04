@@ -19,6 +19,9 @@ const CHEAT_CATALOG := "res://data/object_catalog.tres"
 @export_group("Mass")
 ## Objects a mass needs to turn into a cloud. A combined object counts as all its parts.
 @export_range(2, 500) var cloud_threshold_count: int = 60
+## Parts added to the threshold by each cloud formed in this world, so every cloud is a little harder
+## than the last (plan 2026-12-04-rising-cloud-threshold). No cap. 0 keeps the threshold fixed.
+@export_range(0, 50) var cloud_threshold_step: int = 0
 ## Counted collisions before a loose object fuses to what it hit, or combines with it if it's the
 ## same kind of object. Only hits from other objects or masses count, at any speed.
 @export_range(1, 20) var hits_to_fuse: int = 2
@@ -75,6 +78,9 @@ const CHEAT_CATALOG := "res://data/object_catalog.tres"
 ## Shows each mass's object count above it.
 @export var debug_labels: bool = false
 
+## Clouds formed in this world so far (the dev cheat's too). Raises [method get_cloud_threshold].
+var clouds_formed: int = 0
+
 var _requests: Array[Callable] = []
 ## What objects became earlier in the batch being processed: a loose body -> the piece it fused or
 ## combined into, or the loose body that absorbed it; a fused piece -> the piece that absorbed it.
@@ -93,7 +99,29 @@ func _ready() -> void:
 	ObjectTracker.object_registered.connect(_on_object_registered)
 	EventBus.eat_requested.connect(_on_eat_requested)
 	EventBus.object_launched.connect(_on_object_launched)
+	EventBus.cloud_formed.connect(_on_cloud_formed)
 	_detach_left = detach_interval
+
+
+## Parts the next cloud needs: [member cloud_threshold_count] plus [member cloud_threshold_step] for
+## every cloud formed so far.
+func get_cloud_threshold() -> int:
+	return cloud_threshold_count + cloud_threshold_step * clouds_formed
+
+
+## Counts the cloud, then (in the request queue, not inside this signal) refreshes every other
+## sculpture so its cloud progress shows the higher target at once.
+func _on_cloud_formed(_mass: SculptureMass) -> void:
+	clouds_formed += 1
+	if cloud_threshold_step > 0:
+		_requests.append(_refresh_masses)
+
+
+func _refresh_masses() -> void:
+	for node in get_tree().get_nodes_in_group(SculptureMass.GROUP):
+		var mass := node as SculptureMass
+		if mass and not mass.is_cloud and not mass.is_queued_for_deletion():
+			mass.refresh()
 
 
 func _physics_process(delta: float) -> void:

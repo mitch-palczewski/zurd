@@ -14,6 +14,7 @@
 [node name="MassManager" type="Node" parent="." unique_id=1093488417]
 script = ExtResource("1_mmgr")
 cloud_threshold_count = 25
+cloud_threshold_step = 3
 hits_to_fuse = 1
 fuse_push = 7.15
 fuse_spin = 3.25

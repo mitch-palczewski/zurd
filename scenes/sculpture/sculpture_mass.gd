@@ -213,7 +213,7 @@ func refresh() -> void:
 	if pieces.is_empty():
 		return
 	var count := get_part_count()
-	var threshold := manager.cloud_threshold_count
+	var threshold := manager.get_cloud_threshold()
 	mass = count * manager.object_mass
 	center_of_mass = _get_local_center()
 	_set_cloud_progress(1.0 if is_cloud else minf(float(count) / threshold, 1.0))
@@ -374,4 +374,4 @@ func _update_debug_label() -> void:
 	if is_cloud:
 		_debug_label.text = "cloud (%d)" % get_part_count()
 	else:
-		_debug_label.text = "%d/%d" % [get_part_count(), manager.cloud_threshold_count]
+		_debug_label.text = "%d/%d" % [get_part_count(), manager.get_cloud_threshold()]

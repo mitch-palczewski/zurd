@@ -308,6 +308,7 @@ func _behind(distance: float) -> Vector3:
 
 func test_the_director_counts_the_clouds_made() -> void:
 	get_mass_manager(world).cloud_threshold_count = 3
+	get_mass_manager(world).cloud_threshold_step = 0
 	check_equal(director.clouds_made, 0, "none at the start")
 	for i in 2:
 		var mass := await _make_sculpture(_ahead(40.0 + i * 30.0) + Vector3(0.0, -30.0, 0.0))

@@ -12,10 +12,14 @@ const NEARBY := 5
 @onready var _readout: Label = $Readout
 
 var _director: ZurdDirector
+## The director's sibling in GameSystems, for the next cloud's threshold. Null if there's none.
+var _mass_manager: MassManager
 
 
 func _ready() -> void:
 	_director = get_parent() as ZurdDirector
+	if _director and _director.get_parent():
+		_mass_manager = _director.get_parent().get_node_or_null(^"MassManager") as MassManager
 
 
 func _process(_delta: float) -> void:
@@ -51,7 +55,8 @@ func _process(_delta: float) -> void:
 		"nearby anger  %s %.2f" % [_bar(nearby), nearby],
 		"hostile  %d of %d   (driven off: %d)" % [hostile, zurds.size(), away],
 		"   ".join(role_counts),
-		"clouds made  %d" % _director.clouds_made,
+		"clouds made  %d%s" % [_director.clouds_made,
+			"   next cloud  %d objects" % _mass_manager.get_cloud_threshold() if _mass_manager else ""],
 		"",
 	])
 	if _director.is_post_blast_calm():
