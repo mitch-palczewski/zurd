@@ -1,5 +1,24 @@
 [gd_scene format=3]
 
 [ext_resource type="PackedScene" uid="uid://x0l623new2xy" path="res://scenes/world/zurd_world01.tscn" id="1_world"]
+[ext_resource type="Texture2D" uid="uid://bqwcx5o4ofubv" path="res://assets/_misc/citrus_orchard_road.hdr" id="2_sky"]
+
+[sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_ek"]
+panorama = ExtResource("2_sky")
+energy_multiplier = 0.4
+
+[sub_resource type="Sky" id="Sky_ek"]
+sky_material = SubResource("PanoramaSkyMaterial_ek")
+
+[sub_resource type="Environment" id="Environment_ek"]
+background_mode = 2
+sky = SubResource("Sky_ek")
+volumetric_fog_density = 0.0
+volumetric_fog_albedo = Color(0.7254902, 1, 1, 1)
 
 [node name="EKTest" instance=ExtResource("1_world")]
+
+[node name="WorldEnvironment" parent="Environment" index="1"]
+environment = SubResource("Environment_ek")
+
+[editable path="Environment"]
