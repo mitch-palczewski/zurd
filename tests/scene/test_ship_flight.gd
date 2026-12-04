@@ -79,6 +79,7 @@ func test_rising_tips_the_interior_nose_up_and_sinking_down() -> void:
 	var look := -flight.camera.global_basis.z
 	check(look.y > 0.0, "the camera looks up too")
 	check(rad_to_deg(asin(look.y)) <= flight.max_camera_pitch_degrees - flight.camera_tilt_degrees + 0.01, "by at most max_camera_pitch_degrees")
+	check(flight.camera_pitch_degrees < flight.pitch_degrees / flight.max_pitch_degrees * flight.max_camera_pitch_degrees, "more gradually than the cockpit leans")
 	check_near(flight.camera.global_basis.x.y, 0.0, 0.0001, "without rolling")
 	release(&"ship_rise")
 	hold(&"ship_sink")
@@ -86,7 +87,7 @@ func test_rising_tips_the_interior_nose_up_and_sinking_down() -> void:
 	check(interior.rotation.x < 0.0, "sinking tips it down")
 	check(-flight.camera.global_basis.z.y < 0.0, "and the camera looks down")
 	release(&"ship_sink")
-	await wait_seconds(flight.input_ramp_time + flight.bank_ease_time * 3.0)
+	await wait_seconds(flight.input_ramp_time + maxf(flight.bank_ease_time, flight.camera_pitch_ease_time) * 3.0)
 	check(absf(rad_to_deg(interior.rotation.x)) < 0.5, "and it levels out again")
 	check(absf(flight.camera_pitch_degrees) < 0.5, "and so does the camera")
 

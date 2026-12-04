@@ -77,11 +77,14 @@ const MOUSE_SWAT := &"ship_swat"
 ## bank (eben/tinker experiment, 2026-12-04: helps follow objects that leave the view upward or
 ## downward). It never rolls. 0 keeps the view level, as the Ship-Controls Design Doc asks.
 @export_range(0.0, 30.0, 0.1, "degrees") var max_camera_pitch_degrees: float = 8.0
+## Time for the camera's pitch to ease most of the way to where the rise or sink input puts it:
+## slower than the cockpit's lean, so the view shifts gradually.
+@export var camera_pitch_ease_time: float = 1.5
 
 @export_group("Bank")
 ## How far the cockpit interior (the ship's bottom and the pedestal) leans into a turn at full turn
 ## input. Only the interior banks; the camera stays level (plan 2026-11-26-compass-cloud-marker-and-bank).
-@export_range(0.0, 90.0, 0.1, "degrees") var max_bank_degrees: float = 10.0
+@export_range(0.0, 90.0, 0.1, "degrees") var max_bank_degrees: float = 8.0
 ## Time for the bank to ease most of the way to where the turn input puts it.
 @export var bank_ease_time: float = 0.6
 ## How far the cockpit interior's nose tilts up while rising, and down while sinking, at full input:
@@ -214,7 +217,8 @@ func _update_bank(delta: float) -> void:
 	var blend := 1.0 - exp(-3.0 * delta / maxf(bank_ease_time, 0.001))
 	bank_degrees = lerpf(bank_degrees, _turn * max_bank_degrees, blend)
 	pitch_degrees = lerpf(pitch_degrees, _lift * max_pitch_degrees, blend)
-	camera_pitch_degrees = lerpf(camera_pitch_degrees, _lift * max_camera_pitch_degrees, blend)
+	var camera_blend := 1.0 - exp(-3.0 * delta / maxf(camera_pitch_ease_time, 0.001))
+	camera_pitch_degrees = lerpf(camera_pitch_degrees, _lift * max_camera_pitch_degrees, camera_blend)
 	if camera:
 		camera.rotation = Vector3(deg_to_rad(camera_pitch_degrees - camera_tilt_degrees), 0.0, 0.0)
 	if interior:
