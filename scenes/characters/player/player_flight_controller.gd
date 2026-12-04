@@ -71,8 +71,12 @@ const MOUSE_SWAT := &"ship_swat"
 @export var float_swell_height: float = 0.6
 
 @export_group("View")
-## Fixed downward tilt of the camera. It never changes during play.
+## Fixed downward tilt of the camera, its resting angle.
 @export_range(-30.0, 30.0, 0.1, "degrees") var camera_tilt_degrees: float = 0.0
+## How far the camera looks up while rising, and down while sinking, at full input, eased like the
+## bank (eben/tinker experiment, 2026-12-04: helps follow objects that leave the view upward or
+## downward). It never rolls. 0 keeps the view level, as the Ship-Controls Design Doc asks.
+@export_range(0.0, 30.0, 0.1, "degrees") var max_camera_pitch_degrees: float = 8.0
 
 @export_group("Bank")
 ## How far the cockpit interior (the ship's bottom and the pedestal) leans into a turn at full turn
@@ -102,6 +106,8 @@ var interior: Node3D
 var bank_degrees: float = 0.0
 ## The interior's current pitch, in degrees. Positive tilts the nose up (rising).
 var pitch_degrees: float = 0.0
+## The camera's current pitch on top of its resting tilt, in degrees. Positive looks up (rising).
+var camera_pitch_degrees: float = 0.0
 
 ## Speed along the ship's facing; negative in reverse.
 var forward_speed: float = 0.0
@@ -202,12 +208,15 @@ func _apply_turn(delta: float) -> void:
 	ship.global_rotate(Vector3.UP, deg_to_rad(max_turn_rate_degrees) * _turn * delta)
 
 
-## Leans the cockpit interior into the pilot's turn, and tilts its nose slightly up while rising and
-## down while sinking, both eased. The idle float's turns don't bank it.
+## Leans the cockpit interior into the pilot's turn, tilts its nose slightly up while rising and down
+## while sinking, and pitches the camera the same way, all eased. The idle float's turns don't bank it.
 func _update_bank(delta: float) -> void:
 	var blend := 1.0 - exp(-3.0 * delta / maxf(bank_ease_time, 0.001))
 	bank_degrees = lerpf(bank_degrees, _turn * max_bank_degrees, blend)
 	pitch_degrees = lerpf(pitch_degrees, _lift * max_pitch_degrees, blend)
+	camera_pitch_degrees = lerpf(camera_pitch_degrees, _lift * max_camera_pitch_degrees, blend)
+	if camera:
+		camera.rotation = Vector3(deg_to_rad(camera_pitch_degrees - camera_tilt_degrees), 0.0, 0.0)
 	if interior:
 		# A positive roll around Z raises the right side and lowers the left, as seen from the cockpit;
 		# a positive turn around X lifts the nose (the -Z end).

@@ -76,14 +76,19 @@ func test_rising_tips_the_interior_nose_up_and_sinking_down() -> void:
 	check(interior.rotation.x > 0.0, "rising tips the nose up")
 	check(rad_to_deg(interior.rotation.x) <= flight.max_pitch_degrees + 0.01, "by at most max_pitch_degrees")
 	check(flight.max_pitch_degrees < flight.max_bank_degrees, "less than the turn bank")
-	check_near(flight.camera.global_basis.y, Vector3.UP, 0.001, "while the view stays level")
+	var look := -flight.camera.global_basis.z
+	check(look.y > 0.0, "the camera looks up too")
+	check(rad_to_deg(asin(look.y)) <= flight.max_camera_pitch_degrees - flight.camera_tilt_degrees + 0.01, "by at most max_camera_pitch_degrees")
+	check_near(flight.camera.global_basis.x.y, 0.0, 0.0001, "without rolling")
 	release(&"ship_rise")
 	hold(&"ship_sink")
 	await wait_seconds(flight.input_ramp_time * 2.0 + flight.bank_ease_time * 2.0)
 	check(interior.rotation.x < 0.0, "sinking tips it down")
+	check(-flight.camera.global_basis.z.y < 0.0, "and the camera looks down")
 	release(&"ship_sink")
 	await wait_seconds(flight.input_ramp_time + flight.bank_ease_time * 3.0)
 	check(absf(rad_to_deg(interior.rotation.x)) < 0.5, "and it levels out again")
+	check(absf(flight.camera_pitch_degrees) < 0.5, "and so does the camera")
 
 
 func test_turns_at_its_turn_rate_without_tilting() -> void:
