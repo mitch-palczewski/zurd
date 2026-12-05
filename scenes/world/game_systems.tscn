@@ -6,14 +6,15 @@
 [ext_resource type="Script" uid="uid://c4238dscey2i" path="res://scenes/characters/enemy/zurd_director.gd" id="4_zdir"]
 [ext_resource type="PackedScene" uid="uid://bxjnraf4ofxwq" path="res://scenes/characters/enemy/zurd.tscn" id="5_zurd"]
 [ext_resource type="PackedScene" uid="uid://dg40uonmum030" path="res://scenes/ui/hud/zurd_testing_hud.tscn" id="6_zhud"]
-[ext_resource type="Script" path="res://scenes/sculpture/cloud_sky.gd" id="7_csky"]
-[ext_resource type="Script" path="res://scenes/world/dev_cheats.gd" id="8_cheat"]
+[ext_resource type="Script" uid="uid://dwu0iiofvk33n" path="res://scenes/sculpture/cloud_sky.gd" id="7_csky"]
+[ext_resource type="Script" uid="uid://r7fx6lxkmimo" path="res://scenes/world/dev_cheats.gd" id="8_cheat"]
+[ext_resource type="Script" uid="uid://dexkry2i1cl0q" path="res://scenes/sculpture/sculpture_shaper.gd" id="9_shaper"]
 
 [node name="GameSystems" type="Node" unique_id=976592037]
 
 [node name="MassManager" type="Node" parent="." unique_id=1093488417]
 script = ExtResource("1_mmgr")
-cloud_threshold_count = 25
+cloud_threshold_count = 40
 hits_to_fuse = 1
 fuse_push = 7.15
 fuse_spin = 3.25
@@ -35,6 +36,11 @@ pack_count = 4
 tolerated_sculpture_size = 10
 testing_hud_scene = ExtResource("6_zhud")
 
-[node name="DevCheats" type="Node" parent="." unique_id=1742066193 node_paths=PackedStringArray("mass_manager")]
+[node name="DevCheats" type="Node" parent="." unique_id=1742066193 node_paths=PackedStringArray("mass_manager", "sculpture_shaper")]
 script = ExtResource("8_cheat")
+mass_manager = NodePath("../MassManager")
+sculpture_shaper = NodePath("../SculptureShaper")
+
+[node name="SculptureShaper" type="Node" parent="." unique_id=1384062179 node_paths=PackedStringArray("mass_manager")]
+script = ExtResource("9_shaper")
 mass_manager = NodePath("../MassManager")

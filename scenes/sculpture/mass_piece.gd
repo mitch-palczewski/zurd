@@ -16,6 +16,13 @@ var neighbors: Dictionary[MassPiece, bool] = {}
 
 ## How many objects' worth this piece is, and its size (Design Doc §4.10).
 var parts: ObjectParts
+## How far this object leans off its stroke when its sculpture takes a shape (plan
+## 2026-12-03-sculpture-shape-targets; see [member ShapeLayout.Item.tilt]). Rolled once by the
+## [SculptureShaper] when the object first gets a place in a shape, then kept; zero until then.
+var shape_tilt := Vector2.ZERO
+## How far this object sits off its spot in a shape, times its longest edge (see
+## [member ShapeLayout.Item.offset]). Rolled and kept with [member shape_tilt].
+var shape_offset := Vector3.ZERO
 
 # What it takes to rebuild the loose body when the piece leaves the mass.
 var source_scene_path: String = ""
@@ -113,11 +120,52 @@ func is_edible() -> bool:
 	return is_instance_valid(mass) and not mass.is_cloud and not mass.is_queued_for_deletion()
 
 
+## Where the object's middle (the centre of its collision shapes) is and how it's turned, in its
+## mass's space, leaving out any scale effect on its visuals: what a [ShapeLayout] lays out.
+func get_layout_transform() -> Transform3D:
+	return Transform3D(transform.basis.orthonormalized(), _get_local_middle())
+
+
+## Moves and turns the object, its visuals and its collision shapes together, so its middle and
+## rotation in its mass's space are [param target]'s. Their sizes stay as they are.
+func set_layout_transform(target: Transform3D) -> void:
+	var change := target * get_layout_transform().affine_inverse()
+	transform = change * transform
+	for shape in shapes:
+		shape.transform = change * shape.transform
+
+
+## The size of the box around the object's collision shapes along its own axes, in metres (see
+## [method get_shape_bounds]).
+func get_layout_size() -> Vector3:
+	var to_piece := Transform3D(transform.basis.orthonormalized(), position).affine_inverse()
+	var box := AABB()
+	var found := false
+	for shape in shapes:
+		var bounds := get_shape_bounds(shape.shape)
+		if not bounds.has_volume():
+			continue
+		var shape_box := (to_piece * shape.transform) * bounds
+		box = shape_box.merge(box) if found else shape_box
+		found = true
+	return box.size if found else Vector3.ONE
+
+
 func get_meshes() -> Array[MeshInstance3D]:
 	var meshes: Array[MeshInstance3D] = []
 	for node in find_children("*", "MeshInstance3D", true, false):
 		meshes.append(node as MeshInstance3D)
 	return meshes
+
+
+## The centre of the piece's collision shapes in its mass's space (the shapes are the mass's children).
+func _get_local_middle() -> Vector3:
+	if shapes.is_empty():
+		return position
+	var sum := Vector3.ZERO
+	for shape in shapes:
+		sum += shape.position
+	return sum / shapes.size()
 
 
 ## The piece's collision shapes as boxes as they would be at [param size], in global space (shapes

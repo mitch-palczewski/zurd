@@ -98,6 +98,14 @@ signal cloud_progress_changed(mass: SculptureMass, progress: float)
 signal cloud_formed(mass: SculptureMass)
 
 
+## Fired when a launched object (or the F10 cheat) hits a sculpture's target, after the object joined
+## it (plan 2026-12-03-sculpture-shape-targets).[br]
+## [param hits]: the sculpture's target hits so far.
+@warning_ignore("unused_signal")
+signal sculpture_target_hit(mass: SculptureMass, hits: int)
+
+
+
 # Ship controls (see claude/plans/Ship-Controls Design Doc.md, §7, and Launch-Station Design Doc.md, §8).
 
 ## Fired when a launch station's preview shows or steps to an object, and when it hides. Not fired at

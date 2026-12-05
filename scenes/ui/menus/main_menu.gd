@@ -28,6 +28,8 @@ const PERFORMANCE_PANEL_MARGIN := Vector2(27.0, 48.0)
 var performance_panel: VBoxContainer
 ## The Difficulty dropdown above the world buttons, made in code by [method _setup_difficulty].
 var difficulty_option: OptionButton
+## The Sculpture targets checkbox under it, made in code by [method _setup_sculpture_targets].
+var sculpture_targets_box: CheckBox
 
 var _buttons: Array[Button] = []
 var _preset_ids: Array[StringName] = []
@@ -38,6 +40,7 @@ func _ready() -> void:
 	_setup_controllers()
 	_setup_performance()
 	_setup_difficulty()
+	_setup_sculpture_targets()
 	for entry in scenes:
 		# Sandbox scenes are left out of exported builds, so their entries are skipped there.
 		if not ResourceLoader.exists(entry.path):
@@ -83,6 +86,17 @@ func _setup_difficulty() -> void:
 	row.add_child(difficulty_option)
 	button_container.add_child(row)
 	_buttons.append(difficulty_option)
+
+## The Sculpture targets checkbox under the Difficulty row (plan 2026-12-03-sculpture-shape-targets):
+## whether sculptures get targets in the next world. It isn't saved: they're on when the game starts.
+func _setup_sculpture_targets() -> void:
+	sculpture_targets_box = CheckBox.new()
+	sculpture_targets_box.name = "SculptureTargets"
+	sculpture_targets_box.text = "Sculpture targets"
+	sculpture_targets_box.button_pressed = SculptureShaper.targets_on
+	sculpture_targets_box.toggled.connect(func(on: bool) -> void: SculptureShaper.targets_on = on)
+	button_container.add_child(sculpture_targets_box)
+	_buttons.append(sculpture_targets_box)
 
 
 ## The Controllers section (Ship-Controls Design Doc §6.3): a profile dropdown for each connected

@@ -30,6 +30,12 @@ const PUNCH_TWEEN_META := &"fx_punch_tween"
 @export var join_flash_color: Color = Color(1.0, 0.9, 0.1)
 @export var join_flash_time: float = 0.1
 
+@export_group("Sculpture Targets")
+## When an object hits a sculpture's target, the whole sculpture shows this colour for this long
+## (plan 2026-12-03-sculpture-shape-targets). The target itself pops.
+@export var target_hit_flash_color: Color = Color(1.0, 0.9, 0.1)
+@export var target_hit_flash_time: float = 0.25
+
 @export_group("Flashes")
 @export var merge_flash_color: Color = Color(1.0, 1.0, 1.0)
 @export var eaten_flash_color: Color = Color(1.0, 0.0, 0.0)
@@ -80,11 +86,17 @@ func _ready() -> void:
 	EventBus.cloud_formed.connect(_on_cloud_formed)
 	EventBus.cloud_blast.connect(_on_cloud_blast)
 	EventBus.launched_object_joined.connect(_on_launched_object_joined)
+	EventBus.sculpture_target_hit.connect(_on_sculpture_target_hit)
 
 
 func _on_launched_object_joined(mass: SculptureMass) -> void:
 	if is_instance_valid(mass):
 		mass.flash_hold(join_flash_color, join_flash_time)
+
+
+func _on_sculpture_target_hit(mass: SculptureMass, _hits: int) -> void:
+	if is_instance_valid(mass):
+		mass.flash_hold(target_hit_flash_color, target_hit_flash_time)
 
 
 ## A white shell grows from [param origin] and fades: the placeholder look of a cloud's blast. Seen

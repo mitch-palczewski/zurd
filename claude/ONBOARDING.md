@@ -146,7 +146,7 @@ instancing a scene. This project registers six (in `project.godot`):
 
 | Name | Script | Responsibility |
 |---|---|---|
-| `EventBus` | `scripts/autoload/event_bus.gd` | Central signal bus. Signals: `spawn_requested(Node3D)`, `object_eaten(actor, obj, mass)`, lidar/input `swat_requested(uv)` and `pointer_moved(uv)`, the sculpture-mass events `object_hit`, `object_fused`, `masses_merged`, `objects_broken_off`, `cloud_progress_changed`, `cloud_formed`, `launched_object_joined`, the launch station's `launch_selection_changed`, and the Zurd events (`object_launched`, `zurd_state_changed`, `zurd_stunned`, `zurd_driven_off`, `threat_level_changed`, `cloud_blast`, …). |
+| `EventBus` | `scripts/autoload/event_bus.gd` | Central signal bus. Signals: `spawn_requested(Node3D)`, `object_eaten(actor, obj, mass)`, lidar/input `swat_requested(uv)` and `pointer_moved(uv)`, the sculpture-mass events `object_hit`, `object_fused`, `masses_merged`, `objects_broken_off`, `cloud_progress_changed`, `cloud_formed`, `launched_object_joined`, `sculpture_target_hit`, the launch station's `launch_selection_changed`, and the Zurd events (`object_launched`, `zurd_state_changed`, `zurd_stunned`, `zurd_driven_off`, `threat_level_changed`, `cloud_blast`, …). |
 | `SceneChanger` | `scripts/autoload/scene_changer.gd` | Synchronous and threaded/async scene loading + transitions. A failed async load fires `load_failed`, so the loading screen closes and the menu works again. |
 | `ObjectTracker` | `scripts/autoload/object_tracker.gd` | Tracks every Zurd target — loose launched `RigidBody3D`s **and** fused `MassPiece`s — and auto-cleans freed ones. API: `register_object`/`unregister_object`, `is_trackable`, `get_random_object`, `get_closest_object`, `get_loose_age` (how long a loose object has been loose), and an `object_registered` signal. |
 | `Controllers` | `scripts/autoload/controllers.gd` | Gives each connected controller a `ControllerProfile` (Standard gamepad, Arcade kit, or Off) and binds its buttons and axes to that controller only. Remembers choices and learned layouts in `user://controller_config.json`. API: `get_devices`, `set_profile`, `save_learned_profile`, `reset_profile`, and a `devices_changed` signal. |
@@ -193,8 +193,9 @@ builds the C# project (needs internet once). You need to install these applicati
 5. **Press F5** (Play). You'll boot → main menu → pick **World 1: Simple Terrain** (the main world) →
    the world loads. Above the world buttons, **Difficulty** turns the Zurds down or up for
    playtesting (Peaceful, Easy, Normal, Hard); Normal is the game as built, and the game always
-   starts at Normal. The menu also has a **Lidar Setup** entry (only needed for the physical
-   install).
+   starts at Normal. Under it, **Sculpture targets** turns the targets on sculptures on or off
+   (on each time the game starts). The menu also has a **Lidar Setup** entry (only needed for the
+   physical install).
 6. **Controls:** **W/S** forward/back, **A/D** turn, **Z/C** strafe, **Shift/Ctrl** rise/sink,
    **Space** (or K) launches the object shown on the cockpit pedestal, **J/L** choose another,
    and **left-click** (at the cursor) or **E** (straight ahead) swats a Zurd. The full table, the
@@ -236,6 +237,7 @@ The game reads **actions**, never keys or buttons directly. Each controller is b
 | `ship_swat` | Swat at the cursor | Left mouse button | (mouse only) |
 | `toggle_fps` | Frame-rate counter | F3 | |
 | `dev_form_cloud` | Dev cheat: the sculpture nearest the ship becomes a cloud | F9 | |
+| `dev_target_hit` | Dev cheat: hits the target of the sculpture nearest the ship | F10 | |
 
 Face buttons are named by position, because 8BitDo and Nintendo-style pads print different
 letters on them. The Controller Setup screen shows Godot's numbers ("Button 3", "Axis 5 +").
@@ -375,6 +377,15 @@ through profiles.
   the EventBus signals: a sculpture flashes yellow when an object you launched joins it, and a new
   cloud pulses the world super-saturated. A sculpture nobody has touched for 30 s sheds its newest
   object every 20 s (detaching). Try it in `sandbox/test_sculpture_mass.tscn`.
+- **Targets and shapes** (`scenes/sculpture/`; Sculpture-Mass Design Doc §4.11; a first look to
+  judge in playtests): once a sculpture holds 5 objects, `SculptureShaper` (in
+  `game_systems.tscn`) always gives it a small, gently rocking yellow ring (`SculptureTarget`), at a random spot
+  on its side facing the camera. A fresh launch into the ring joins the sculpture at once, and every object glides part
+  of the way into a stubby glob leaning toward a random simple shape (l, L, T, X, or 3D: a jack, a pyramid or a diamond:
+  `SculptureShape` resources in `data/sculpture_shapes/`; `ShapeLayout` works out the places, each
+  arm a bar several objects wide and deep). Each hit moves everything 40% of the remaining way,
+  then the next ring comes; a launch that misses fuses where it lands.
+  **F10** hits the nearest target, to watch a shape form without aiming.
 - **Lidar input** (`scripts/lidar/` + `scenes/tools/lidar_setup/`, all C#): drives the
   physical installation. `LidarDevice` wraps the vendored `RpLidar.NET` serial driver; the
   `touch/` code baselines the empty scene and detects touches; `calibration/` maps lidar
@@ -413,8 +424,8 @@ New contributors hit these — they are known and not yet fixed:
    pile up over long sessions. The world never resets between groups, by design.
 4. **The tests skip a few areas on purpose:** visuals, the lidar C# code and the GLB importer
    (see the tests README for the manual importer check).
-5. **F9 is a dev cheat** that ships in exported builds for now: it turns the sculpture nearest
-   the ship into a cloud at once.
+5. **F9 and F10 are dev cheats** that ship in exported builds for now: F9 turns the sculpture
+   nearest the ship into a cloud at once, F10 hits the target of the sculpture nearest the ship.
 
 Style: every `.gd` and `.gdshader` file is indented with **tabs** (the GDScript style guide;
 `.editorconfig` sets it), and file and folder names are snake_case except C# files.

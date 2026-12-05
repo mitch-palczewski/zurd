@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="SculptureShape" format=3]
+
+[ext_resource type="Script" path="res://scripts/sculpture/sculpture_shape.gd" id="1_shape"]
+
+[resource]
+script = ExtResource("1_shape")
+shape_name = "pyramid"
+strokes = PackedVector3Array(-1, -0.6, -1, 1, -0.6, -1, 1, -0.6, -1, 1, -0.6, 1, 1, -0.6, 1, -1, -0.6, 1, -1, -0.6, 1, -1, -0.6, -1, 0, 1, 0, -1, -0.6, -1, 0, 1, 0, 1, -0.6, -1, 0, 1, 0, 1, -0.6, 1, 0, 1, 0, -1, -0.6, 1)
+outline = true
+boldness_scale = 0.0

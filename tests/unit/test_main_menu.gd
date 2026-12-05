@@ -2,8 +2,8 @@ extends "res://tests/test_case.gd"
 
 ## The main menu: its controls label follows the live input map, scene entries that point at a
 ## missing scene are skipped, the Controllers section sets profiles, the Performance section sets the
-## Graphics settings, the Difficulty dropdown above the world buttons sets the level, and a failed load
-## gives the buttons back.
+## Graphics settings, the Difficulty dropdown above the world buttons sets the level, the Sculpture
+## targets checkbox under it turns targets on and off, and a failed load gives the buttons back.
 
 const MENU_PATH := "res://scenes/ui/menus/main_menu.tscn"
 const NOT_A_SCENE := "res://assets/shaders/sculpture_mass.gdshader"
@@ -17,6 +17,7 @@ var _run_graphics_config := ""
 
 func after_each() -> void:
 	Difficulty.set_level(Difficulty.NORMAL)
+	SculptureShaper.targets_on = true
 	for action: StringName in _saved_events:
 		InputMap.action_erase_events(action)
 		for event: InputEvent in _saved_events[action]:
@@ -119,6 +120,20 @@ func test_difficulty_sits_above_the_world_buttons() -> void:
 	option.select(hard)
 	option.item_selected.emit(hard)
 	check_equal(Difficulty.get_level(), Difficulty.HARD, "picking a level sets it for the next world")
+
+
+func test_sculpture_targets_sit_under_the_difficulty() -> void:
+	var menu := await _make_menu()
+	var box := menu.get(&"sculpture_targets_box") as CheckBox
+	if not check(box != null, "the menu has a Sculpture targets checkbox"):
+		return
+	check(box.button_pressed, "ticked, as targets are on when the game starts")
+	var row := (menu.get(&"difficulty_option") as OptionButton).get_parent()
+	check(box.get_parent() == row.get_parent() and box.get_index() == row.get_index() + 1, "right under the Difficulty row")
+	box.button_pressed = false
+	check(not SculptureShaper.targets_on, "unticking it turns targets off for the next world")
+	box.button_pressed = true
+	check(SculptureShaper.targets_on, "and ticking it turns them back on")
 
 
 func test_failed_load_gives_the_buttons_back() -> void:

@@ -1,0 +1,396 @@
+class_name SculptureShaper
+extends Node
+
+## Targets on sculptures and the shapes they build (plan
+## claude/plans/2026-12-03-sculpture-shape-targets-plan.md). Once a sculpture holds
+## [member target_min_parts] objects, it always has a [SculptureTarget]: a ring floating in front
+## of it toward the camera, at a random spot over it. A launched object flying into it joins the
+## sculpture at once, and the sculpture takes a step toward a random [SculptureShape], a glob of
+## objects leaning toward it: every object glides [member step_share] of the remaining way to its
+## place ([ShapeLayout]), so each hit brings the shape closer without ever quite reaching it. Then the
+## next target comes. Between hits nothing moves: a launch that misses the ring fuses where it lands.
+## A sculpture doesn't turn into a cloud while its objects glide ([member SculptureMass.cloud_held]):
+## the cloud forms when the glide ends, with everything in its step's place.
+## The sculpture keeps its shape, hits and objects' tilts ([SculptureMass], [MassPiece]); this node
+## keeps the targets and the glides, and checks for hits outside physics callbacks.
+
+## Meta on each launched object: the game time it was launched, so only fresh launches count. An
+## object that breaks off a sculpture is a new body without it.
+const LAUNCH_TIME_META := &"shape_launch_time"
+## Each object leans at least this share of [member shape_tilt], so none lies exactly on its stroke.
+const MIN_TILT_SHARE := 0.3
+
+## The main menu's Sculpture targets checkbox: off turns the targets off in every world. Held in
+## memory only, so they're on each time the game starts.
+static var targets_on: bool = true
+
+## Turns targets off in this world (as [member targets_on] does everywhere). Glides under way finish.
+@export var enabled: bool = true
+@export var mass_manager: MassManager
+@export var target_scene: PackedScene = preload("res://scenes/sculpture/sculpture_target.tscn")
+## The shapes a sculpture picks from at random when its first target is hit.
+@export var shapes: Array[SculptureShape] = [
+	preload("res://data/sculpture_shapes/bar.tres"),
+	preload("res://data/sculpture_shapes/l.tres"),
+	preload("res://data/sculpture_shapes/t.tres"),
+	preload("res://data/sculpture_shapes/x.tres"),
+	preload("res://data/sculpture_shapes/jack.tres"),
+	preload("res://data/sculpture_shapes/pyramid.tres"),
+	preload("res://data/sculpture_shapes/diamond.tres"),
+]
+
+@export_group("Targets")
+## Objects a sculpture holds, counting every part of a combined object, before a target appears.
+@export_range(1, 100) var target_min_parts: int = 5
+## Seconds after a hit before the next target appears.
+@export var target_respawn_delay: float = 1.5
+## The ring's width in metres, the same on every sculpture. Objects fly in only through the ring
+## itself: its hit sphere is as wide.
+@export var target_size: float = 5.0
+## How far, in metres, the ring floats in front of the sculpture's nearest objects.
+@export var target_gap: float = 1.0
+## Each ring sits at a random spot in a disc facing the camera around the sculpture's centre: its
+## radius is this times how far the objects reach sideways (as the players see it).
+@export_range(0.0, 1.5, 0.05) var target_spread: float = 0.7
+## The ring rocks like a boat on water: it tilts this far side to side (its pitch toward and away is
+## 60% of it), over [member target_sway_period] seconds, bobbing [member target_bob_height] metres.
+@export_range(0.0, 60.0, 0.5, "degrees") var target_sway_degrees: float = 20.0
+@export var target_sway_period: float = 3.5
+@export var target_bob_height: float = 0.25
+## Seconds after its launch that an object still counts when it flies into a target, at any speed.
+@export var target_hit_window: float = 10.0
+## Seconds a hit target takes to pop.
+@export var target_pop_time: float = 0.3
+
+@export_group("Shape")
+## How much of the remaining way to its place each object glides on a hit (the object that hit the
+## ring goes all the way).
+@export_range(0.0, 1.0, 0.01) var step_share: float = 0.4
+## Seconds each step's glide takes.
+@export var step_time: float = 1.0
+## Room each object takes along and across its lane, times its size: 1 lays them touching, less
+## overlaps them so the glob reads as one mass.
+@export var shape_spacing: float = 0.85
+## How wide each stroke's bar is, times its length (about): 0 is a thin line of objects, 0.7 a
+## stubby glob only leaning toward the shape. More objects make a bigger glob, not a thinner one.
+@export_range(0.0, 2.0, 0.05) var stroke_boldness: float = 0.45
+## Layers front to back, times the lanes side by side, so the glob doesn't vanish edge-on.
+@export_range(0.0, 2.0, 0.05) var layer_share: float = 0.75
+## The most an object's longest edge leans off its stroke.
+@export_range(0.0, 90.0, 0.5, "degrees") var shape_tilt: float = 15.0
+## The most an object sits off its spot, times its longest edge.
+@export_range(0.0, 1.0, 0.01) var shape_jitter: float = 0.0
+## An object longer than this times the median longest edge of the sculpture's objects (a big combined
+## one, say) sits at the shape's core, where its strokes meet, instead of stretching an arm. 0: none.
+@export_range(0.0, 10.0, 0.1) var core_size: float = 2.0
+
+var _time: float = 0.0
+## Objects that entered a target, checked in the next physics frame: [mass, target, body].
+var _hits: Array = []
+## Each sculpture's target. Keys are untyped: a sculpture may have been freed.
+var _targets: Dictionary = {}
+## The game time each sculpture's next target may appear.
+var _next_target_times: Dictionary = {}
+## The glide under way on each sculpture.
+var _glides: Dictionary = {}
+
+
+## One step's glide: each object moves and turns from [member from] to [member to] (in its sculpture's
+## space) over [member SculptureShaper.step_time]. Untyped pieces: one may be eaten meanwhile.
+class Glide:
+	var pieces: Array = []
+	var from: Array[Transform3D] = []
+	var to: Array[Transform3D] = []
+	var elapsed: float = 0.0
+
+
+func _ready() -> void:
+	EventBus.object_launched.connect(_on_object_launched)
+	if shapes.is_empty():
+		push_warning("SculptureShaper: No shapes, so no targets.")
+
+
+func _physics_process(delta: float) -> void:
+	_time += delta
+	var on := is_on()
+	var hits := _hits
+	_hits = []
+	for hit in hits:
+		if on:
+			_take_hit(hit[0], hit[1], hit[2])
+	var live: Dictionary = {}
+	for node in get_tree().get_nodes_in_group(SculptureMass.GROUP):
+		if _is_live(node):
+			live[node] = true
+			_update_sculpture(node as SculptureMass, on)
+	_forget_gone(live)
+	_update_glides(delta)
+
+
+## True when targets appear in this world: [member enabled], the main menu's [member targets_on], and
+## at least one shape.
+func is_on() -> bool:
+	return enabled and targets_on and not shapes.is_empty() and target_scene != null
+
+
+## [param mass]'s target, or null while it has none.
+func get_target(mass: SculptureMass) -> SculptureTarget:
+	var target: Variant = _targets.get(mass)
+	if is_instance_valid(target) and not target.is_queued_for_deletion():
+		return target
+	return null
+
+
+## True while [param mass]'s objects glide to a step's places.
+func is_gliding(mass: SculptureMass) -> bool:
+	return _glides.has(mass)
+
+
+## True when [param body] flying into a target counts as a hit: a loose object launched from the ship
+## no more than [member target_hit_window] seconds ago, at any speed.
+func counts_as_hit(body: Variant) -> bool:
+	if not is_instance_valid(body) or not body is RigidBody3D or body is SculptureMass:
+		return false
+	var object: RigidBody3D = body
+	if not object.is_inside_tree() or object.is_queued_for_deletion() or not object.has_meta(MassManager.HITS_META):
+		return false
+	if not object.has_meta(LaunchObjectComponent.LAUNCHED_META) or not object.has_meta(LAUNCH_TIME_META):
+		return false
+	return _time - float(object.get_meta(LAUNCH_TIME_META)) <= target_hit_window
+
+
+## Counts a hit on [param mass]'s target: the first one picks the shape, [param body] (the object that
+## hit it, if any) joins the sculpture, and every object takes a step toward its place, the object that
+## joined all the way. The next target follows after [member target_respawn_delay]. The F10 cheat
+## calls it without an object. Does nothing when the sculpture has no target.
+func hit_target(mass: SculptureMass, body: RigidBody3D = null) -> void:
+	var target := get_target(mass)
+	if target == null:
+		return
+	if mass.shape == null:
+		mass.shape = shapes.pick_random()
+		mass.shape_origin = mass.center_of_mass
+	_targets.erase(mass)
+	target.pop(target_pop_time)
+	# The object joining may bring it to the cloud count: the cloud waits for the step's glide.
+	mass.cloud_held = true
+	var joined: MassPiece = null
+	if body and mass_manager:
+		joined = mass_manager.join_now(body, mass)
+	mass.shape_hits += 1
+	EventBus.sculpture_target_hit.emit(mass, mass.shape_hits)
+	if _is_live(mass):
+		_step(mass, step_share, joined)
+		_next_target_times[mass] = _time + target_respawn_delay
+	if not _glides.has(mass):
+		_release_cloud(mass)
+
+
+## The F10 cheat: counts a hit on the target of the sculpture nearest [param point], without an
+## object. Returns that sculpture, or null when no sculpture has a target.
+func hit_nearest_target(point: Vector3) -> SculptureMass:
+	var nearest: SculptureMass = null
+	for mass: Variant in _targets.keys():
+		if not _is_live(mass) or get_target(mass) == null:
+			continue
+		var sculpture: SculptureMass = mass
+		if nearest == null or sculpture.global_position.distance_squared_to(point) < nearest.global_position.distance_squared_to(point):
+			nearest = sculpture
+	if nearest:
+		hit_target(nearest)
+	return nearest
+
+
+## The places of [param mass]'s objects in its shape now (null while it has no shape), in its
+## [member SculptureMass.pieces] order. Rolls the tilt and offset of any object that hasn't them yet.
+func make_layout(mass: SculptureMass) -> ShapeLayout:
+	if mass.shape == null:
+		return null
+	var items: Array[ShapeLayout.Item] = []
+	for piece in mass.pieces:
+		if piece.shape_tilt == Vector2.ZERO:
+			piece.shape_tilt = Vector2(deg_to_rad(shape_tilt) * randf_range(MIN_TILT_SHARE, 1.0), randf() * TAU)
+			piece.shape_offset = _random_in_ball() * shape_jitter
+		var xform := piece.get_layout_transform()
+		items.append(ShapeLayout.Item.new(xform.origin, xform.basis, piece.get_layout_size(), piece.shape_tilt, piece.shape_offset))
+	return ShapeLayout.lay_out(mass.shape, items, mass.shape_origin, shape_spacing, stroke_boldness, layer_share, core_size)
+
+
+## A random point in a ball of radius 1, spread evenly.
+static func _random_in_ball() -> Vector3:
+	var direction := Vector3(randfn(0.0, 1.0), randfn(0.0, 1.0), randfn(0.0, 1.0))
+	if direction.length_squared() < 0.000001:
+		return Vector3.ZERO
+	return direction.normalized() * pow(randf(), 1.0 / 3.0)
+
+
+# ==============================================================================
+# TARGETS
+# ==============================================================================
+
+func _update_sculpture(mass: SculptureMass, on: bool) -> void:
+	if not on:
+		_remove_target(mass)
+		return
+	if mass.get_part_count() < target_min_parts:
+		_remove_target(mass)
+		return
+	var target := get_target(mass)
+	if target == null:
+		if _time < float(_next_target_times.get(mass, 0.0)):
+			return
+		target = _add_target(mass)
+		if target == null:
+			return
+	_place_target(mass, target)
+
+
+func _add_target(mass: SculptureMass) -> SculptureTarget:
+	var target := target_scene.instantiate() as SculptureTarget
+	if target == null:
+		push_error("SculptureShaper: target_scene's root must be a SculptureTarget.")
+		return null
+	var angle := randf() * TAU
+	target.spot = Vector2(cos(angle), sin(angle)) * sqrt(randf())
+	target.sway_angle = deg_to_rad(target_sway_degrees)
+	target.sway_period = target_sway_period
+	target.bob_height = target_bob_height
+	mass.add_child(target)
+	target.set_color(mass.shape.target_color if mass.shape else shapes[0].target_color)
+	target.area.body_entered.connect(_on_target_body_entered.bind(mass, target))
+	_targets[mass] = target
+	return target
+
+
+## Puts the ring between the sculpture and the camera, just in front of its nearest objects, at its
+## own size, at its [member SculptureTarget.spot] in a disc facing the camera (see
+## [member target_spread]). It follows the sculpture's position and size but not its spin, so it
+## always sits on the side facing the players, at the same spot as they see it. Runs every physics
+## frame.
+func _place_target(mass: SculptureMass, target: SculptureTarget) -> void:
+	var centre := mass.global_transform * mass.center_of_mass
+	var direction := _get_viewer_position(centre) - centre
+	direction = direction.normalized() if direction.length_squared() > 0.0001 else Vector3.UP
+	var reach := 0.0
+	var sideways := 0.0
+	for piece in mass.pieces:
+		var size := piece.get_layout_size()
+		var half := maxf(size.x, maxf(size.y, size.z)) * 0.5
+		var out := mass.global_transform * piece.get_layout_transform().origin - centre
+		var along := out.dot(direction)
+		reach = maxf(reach, along + half)
+		sideways = maxf(sideways, (out - direction * along).length() + half)
+	# The disc's axes as the players see it: right and up on screen.
+	var right := Vector3.UP.cross(direction)
+	right = right.normalized() if right.length_squared() > 0.0001 else Vector3.RIGHT
+	var up := direction.cross(right)
+	var spot := target.spot * sideways * target_spread
+	target.width = target_size
+	var position := centre + direction * (reach + target_gap) + right * spot.x + up * spot.y
+	if not target.global_position.is_equal_approx(position):
+		target.global_position = position
+	target.face_camera()
+
+
+## Where the players look from: the camera, else the ship, else straight above [param fallback].
+func _get_viewer_position(fallback: Vector3) -> Vector3:
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		return camera.global_position
+	var ship := get_tree().get_first_node_in_group(PlayerShip.GROUP) as Node3D
+	if ship:
+		return ship.global_position
+	return fallback + Vector3.UP
+
+
+func _remove_target(mass: Variant) -> void:
+	var target: Variant = _targets.get(mass)
+	_targets.erase(mass)
+	if is_instance_valid(target) and not target.is_queued_for_deletion():
+		target.queue_free()
+
+
+## Physics callback: only notes the object; it's checked in the next [method _physics_process].
+func _on_target_body_entered(body: Node3D, mass: SculptureMass, target: SculptureTarget) -> void:
+	if not body is SculptureMass:
+		_hits.append([mass, target, body])
+
+
+## Untyped arguments: the sculpture, its target or the object may be gone since the physics callback.
+func _take_hit(mass: Variant, target: Variant, body: Variant) -> void:
+	if _is_live(mass) and get_target(mass) == target and counts_as_hit(body):
+		hit_target(mass, body)
+
+
+func _on_object_launched(obj: RigidBody3D) -> void:
+	if is_instance_valid(obj):
+		obj.set_meta(LAUNCH_TIME_META, _time)
+
+
+# ==============================================================================
+# STEPS AND GLIDES
+# ==============================================================================
+
+## Starts every object of [param mass] gliding [param amount] of the way to its place in the shape
+## ([param joined] all the way).
+func _step(mass: SculptureMass, amount: float, joined: MassPiece = null) -> void:
+	var layout := make_layout(mass)
+	if layout == null or layout.places.size() != mass.pieces.size():
+		return
+	var glide := Glide.new()
+	for index in mass.pieces.size():
+		var piece := mass.pieces[index]
+		var from := piece.get_layout_transform()
+		var place := layout.places[index]
+		var share := 1.0 if piece == joined else amount
+		glide.pieces.append(piece)
+		glide.from.append(from)
+		glide.to.append(Transform3D(from.basis.slerp(place.basis, share), from.origin.lerp(place.origin, share)))
+	_glides[mass] = glide
+	mass.cloud_held = true
+
+
+func _update_glides(delta: float) -> void:
+	for mass: Variant in _glides.keys():
+		if not _is_live(mass):
+			_glides.erase(mass)
+			if is_instance_valid(mass):
+				(mass as SculptureMass).cloud_held = false
+			continue
+		var glide: Glide = _glides[mass]
+		glide.elapsed += delta
+		var progress := clampf(glide.elapsed / maxf(step_time, 0.001), 0.0, 1.0)
+		var eased := smoothstep(0.0, 1.0, progress)
+		for index in glide.pieces.size():
+			var piece: Variant = glide.pieces[index]
+			if not is_instance_valid(piece) or piece.mass != mass:
+				continue
+			var from := glide.from[index]
+			var to := glide.to[index]
+			(piece as MassPiece).set_layout_transform(Transform3D(from.basis.slerp(to.basis, eased), from.origin.lerp(to.origin, eased)))
+		if progress >= 1.0:
+			_glides.erase(mass)
+			_release_cloud(mass)
+
+
+## Lets [param mass] become a cloud again, and refreshes it: it turns into one now if it reached the
+## cloud count meanwhile.
+func _release_cloud(mass: SculptureMass) -> void:
+	mass.cloud_held = false
+	if _is_live(mass):
+		mass.refresh()
+
+
+## Drops what this node keeps for sculptures that are gone or became clouds.
+func _forget_gone(live: Dictionary) -> void:
+	for mass: Variant in _targets.keys():
+		if not live.has(mass):
+			_remove_target(mass)
+	for mass: Variant in _next_target_times.keys():
+		if not live.has(mass):
+			_next_target_times.erase(mass)
+
+
+func _is_live(mass: Variant) -> bool:
+	return (is_instance_valid(mass) and mass is SculptureMass and mass.is_inside_tree()
+			and not mass.is_queued_for_deletion() and not mass.is_cloud and not mass.pieces.is_empty())

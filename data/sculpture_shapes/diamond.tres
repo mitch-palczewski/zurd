@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="SculptureShape" format=3]
+
+[ext_resource type="Script" path="res://scripts/sculpture/sculpture_shape.gd" id="1_shape"]
+
+[resource]
+script = ExtResource("1_shape")
+shape_name = "diamond"
+strokes = PackedVector3Array(0, 1.3, 0, 1.2, 0, 0, 0, 1.3, 0, 0, 0, 1.2, 0, 1.3, 0, -1.2, 0, 0, 0, 1.3, 0, 0, 0, -1.2, 1.2, 0, 0, 0, -1.3, 0, 0, 0, 1.2, 0, -1.3, 0, -1.2, 0, 0, 0, -1.3, 0, 0, 0, -1.2, 0, -1.3, 0)
+outline = true
+corner_room = 1.5
+boldness_scale = 0.0

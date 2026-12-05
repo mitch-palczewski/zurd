@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="SculptureShape" format=3 uid="uid://d1402jpjl4g1v"]
+
+[ext_resource type="Script" path="res://scripts/sculpture/sculpture_shape.gd" id="1_shape"]
+
+[resource]
+script = ExtResource("1_shape")
+shape_name = "L"
+strokes = PackedVector3Array(0, 0, 0, 0, 2, 0, 0, 0, 0, 1.2, 0, 0)

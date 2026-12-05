@@ -26,6 +26,18 @@ var is_cloud: bool = false
 ## stays true even if those objects are eaten later. The HUD marks only these masses
 ## (plan 2026-11-26-compass-cloud-marker-and-bank).
 var has_launched_object: bool = false
+## The shape this sculpture arranges itself into (plan 2026-12-03-sculpture-shape-targets): null until
+## a target on it is first hit, then kept. Two sculptures merging keep the surviving one's shape. The
+## [SculptureShaper] sets the shape fields.
+var shape: SculptureShape
+## Where the shape's middle is, in this sculpture's own space: its centre when the shape was picked.
+var shape_origin := Vector3.ZERO
+## Target hits so far.
+var shape_hits: int = 0
+## While true, reaching the cloud count doesn't make it a cloud yet: the [SculptureShaper] holds it
+## while the objects glide to a step's places, then lets go and refreshes, so a hit's objects reach
+## their places before the cloud forms.
+var cloud_held: bool = false
 
 var _material: ShaderMaterial
 ## This mass's copy of [member cloud_material]; null until it becomes a cloud.
@@ -217,7 +229,7 @@ func refresh() -> void:
 	mass = count * manager.object_mass
 	center_of_mass = _get_local_center()
 	_set_cloud_progress(1.0 if is_cloud else minf(float(count) / threshold, 1.0))
-	if not is_cloud and count >= threshold:
+	if not is_cloud and not cloud_held and count >= threshold:
 		_become_cloud()
 	_update_debug_label()
 
@@ -375,3 +387,5 @@ func _update_debug_label() -> void:
 		_debug_label.text = "cloud (%d)" % get_part_count()
 	else:
 		_debug_label.text = "%d/%d" % [get_part_count(), manager.cloud_threshold_count]
+	if shape:
+		_debug_label.text += " %s %s" % [shape.shape_name, shape_hits]

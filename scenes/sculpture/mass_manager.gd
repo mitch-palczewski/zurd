@@ -159,6 +159,21 @@ func request_break_off(piece: MassPiece) -> void:
 	_requests.append(_process_break_off.bind(piece))
 
 
+## Joins loose [param body] to [param mass] now, whatever its hit count or launch no-stick time: it
+## flew into one of the sculpture's targets (plan 2026-12-03-sculpture-shape-targets). Like any join
+## it combines with a matching fused object it touches, or else fuses where it is. Returns the piece
+## it fused into or grew, or null when either is gone. Not for physics callbacks: it changes shapes.
+func join_now(body: RigidBody3D, mass: SculptureMass) -> MassPiece:
+	if not _is_loose(body) or not _is_live_mass(mass):
+		return null
+	var touched := _get_touched_piece(body)
+	if touched and touched.mass != mass:
+		touched = null
+	var piece := _join_mass(body, mass, touched)
+	_became_this_batch.clear()
+	return piece
+
+
 ## Seconds since [param mass] last gained or lost an object, as far as detaching knows (0 for one it
 ## hasn't seen yet).
 func get_unchanged_time(mass: SculptureMass) -> float:
@@ -391,13 +406,13 @@ func _create_mass(at: Vector3) -> SculptureMass:
 
 ## [param body] reached its hit count against [param mass] (Design Doc §4.1, §4.10). It combines
 ## with a matching fused object it's touching, preferring [param touched] (the one it hit), or else
-## fuses.
-func _join_mass(body: RigidBody3D, mass: SculptureMass, touched: MassPiece) -> void:
+## fuses. Returns the piece it grew or became.
+func _join_mass(body: RigidBody3D, mass: SculptureMass, touched: MassPiece) -> MassPiece:
 	var matching := _find_matching_piece(body, mass, touched)
 	if matching:
 		_combine_into_piece(body, matching)
-	else:
-		_fuse(body, mass, touched)
+		return matching
+	return _fuse(body, mass, touched)
 
 
 func _find_matching_piece(body: RigidBody3D, mass: SculptureMass, touched: MassPiece) -> MassPiece:
@@ -592,15 +607,18 @@ func _apply_size(obj: Node3D, old_size: float) -> void:
 
 
 ## Breaks off the fused objects that [param piece] pushes into after growing from [param old_size],
-## pushed away from it, then settles the mass (Design Doc §4.8).
+## pushed away from it, then settles the mass (Design Doc §4.8). A sculpture with a shape breaks
+## nothing off: its [SculptureShaper] lays the shape out again, moving the neighbours aside (plan
+## 2026-12-03-sculpture-shape-targets).
 func _break_overlapped(piece: MassPiece, old_size: float) -> void:
 	var mass := piece.mass
 	var center := piece.get_center()
 	var broken: Array[RigidBody3D] = []
-	for other in _find_grown_into(piece, old_size):
-		var body := _detach(other, center)
-		if body:
-			broken.append(body)
+	if mass.shape == null:
+		for other in _find_grown_into(piece, old_size):
+			var body := _detach(other, center)
+			if body:
+				broken.append(body)
 	broken.append_array(_settle(mass))
 	if not broken.is_empty():
 		EventBus.objects_broken_off.emit(mass, broken)
