@@ -95,7 +95,10 @@ static var targets_on: bool = true
 @export_range(0.0, 1.0, 0.01) var shape_jitter: float = 0.0
 ## An object longer than this times the median longest edge of the sculpture's objects (a big combined
 ## one, say) sits at the shape's core, where its strokes meet, instead of stretching an arm. 0: none.
-@export_range(0.0, 10.0, 0.1) var core_size: float = 2.0
+## Off for now (plan 2026-12-05-shape-arms-by-parts): the arms were laid out as if the core weren't
+## there, so a big core swallowed them. Big objects sit at their arms' tips instead (see
+## [ShapeLayout]). Kept to try again with room made around it.
+@export_range(0.0, 10.0, 0.1) var core_size: float = 0.0
 
 var _time: float = 0.0
 ## Objects that entered a target, checked in the next physics frame: [mass, target, body].

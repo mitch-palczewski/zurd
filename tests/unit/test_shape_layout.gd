@@ -3,8 +3,9 @@ extends "res://tests/test_case.gd"
 ## ShapeLayout: where a sculpture's objects go in a shape (plan 2026-12-03-sculpture-shape-targets):
 ## shared out over the strokes by length, laid end to end in each stroke's lanes (one lane for a thin
 ## line, several side by side and front to back for a bold glob), centred on the sculpture, each one's
-## longest edge along its stroke but leaning by its own tilt, and off its spot by its own offset. And
-## the shapes in data/sculpture_shapes/ load.
+## longest edge along its stroke but leaning by its own tilt, and off its spot by its own offset. Big
+## objects count for their length on their strokes, spread over the strokes, and sit at their strokes'
+## tips (plan 2026-12-05-shape-arms-by-parts). And the shapes in data/sculpture_shapes/ load.
 
 const SHAPES_DIR := "res://data/sculpture_shapes/"
 ## The shapes the plan asks for, by name.
@@ -112,11 +113,13 @@ func test_a_bold_shape_fills_every_stroke_across_and_front_to_back() -> void:
 			var across: Dictionary = {}
 			var deep: Dictionary = {}
 			for index in items.size():
-				if layout.strokes[index] == stroke:
+				if layout.strokes[index] == stroke and layout.lanes[index] >= 0:
 					var cell := layout.lane_cells[layout.lanes[index]]
 					across[cell.x] = true
 					deep[cell.y] = true
-			if across.size() < 2 or deep.size() < 2:
+			# A stroke with a big object at its tip holds fewer, so it may not fill its bar.
+			var has_tip := range(items.size()).any(func(index: int) -> bool: return layout.strokes[index] == stroke and layout.lanes[index] == -1)
+			if (across.size() < 2 or deep.size() < 2) and not has_tip:
 				problems.append("stroke %d fills %d lanes across and %d deep" % [stroke, across.size(), deep.size()])
 		var lowest := INF
 		var highest := -INF
@@ -249,11 +252,11 @@ func test_a_longer_object_takes_more_room() -> void:
 	var items: Array[ShapeLayout.Item] = []
 	for x: float in [-10.0, 0.0, 10.0]:
 		items.append(ShapeLayout.Item.new(ORIGIN + Vector3(x, 0.0, 0.0), Basis.IDENTITY, Vector3(2.0, 1.0, 1.0)))
-	items[1].size = Vector3(6.0, 1.0, 1.0)
+	items[1].size = Vector3(2.8, 1.0, 1.0)
 	var layout := ShapeLayout.lay_out(line, items, ORIGIN)
 	check_equal(Array(layout.order), [0, 1, 2], "matched in the order they lie along the line")
-	check_near(layout.places[0].origin.distance_to(layout.places[1].origin), 4.0, NEAR, "the 6 m object's 2 m neighbour sits 3 + 1 = 4 m from it")
-	check_near(layout.places[1].origin.distance_to(layout.places[2].origin), 4.0, NEAR, "on both sides")
+	check_near(layout.places[0].origin.distance_to(layout.places[1].origin), 2.4, NEAR, "the 2.8 m object's 2 m neighbour sits 1.4 + 1 = 2.4 m from it")
+	check_near(layout.places[1].origin.distance_to(layout.places[2].origin), 2.4, NEAR, "on both sides")
 	check_near(layout.places[1].origin, ORIGIN, NEAR, "so the long one sits in the middle")
 
 
@@ -289,6 +292,132 @@ func test_objects_already_in_their_places_stay_there() -> void:
 		check(moved.is_empty(), "%s: laid out again, objects already in their places keep them, turned the same way (moved: %s)" % [shape.shape_name, moved])
 
 
+func test_a_big_objects_length_counts_on_its_stroke() -> void:
+	# Three strokes of the same length. Singles 1 m long, one big object 1.6 m (a 4-part object
+	# combined by volume): its stroke takes fewer singles until the others are as long.
+	var jack := _three_rays()
+	for case: Array in [[2, 0, [1, 1]], [4, 0, [2, 2]], [6, 1, [2, 3]]]:
+		var items := _random_items(case[0], true)
+		for item in items:
+			item.size = Vector3(1.0, 0.5, 0.5)
+		items.append(ShapeLayout.Item.new(ORIGIN + Vector3(0.0, 0.0, 10.0), Basis.IDENTITY, Vector3(1.6, 0.8, 0.8)))
+		var big := items.size() - 1
+		var layout := ShapeLayout.lay_out(jack, items, ORIGIN)
+		var on_big := 0
+		var others: Array[int] = []
+		for stroke in jack.get_stroke_count():
+			var singles := 0
+			for index in big:
+				if layout.strokes[index] == stroke:
+					singles += 1
+			if stroke == layout.strokes[big]:
+				on_big = singles
+			else:
+				others.append(singles)
+		others.sort()
+		check(on_big == case[1] and others == case[2], "%d singles: %d on the big object's stroke (got %d), %s on the others (got %s)" % [case[0], case[1], on_big, case[2], others])
+	var no_loads := PackedFloat32Array([0.0, 0.0])
+	var l_shape := load(SHAPES_DIR + "l.tres") as SculptureShape
+	check_equal(ShapeLayout.share_by_length(l_shape, no_loads, 9, 1.0), ShapeLayout.share(l_shape, 9), "with no big objects, shares are as before")
+
+
+func test_big_objects_go_on_different_strokes_first() -> void:
+	var jack := _three_rays()
+	for big_count in [3, 4]:
+		var items := _random_items(9, true)
+		for index in big_count:
+			items.append(ShapeLayout.Item.new(ORIGIN + Vector3(rng.randf_range(-5.0, 5.0), 0.0, 0.0), Basis.IDENTITY, Vector3(12.0, 4.0, 2.0)))
+		var layout := ShapeLayout.lay_out(jack, items, ORIGIN, 0.85, BOLDNESS, LAYER_SHARE)
+		var per_stroke: Array[int] = []
+		per_stroke.resize(jack.get_stroke_count())
+		per_stroke.fill(0)
+		for index in range(9, items.size()):
+			per_stroke[layout.strokes[index]] += 1
+		var expected := [1, 1, 1] if big_count == 3 else [1, 1, 2]
+		per_stroke.sort()
+		check(Array(per_stroke) == expected, "%d big objects on 3 strokes: %s each, got %s" % [big_count, expected, per_stroke])
+
+
+func test_big_objects_sit_at_their_strokes_tips_except_in_outlines() -> void:
+	for shape in _load_shapes():
+		var items := _random_items(20, true)
+		var big := ShapeLayout.Item.new(ORIGIN + Vector3(6.0, 6.0, 0.0), Basis.IDENTITY, Vector3(11.0, 5.5, 2.75))
+		items.append(big)
+		var layout := ShapeLayout.lay_out(shape, items, ORIGIN, 0.85, BOLDNESS, LAYER_SHARE)
+		var index := items.size() - 1
+		var stroke := layout.strokes[index]
+		if shape.outline:
+			check(layout.lanes[index] >= 0, "%s: in an outline a big object lies in its edge's line" % shape.shape_name)
+			continue
+		check(layout.lanes[index] == -1, "%s: the big object is in no lane" % shape.shape_name)
+		var direction := shape.get_stroke_direction(stroke)
+		var big_along := (layout.places[index].origin - ORIGIN).dot(direction)
+		var beyond := true
+		var side_off := 0.0
+		# The bar's axis, from each lane object's place less its lane's side offset (equal objects: the
+		# lanes are their thickness at spacing 0.85 apart).
+		var sides := ShapeLayout.get_side_axes(direction)
+		var grid_middle := Vector2(layout.grid - Vector2i.ONE) * 0.5
+		var thickness := items[0].get_thickness() * 0.85
+		for other in items.size() - 1:
+			if layout.strokes[other] != stroke:
+				continue
+			var cell := Vector2(layout.lane_cells[layout.lanes[other]]) - grid_middle
+			var on_axis := layout.places[other].origin - (sides[0] * cell.x + sides[1] * cell.y) * thickness
+			var apart := layout.places[index].origin - on_axis
+			side_off = maxf(side_off, (apart - direction * apart.dot(direction)).length())
+		var count := 0
+		var middle := Vector3.ZERO
+		for other in items.size() - 1:
+			if layout.strokes[other] == stroke:
+				middle += layout.places[other].origin
+				count += 1
+		if count == 0:
+			continue
+		middle /= count
+		for other in items.size() - 1:
+			if layout.strokes[other] != stroke:
+				continue
+			var along := (layout.places[other].origin - ORIGIN).dot(direction)
+			var gap := absf(big_along - along) - (items[other].get_length() + big.get_length()) * 0.5 * 0.85
+			if gap < -NEAR or signf(big_along - along) != signf(big_along - (middle - ORIGIN).dot(direction)):
+				beyond = false
+		check(beyond, "%s: the big object lies past every other object of its stroke, on one side" % shape.shape_name)
+		check(side_off < 0.01, "%s: centred across its stroke's bar (%.3f m off)" % [shape.shape_name, side_off])
+
+
+func test_no_object_is_laid_inside_a_big_one() -> void:
+	for shape in _load_shapes():
+		for bold in [false, true]:
+			var items := _random_items(20, true)
+			# A big object about 20 parts by volume. Its own tilt stays 0: tilted, its ends swing beside
+			# the lanes by the tilt, which this rule doesn't cover.
+			var big := ShapeLayout.Item.new(ORIGIN + Vector3(0.0, 8.0, 3.0), Basis.IDENTITY, Vector3(11.0, 5.5, 2.75))
+			items.append(big)
+			var layout := ShapeLayout.lay_out(shape, items, ORIGIN, 0.85, BOLDNESS if bold else 0.0, LAYER_SHARE)
+			var to_big := layout.places[items.size() - 1].affine_inverse()
+			var inside: Array[int] = []
+			for index in items.size() - 1:
+				var local := (to_big * layout.places[index].origin).abs()
+				if local.x < big.size.x * 0.5 - NEAR and local.y < big.size.y * 0.5 - NEAR and local.z < big.size.z * 0.5 - NEAR:
+					inside.append(index)
+			check(inside.is_empty(), "%s%s: no object's middle is inside the big object (inside: %s)" % [shape.shape_name, ", bold" if bold else "", inside])
+
+
+func test_a_big_object_keeps_its_place() -> void:
+	for shape in _load_shapes():
+		var items := _random_items(12, true)
+		items.append(ShapeLayout.Item.new(ORIGIN + Vector3(4.0, -6.0, 2.0), Basis.IDENTITY, Vector3(11.0, 5.5, 2.75)))
+		var first := ShapeLayout.lay_out(shape, items, ORIGIN, 0.85, BOLDNESS, LAYER_SHARE)
+		for index in items.size():
+			items[index].middle = first.places[index].origin
+			items[index].basis = first.places[index].basis
+		var second := ShapeLayout.lay_out(shape, items, ORIGIN, 0.85, BOLDNESS, LAYER_SHARE)
+		var big := items.size() - 1
+		check(second.strokes[big] == first.strokes[big] and second.places[big].origin.distance_to(first.places[big].origin) < NEAR,
+				"%s: laid out again from its place, the big object stays on its stroke, in the same place" % shape.shape_name)
+
+
 ## [param count] objects around [constant ORIGIN], turned any way, with tilts of up to 0.4 rad. With
 ## [param equal], they're all the same size.
 func _random_items(count: int, equal := false) -> Array[ShapeLayout.Item]:
@@ -315,13 +444,15 @@ func _line_up_problems(shape: SculptureShape, items: Array[ShapeLayout.Item], la
 		return problems
 	if layout.lane_cells.size() != layout.grid.x * layout.grid.y:
 		problems.append("%d lanes for a grid of %s" % [layout.lane_cells.size(), layout.grid])
+	# With big objects the shares follow length instead (test_a_big_objects_length_counts_on_its_stroke).
 	var counts := ShapeLayout.share(shape, count)
+	var has_big := not ShapeLayout.get_big_items(items).is_empty()
 	for stroke in shape.get_stroke_count():
 		var on_stroke := 0
 		for index in count:
 			if layout.strokes[index] == stroke:
 				on_stroke += 1
-		if on_stroke != counts[stroke]:
+		if on_stroke != counts[stroke] and not has_big:
 			problems.append("stroke %d has %d objects, its share is %d" % [stroke, on_stroke, counts[stroke]])
 		var direction := shape.get_stroke_direction(stroke)
 		for lane in layout.lane_cells.size():
@@ -374,6 +505,16 @@ func _stroke_middle(layout: ShapeLayout, stroke: int, count: int) -> Variant:
 			middle += layout.places[index].origin
 			on_stroke += 1
 	return middle / on_stroke if on_stroke > 0 else null
+
+
+## Three strokes of the same length (1), out from one point at 120° to each other.
+func _three_rays() -> SculptureShape:
+	var shape := SculptureShape.new()
+	shape.shape_name = "rays"
+	for angle: float in [0.0, TAU / 3.0, TAU * 2.0 / 3.0]:
+		shape.strokes.append(Vector3.ZERO)
+		shape.strokes.append(Vector3(cos(angle), sin(angle), 0.0))
+	return shape
 
 
 func _load_shapes() -> Array[SculptureShape]:
