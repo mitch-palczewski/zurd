@@ -11,6 +11,8 @@ extends Node
 ## knocks the Zurds near the ship away. One per world, in GameSystems. Every Zurd in the
 ## [constant Zurd.GROUP] group is directed, whoever spawned it.
 
+## The group the world's director is in, for the cockpit's Threat gauge to find.
+const GROUP := &"zurd_director"
 ## The sunflower spiral's turn between points, so they spread evenly over the disc.
 const GOLDEN_ANGLE := PI * (3.0 - sqrt(5.0))
 ## How often (seconds) the packs sniff for loose objects and check the ground under them.
@@ -177,6 +179,7 @@ var _grazer_return_left: float = 0.0
 
 
 func _ready() -> void:
+	add_to_group(GROUP)
 	_rng.randomize()
 	if difficulty == null:
 		difficulty = Difficulty.settings_for(Difficulty.NORMAL)

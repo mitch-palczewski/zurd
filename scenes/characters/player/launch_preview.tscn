@@ -3,7 +3,9 @@
 [ext_resource type="Script" path="res://scenes/characters/player/launch_preview.gd" id="1_lprev"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pedestal"]
-albedo_color = Color(0.75, 0.75, 0.78, 1)
+albedo_color = Color(0.8, 0.6, 0.27, 1)
+metallic = 0.6
+roughness = 0.35
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_column"]
 material = SubResource("StandardMaterial3D_pedestal")

@@ -89,10 +89,10 @@ func test_a_driven_off_or_blasted_zurd_is_grey() -> void:
 	check_equal(blasted.get_look_color(), blasted.driven_off_color, "drifting after a blast is grey")
 
 
-func test_the_ship_bottom_pulses_red_during_a_lockout() -> void:
+func test_the_dashboard_rail_pulses_red_during_a_lockout() -> void:
 	var stamina := ship.stamina
 	var mesh := stamina.lockout_mesh
-	check(mesh != null, "the ship's bottom shows the lockout")
+	check(mesh != null and mesh.name == "Rail", "the dashboard's brass rail shows the lockout")
 	var base: Color = (mesh.material_override as StandardMaterial3D).albedo_color
 	while stamina.spend():
 		pass

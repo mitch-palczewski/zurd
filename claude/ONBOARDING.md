@@ -18,7 +18,7 @@ into `main`. If you played before, this is what changed:
   flicks through random objects; **J / L** (LB / RB) choose the one shown, then step through the
   objects; the choice runs out 5 s after the last press or launch. The old pilot launch is gone.
 - **Launch stamina** replaces the launch cooldown: launches and swats fill a meter that drains on
-  its own. Filling it locks launching for 5 s while the ship's bottom pulses red.
+  its own. Filling it locks launching for 5 s while the dashboard's brass rail pulses red.
 - **New controls:** strafing (**Z / C**, the triggers), a swat straight ahead (**E**, A on the
   8BitDo), and a faster ship with snappier steering. See [Controls](#controls).
 - **A ship HUD:** a compass, and yellow markers on sculptures holding objects you launched. The
@@ -250,7 +250,7 @@ letters on them. The Controller Setup screen shows Godot's numbers ("Button 3", 
   further presses step down / up. Every launch then fires the chosen object, until 5 s pass with
   no step press and no launch: then it flicks through random objects again.
 - **Launch stamina:** each launch fills a shared meter by 13 and each swat by 6, and it drains on
-  its own. A full meter locks launching for 5 s and pulses the ship's bottom red; swats still work
+  its own (the LAUNCH gauge on the dashboard shows it). A full meter locks launching for 5 s and pulses the dashboard's brass rail red; swats still work
   then, once every 0.75 s.
 - **Ramming** a Zurd with the ship counts as a swat and costs nothing.
 - **Strafing** is analog: a light trigger pull is slower. The stick flies the ship forward

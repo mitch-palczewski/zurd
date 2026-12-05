@@ -10,20 +10,10 @@
 [ext_resource type="PackedScene" uid="uid://cryej0gy88nbt" path="res://scenes/characters/player/launch_preview.tscn" id="10_lprev"]
 [ext_resource type="Script" uid="uid://cek85ih74xnoa" path="res://scenes/characters/player/launch_stamina.gd" id="11_stamina"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud/ship_hud.tscn" id="12_shud"]
+[ext_resource type="PackedScene" path="res://scenes/characters/player/interior/ship_interior.tscn" id="13_inter"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_rmgw8"]
 radius = 0.71374303
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gweqi"]
-albedo_color = Color(0.78863233, 0.67894554, 0.563103, 1)
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_rmgw8"]
-material = SubResource("StandardMaterial3D_gweqi")
-flip_faces = true
-top_radius = 1.8442383
-bottom_radius = 1.8442383
-height = 0.17210388
-cap_top = false
 
 [node name="PlayerShip" type="CharacterBody3D" unique_id=1780835481]
 collision_layer = 2
@@ -39,12 +29,11 @@ shape = SubResource("SphereShape3D_rmgw8")
 
 [node name="Interior" type="Node3D" parent="Cockpit" unique_id=1656421329]
 
-[node name="ShipBottom" type="MeshInstance3D" parent="Cockpit/Interior" unique_id=1898735918]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.476, 0.942)
-mesh = SubResource("CylinderMesh_rmgw8")
+[node name="ShipInterior" parent="Cockpit/Interior" unique_id=1898735918 node_paths=PackedStringArray("stamina") instance=ExtResource("13_inter")]
+stamina = NodePath("../../../LaunchStamina")
 
 [node name="StationPreview" parent="Cockpit/Interior" unique_id=1540481031 instance=ExtResource("10_lprev")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, -0.562, -0.7)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.82, -0.7, -0.74)
 
 [node name="Camera3D" type="Camera3D" parent="Cockpit" unique_id=660655444]
 current = true
@@ -77,7 +66,7 @@ stamina = NodePath("../LaunchStamina")
 
 [node name="LaunchStamina" type="Node" parent="." unique_id=1873305126 node_paths=PackedStringArray("lockout_mesh")]
 script = ExtResource("11_stamina")
-lockout_mesh = NodePath("../Cockpit/Interior/ShipBottom")
+lockout_mesh = NodePath("../Cockpit/Interior/ShipInterior/Rail")
 
 [node name="Stations" type="Node" parent="." unique_id=1520389471]
 

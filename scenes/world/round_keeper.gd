@@ -11,9 +11,13 @@ extends Node
 ## - The Zurds' level: in Progression it starts Peaceful and steps up with the clouds made, each step
 ##   landing once that cloud's blast calm is over ([method ZurdDirector.set_difficulty_after_calm]);
 ##   fixed, it holds all round.
+## The clock, clouds, next size and level show on the cockpit's round gauge ([ShipInterior]); the
+## [RoundHud] holds the game-over panel.
 ## Turned off ([member enabled]), it leaves the world alone: no clock, the MassManager's own cloud
 ## size and Normal Zurds. Tests turn it off unless they ask for a round.
 
+## The group a running round's keeper is in, for the cockpit's round gauge to find.
+const GROUP := &"round_keeper"
 const ProgressionTable := preload("res://scripts/difficulty/progression.gd")
 const RoundHudScript := preload("res://scenes/ui/hud/round_hud.gd")
 
@@ -47,6 +51,7 @@ func _ready() -> void:
 	if not enabled:
 		set_process(false)
 		return
+	add_to_group(GROUP)
 	round_length = Difficulty.get_round_minutes() * 60.0
 	time_left = round_length
 	zurds_progress = Difficulty.is_progression()
@@ -92,6 +97,17 @@ func release_pause() -> void:
 	if _paused_by_round:
 		_paused_by_round = false
 		get_tree().paused = false
+
+
+## The clock as the cockpit shows it: "9:41".
+func get_clock_text() -> String:
+	var left := ceilf(time_left)
+	return "%d:%02d" % [floori(left / 60.0), int(left) % 60]
+
+
+## The round's line under the clock: "clouds 2 · next 15 · Zurds Easy".
+func get_round_text() -> String:
+	return "clouds %d  ·  next %d  ·  Zurds %s" % [clouds_made, cloud_size, get_level_name()]
 
 
 ## True in the round's last [member warning_time] seconds.

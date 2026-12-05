@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/characters/player/interior/ship_interior.gd" id="1_inter"]
+
+[node name="ShipInterior" type="Node3D"]
+script = ExtResource("1_inter")
+
+[node name="Rail" type="MeshInstance3D" parent="."]
+cast_shadow = 0
