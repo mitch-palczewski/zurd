@@ -1,16 +1,30 @@
 extends "res://tests/test_case.gd"
 
-## The difficulty setting (plan 2026-12-01-difficulty-setting): the Difficulty autoload starts at Normal
-## and Normal is neutral, a choice holds until it's changed, an unknown level is refused, each knob runs
-## from Easy up to Hard, and the Threat Level takes a level's numbers.
+## The round settings (plans 2026-12-01-difficulty-setting, 2026-12-05-progression-mode): the Difficulty
+## autoload starts in Progression with a 10 minute round and Normal is neutral, a choice holds until
+## it's changed and is saved per computer, unknown choices are refused, each knob runs from Easy up to
+## Hard, and the Threat Level takes a level's numbers.
+
+## The config file in use before a test switched to its own, or "".
+var _run_config := ""
 
 
 func after_each() -> void:
-	Difficulty.set_level(Difficulty.NORMAL)
+	if not _run_config.is_empty():
+		Difficulty.set_config_path(_run_config)
+		_run_config = ""
+	Difficulty.set_level(Difficulty.PROGRESSION)
+	Difficulty.set_cloud_size(0)
+	Difficulty.set_round_minutes(Difficulty.DEFAULT_ROUND_MINUTES)
 
 
-func test_normal_by_default_and_neutral() -> void:
-	check_equal(Difficulty.get_level(), Difficulty.NORMAL, "the game starts at Normal")
+func test_progression_by_default_and_normal_neutral() -> void:
+	_use_own_config("difficulty_defaults.json")
+	check_equal(Difficulty.get_level(), Difficulty.PROGRESSION, "the Zurds start in Progression")
+	check(Difficulty.is_progression(), "is_progression says so")
+	check(Difficulty.get_settings() == Difficulty.settings_for(Difficulty.PEACEFUL), "whose numbers start at Peaceful")
+	check_equal(Difficulty.get_cloud_size(), 0, "the cloud size starts in Progression (0)")
+	check_equal(Difficulty.get_round_minutes(), 10, "a round lasts 10 minutes")
 	var normal := Difficulty.settings_for(Difficulty.NORMAL)
 	var neutral := DifficultyLevel.new()
 	for property in neutral.get_property_list():
@@ -28,11 +42,52 @@ func test_a_choice_holds_until_it_is_changed() -> void:
 	check_equal(changes.size(), 1, "picking it again changes nothing")
 
 
-func test_an_unknown_level_is_refused() -> void:
+func test_unknown_choices_are_refused() -> void:
 	allow_error("isn't a difficulty level")
+	allow_error("isn't a cloud size choice")
+	allow_error("isn't a round length choice")
 	Difficulty.set_level(&"nightmare")
-	check_equal(Difficulty.get_level(), Difficulty.NORMAL, "an unknown level is refused")
+	check_equal(Difficulty.get_level(), Difficulty.PROGRESSION, "an unknown level is refused")
 	check(was_logged("isn't a difficulty level"), "with a warning")
+	Difficulty.set_cloud_size(7)
+	check_equal(Difficulty.get_cloud_size(), 0, "so is a cloud size that isn't offered")
+	Difficulty.set_round_minutes(3)
+	check_equal(Difficulty.get_round_minutes(), 10, "and a round length that isn't offered")
+
+
+func test_choices_are_saved_per_computer() -> void:
+	var path := _use_own_config("difficulty_saved.json")
+	Difficulty.set_level(Difficulty.HARD)
+	Difficulty.set_cloud_size(25)
+	Difficulty.set_round_minutes(15)
+	Difficulty.set_config_path(temp_path("difficulty_other.json"))
+	check_equal(Difficulty.get_level(), Difficulty.PROGRESSION, "set-up: another file starts at the defaults")
+	Difficulty.set_config_path(path)
+	check(Difficulty.get_level() == Difficulty.HARD and Difficulty.get_cloud_size() == 25 and Difficulty.get_round_minutes() == 15,
+			"the choices are read back from the file they were saved to")
+
+
+func test_a_bad_file_falls_back_to_the_defaults() -> void:
+	allow_error("isn't a choice")
+	var path := temp_path("difficulty_bad.json")
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify({"zurds": "nightmare", "cloud_size": 7, "round_minutes": 15}))
+	file.close()
+	_use_own_config("difficulty_bad.json")
+	check_equal(Difficulty.get_level(), Difficulty.PROGRESSION, "an unknown level falls back to Progression")
+	check_equal(Difficulty.get_cloud_size(), 0, "an unknown size to Progression")
+	check_equal(Difficulty.get_round_minutes(), 15, "while the valid round length still loads")
+	check(was_logged("isn't a choice"), "with warnings")
+
+
+## Points the autoload at a file of its own in the run's temporary folder (kept as it is if it's
+## there), remembering the run's file for after_each. Returns the path.
+func _use_own_config(file_name: String) -> String:
+	if _run_config.is_empty():
+		_run_config = Difficulty.config_path
+	var path := temp_path(file_name)
+	Difficulty.set_config_path(path)
+	return path
 
 
 func test_the_levels_run_from_peaceful_to_hard() -> void:

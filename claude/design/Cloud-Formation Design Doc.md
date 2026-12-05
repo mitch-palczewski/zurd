@@ -3,6 +3,8 @@
 Zurd game · Godot (GDScript) · **Partly designed.** What a cloud does after it forms (§4) is decided and built; the moment itself (how guests see it, sound, the ship's and the Zurds' reactions) is still open (§5).
 
 
+> **Update 2026-12-05 (plan `2026-12-05-progression-mode`):** clouds are now the score. A round is timed (5, 10 or 15 min) and the goal is to make as many clouds as possible. The cloud size isn't fixed any more: in Progression (the default) the first cloud takes 5 objects and each one after takes more (10, 15, 25, 40, 60, 80, 100, then 20 more each), while the Zurds step up from Peaceful to Hard. The main menu can fix either for playtesting.
+
 When the cloud forms create additional cloud spheres to re-enforce the cloud look. 
 
 > Built 2026-11-17 (§4.2): `CloudPuffs` (`scenes/sculpture/cloud_puffs.gd`, adapted from the editor-only version in git commit `a22d649`) scatters soft puffs over each of a cloud's objects, and `CloudWisps` keeps small puffs coming and going around it. Both use `cloud_puff.gdshader`.

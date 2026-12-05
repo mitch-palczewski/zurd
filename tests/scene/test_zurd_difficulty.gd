@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
 
-## The difficulty reaching the Zurds (plan 2026-12-01-difficulty-setting): a world takes the level it
-## starts at and keeps it, Normal changes nothing, Peaceful Zurds keep grazing but never turn Hostile,
+## The difficulty reaching the Zurds (plan 2026-12-01-difficulty-setting): a world takes the level its
+## round starts at and keeps it (a world without a round runs at Normal), Normal changes nothing, Peaceful Zurds keep grazing but never turn Hostile,
 ## and Easy and Hard turn the cast, anger, speeds, swats and the Threat down or up. The world has no
 ## terrain; the ship hovers at 100 m.
 
@@ -13,12 +13,12 @@ var director: ZurdDirector
 
 
 func after_each() -> void:
-	Difficulty.set_level(Difficulty.NORMAL)
+	Difficulty.set_level(Difficulty.PROGRESSION)
 
 
 func test_a_world_keeps_the_level_it_started_at() -> void:
 	Difficulty.set_level(Difficulty.EASY)
-	await _setup()
+	await _setup(true)
 	check(director.difficulty == Difficulty.settings_for(Difficulty.EASY), "a world starts at the chosen level")
 	Difficulty.set_level(Difficulty.HARD)
 	check(director.difficulty == Difficulty.settings_for(Difficulty.EASY), "and keeps it when the level is changed")
@@ -94,8 +94,9 @@ func test_easy_and_hard_turn_the_zurds_down_and_up() -> void:
 	check(director.get_pursuit_cap() > director.threat.pursuit_caps[director.get_threat_level()], "Hard sends more Pursuit Zurds at a level")
 
 
-func _setup() -> void:
-	world = await load_world(false)
+## Loads the world; with [param with_round] its RoundKeeper hands the director the chosen level.
+func _setup(with_round := false) -> void:
+	world = await load_world(false, false, with_round)
 	director = get_zurd_director(world)
 	get_ship(world).global_position = Vector3(0.0, 100.0, 0.0)
 	await wait_physics(1)

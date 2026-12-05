@@ -151,7 +151,7 @@ instancing a scene. This project registers six (in `project.godot`):
 | `ObjectTracker` | `scripts/autoload/object_tracker.gd` | Tracks every Zurd target — loose launched `RigidBody3D`s **and** fused `MassPiece`s — and auto-cleans freed ones. API: `register_object`/`unregister_object`, `is_trackable`, `get_random_object`, `get_closest_object`, `get_loose_age` (how long a loose object has been loose), and an `object_registered` signal. |
 | `Controllers` | `scripts/autoload/controllers.gd` | Gives each connected controller a `ControllerProfile` (Standard gamepad, Arcade kit, or Off) and binds its buttons and axes to that controller only. Remembers choices and learned layouts in `user://controller_config.json`. API: `get_devices`, `set_profile`, `save_learned_profile`, `reset_profile`, and a `devices_changed` signal. |
 | `Graphics` | `scripts/autoload/graphics.gd` | Performance settings: a preset (Low, Medium, High) and settings (3D resolution, shadows, reflections, sky canopy, anti-aliasing, frame limit), chosen in the main menu's *Performance* panel and saved in `user://graphics_config.json`. Applies them to the screen and to every light, reflection and sky canopy as it loads. F3 (`toggle_fps`) shows a frame-rate counter. API: `set_preset`, `set_setting`, `get_setting`, `get_preset`, `set_show_fps`, and a `settings_changed` signal. |
-| `Difficulty` | `scripts/autoload/difficulty.gd` | The difficulty the next world starts at: Peaceful, Easy, Normal or Hard, chosen above the main menu's world buttons and held in memory only (Normal each time the game starts). Normal changes nothing; the others turn the Zurds' anger, Threat, numbers, speed and toughness down or up (`data/difficulty/`). API: `get_level`, `set_level`, `get_settings`, and a `level_changed` signal. |
+| `Difficulty` | `scripts/autoload/difficulty.gd` | The next round's settings, chosen above the main menu's world buttons and saved per computer (`user://game_config.json`): the Zurds (Progression, the default, or a fixed Peaceful, Easy, Normal or Hard), the cloud size (Progression, the default, or fixed) and the round length (5, 10 or 15 min). Normal changes nothing; the others turn the Zurds' anger, Threat, numbers, speed and toughness down or up (`data/difficulty/`). The world's `RoundKeeper` reads them. API: `get_level`, `set_level`, `is_progression`, `get_cloud_size`, `set_cloud_size`, `get_round_minutes`, `set_round_minutes`, `get_settings`, and `level_changed` / `settings_changed` signals. |
 
 ### Forward+ renderer & Jolt physics
 **Forward+** is the high-end desktop rendering backend (vs. Mobile / Compatibility), chosen
@@ -191,9 +191,11 @@ builds the C# project (needs internet once). You need to install these applicati
    this on first open and again any time you pull C# changes — otherwise the lidar code is
    stale/missing. First build restores the `System.IO.Ports` NuGet package (needs internet).
 5. **Press F5** (Play). You'll boot → main menu → pick **World 1: Simple Terrain** (the main world) →
-   the world loads. Above the world buttons, **Difficulty** turns the Zurds down or up for
-   playtesting (Peaceful, Easy, Normal, Hard); Normal is the game as built, and the game always
-   starts at Normal. Under it, **Sculpture targets** turns the targets on sculptures on or off
+   the world loads. A round is timed: make as many clouds as you can before the clock (at the top
+   of the view) runs out. Above the world buttons, **Zurds** and **Cloud size** default to
+   *Progression* (the first cloud takes 5 objects and each one after takes more, while the Zurds
+   step up from Peaceful to Hard), or fix either for playtesting; **Round length** is 5, 10 or
+   15 minutes. The choices are remembered on this computer. Under them, **Sculpture targets** turns the targets on sculptures on or off
    (on each time the game starts). The menu also has a **Lidar Setup** entry (only needed for the
    physical install).
 6. **Controls:** **W/S** forward/back, **A/D** turn, **Z/C** strafe, **Shift/Ctrl** rise/sink,
@@ -418,8 +420,8 @@ New contributors hit these — they are known and not yet fixed:
 2. **Zurds are at iteration 2.1 plus the EK build.** Roles, anger, packs, growth, the Threat
    Level, Pursuit Zurds, ship attacks and the cloud blast work, but there are still two states,
    no killing, placeholder looks and no sounds. Their numbers are starting points to tune at
-   playtests (the role resources and the director's Inspector). Objectives, which would ramp up
-   the difficulty, don't exist yet.
+   playtests (the role resources and the director's Inspector). Rounds ramp the difficulty up as
+   clouds are made (Progression); other objectives don't exist yet.
 3. **No object budget.** Calm Zurds graze loose objects and old sculptures shed theirs, but clouds
    pile up over long sessions. The world never resets between groups, by design.
 4. **The tests skip a few areas on purpose:** visuals, the lidar C# code and the GLB importer

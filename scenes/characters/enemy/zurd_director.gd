@@ -150,9 +150,13 @@ class GrazerPack:
 @export var show_testing_hud: bool = true
 @export var testing_hud_scene: PackedScene
 
-## The difficulty this world runs at (plan 2026-12-01-difficulty-setting): taken from the `Difficulty`
-## autoload when the world starts, so a running world keeps it. Tests call [method set_difficulty].
+## The difficulty this world runs at (plan 2026-12-01-difficulty-setting): Normal unless the world's
+## [RoundKeeper] sets it as the round starts and, in Progression, steps it up after clouds (plan
+## 2026-12-05-progression-mode). Tests call [method set_difficulty].
 var difficulty: DifficultyLevel
+## A level waiting for the cloud blast's calm to end ([method set_difficulty_after_calm]); null when
+## none is.
+var _pending_difficulty: DifficultyLevel
 
 var _rng := RandomNumberGenerator.new()
 ## Who is going after what: target (a loose object or a sculpture's piece) -> the Zurd that claimed
@@ -175,7 +179,7 @@ var _grazer_return_left: float = 0.0
 func _ready() -> void:
 	_rng.randomize()
 	if difficulty == null:
-		difficulty = Difficulty.get_settings()
+		difficulty = Difficulty.settings_for(Difficulty.NORMAL)
 	EventBus.object_launched.connect(_on_object_launched)
 	EventBus.cloud_formed.connect(_on_cloud_formed)
 	if show_testing_hud and testing_hud_scene:
@@ -268,6 +272,9 @@ func get_post_blast_calm_left() -> float:
 ## ship, out of view, and flies home).
 func _end_calm() -> void:
 	_calm_left = 0.0
+	# A level that waited for the calm comes first, so the top-up spawns the cast it wants.
+	if _pending_difficulty:
+		set_difficulty(_pending_difficulty)
 	if not spawn_at_start:
 		return
 	var spawned := _spawn_cast()
@@ -967,12 +974,36 @@ func _spawn_cast() -> Array[Zurd]:
 	return spawned
 
 
-## Sets the difficulty this world runs at, for Zurds spawned from now on and for the Threat Level.
-## Tests use it; a world takes its difficulty from the `Difficulty` autoload as it starts.
+## Sets the difficulty this world runs at, at once: for the Threat Level, for every Zurd flying now and
+## every one spawned from now on. A cast that wants more Grazers at the new level is topped up when
+## the next cloud blast's calm ends, out of view; it never shrinks. Any level waiting for the calm is
+## dropped.
 func set_difficulty(settings: DifficultyLevel) -> void:
+	_pending_difficulty = null
 	difficulty = settings
 	if threat and settings:
 		threat.apply_difficulty(settings)
+	if is_inside_tree():
+		for zurd in get_zurds():
+			zurd.set_difficulty(settings)
+
+
+## Sets the difficulty once the cloud blast's calm is over (plan 2026-12-05-progression-mode: the
+## Zurds step up after the blast), or at once when there's no calm. Called as a cloud forms, it waits
+## for that cloud's own blast: the check comes at the end of the frame. The last level asked for wins.
+func set_difficulty_after_calm(settings: DifficultyLevel) -> void:
+	_pending_difficulty = settings
+	_apply_pending_difficulty.call_deferred()
+
+
+## The level waiting for the calm, or null.
+func get_pending_difficulty() -> DifficultyLevel:
+	return _pending_difficulty
+
+
+func _apply_pending_difficulty() -> void:
+	if _pending_difficulty and not is_post_blast_calm():
+		set_difficulty(_pending_difficulty)
 
 
 ## How many Grazers the cast has: [member grazer_count] times the difficulty's

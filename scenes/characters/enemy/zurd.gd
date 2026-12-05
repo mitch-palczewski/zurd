@@ -877,6 +877,17 @@ func _end_charge() -> void:
 	_bouncing_back = false
 
 
+## Swaps the level it runs at (plan 2026-12-05-progression-mode: a round steps the Zurds up as it
+## goes): its temper takes the new level's anger gain in place of the old one, and its swats to drive
+## off follow the new bonus. Its anger so far is kept. The rest is read from [member difficulty] as
+## it's used.
+func set_difficulty(settings: DifficultyLevel) -> void:
+	difficulty = settings
+	_apply_anger_settings()
+	if is_hostile and difficulty and not difficulty.zurds_turn_hostile:
+		set_hostile(false)
+
+
 func _apply_anger_settings() -> void:
 	if role:
 		anger.configure(role, temperament)

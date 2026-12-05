@@ -1,0 +1,127 @@
+class_name RoundKeeper
+extends Node
+
+## Runs a round (plan claude/plans/2026-12-05-progression-mode-plan.md): make as many clouds as you
+## can before the clock runs out. As the world starts it takes the round settings from the
+## `Difficulty` autoload (so a running world keeps them):
+## - The clock counts down the round length. At 0 the round ends: the game pauses behind the HUD's
+##   game-over panel and [signal EventBus.round_ended] fires.
+## - The cloud size: in Progression it starts at 5 and steps up as each cloud forms ([Progression]);
+##   fixed, it holds all round. It's the [MassManager]'s cloud threshold.
+## - The Zurds' level: in Progression it starts Peaceful and steps up with the clouds made, each step
+##   landing once that cloud's blast calm is over ([method ZurdDirector.set_difficulty_after_calm]);
+##   fixed, it holds all round.
+## Turned off ([member enabled]), it leaves the world alone: no clock, the MassManager's own cloud
+## size and Normal Zurds. Tests turn it off unless they ask for a round.
+
+const ProgressionTable := preload("res://scripts/difficulty/progression.gd")
+const RoundHudScript := preload("res://scenes/ui/hud/round_hud.gd")
+
+@export var enabled: bool = true
+@export var mass_manager: MassManager
+@export var director: ZurdDirector
+## Seconds left at which the HUD starts warning that the round is ending.
+@export var warning_time: float = 60.0
+@export var show_hud: bool = true
+
+## The round length and the seconds left of it.
+var round_length: float = 600.0
+var time_left: float = 600.0
+## Clouds made this round.
+var clouds_made: int = 0
+## Parts the next cloud takes.
+var cloud_size: int = 5
+## True once the clock ran out.
+var is_over: bool = false
+## True when the Zurds and the cloud size follow [Progression].
+var zurds_progress: bool = true
+var sizes_progress: bool = true
+## The Zurd level the round has reached (a `Difficulty` level name). In Progression, the director
+## may still be waiting for the blast's calm to take it.
+var level: StringName = &"normal"
+
+var _paused_by_round: bool = false
+
+
+func _ready() -> void:
+	if not enabled:
+		set_process(false)
+		return
+	round_length = Difficulty.get_round_minutes() * 60.0
+	time_left = round_length
+	zurds_progress = Difficulty.is_progression()
+	sizes_progress = Difficulty.get_cloud_size() == 0
+	level = ProgressionTable.get_level(0) if zurds_progress else Difficulty.get_level()
+	if director:
+		director.set_difficulty(Difficulty.settings_for(level))
+	_apply_cloud_size()
+	EventBus.cloud_formed.connect(_on_cloud_formed)
+	if show_hud:
+		var hud := RoundHudScript.new()
+		hud.name = "RoundHud"
+		hud.set(&"keeper", self)
+		add_child(hud)
+
+
+func _exit_tree() -> void:
+	if _paused_by_round and is_inside_tree():
+		get_tree().paused = false
+
+
+func _process(delta: float) -> void:
+	if is_over:
+		return
+	time_left = maxf(time_left - delta, 0.0)
+	if time_left <= 0.0:
+		end_round()
+
+
+## Ends the round now: the clock stops at 0, the game pauses, and [signal EventBus.round_ended] fires.
+func end_round() -> void:
+	if is_over:
+		return
+	is_over = true
+	time_left = 0.0
+	_paused_by_round = true
+	get_tree().paused = true
+	EventBus.round_ended.emit(clouds_made)
+
+
+## Unpauses the game the round paused, as the game-over panel leaves the world.
+func release_pause() -> void:
+	if _paused_by_round:
+		_paused_by_round = false
+		get_tree().paused = false
+
+
+## True in the round's last [member warning_time] seconds.
+func is_ending() -> bool:
+	return not is_over and time_left <= warning_time
+
+
+## The Zurds' level the world runs at now, by name ("Easy").
+func get_level_name() -> String:
+	if director and director.difficulty:
+		return director.difficulty.level_name
+	return Difficulty.LEVELS.get(level, "Normal")
+
+
+func _on_cloud_formed(_mass: SculptureMass) -> void:
+	if is_over:
+		return
+	clouds_made += 1
+	_apply_cloud_size()
+	if not zurds_progress:
+		return
+	var next := ProgressionTable.get_level(clouds_made)
+	if next == level:
+		return
+	level = next
+	if director:
+		director.set_difficulty_after_calm(Difficulty.settings_for(level))
+
+
+func _apply_cloud_size() -> void:
+	cloud_size = ProgressionTable.get_cloud_size(clouds_made) if sizes_progress else Difficulty.get_cloud_size()
+	if mass_manager:
+		mass_manager.cloud_threshold_count = cloud_size

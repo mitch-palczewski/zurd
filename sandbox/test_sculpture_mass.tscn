@@ -9,4 +9,7 @@ cloud_threshold_count = 5
 hits_to_fuse = 1
 debug_labels = true
 
+[node name="RoundKeeper" parent="GameSystems" parent_id_path=PackedInt32Array(976592037) index="6" unique_id=1627384950]
+enabled = false
+
 [editable path="GameSystems"]

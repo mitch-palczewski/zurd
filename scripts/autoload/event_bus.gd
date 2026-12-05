@@ -97,6 +97,11 @@ signal cloud_progress_changed(mass: SculptureMass, progress: float)
 @warning_ignore("unused_signal")
 signal cloud_formed(mass: SculptureMass)
 
+## Fired when a round's clock runs out (plan 2026-12-05-progression-mode), with the clouds it made.
+## The game is paused behind the game-over panel by then.
+@warning_ignore("unused_signal")
+signal round_ended(clouds: int)
+
 
 ## Fired when a loose object joins a sculpture, fused or combined, from [MassManager]: after it
 ## joined, while [param body] (being freed) can still be read (plan

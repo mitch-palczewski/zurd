@@ -1,21 +1,39 @@
 extends Node
 
-## The difficulty the next world starts at (plan claude/plans/archive/2026-12-01-difficulty-setting-plan.md):
-## Peaceful, Easy, Normal or Hard, chosen on the main menu. It turns the Zurds' intensity down or up;
-## Normal is the game as built and changes nothing. Each level's numbers are a [DifficultyLevel] in
-## data/difficulty/; the [ZurdDirector] takes them when a world starts, so a running world keeps its
-## level. A playtesting tool: held in memory only, Normal every time the game starts.
+## The round settings the next world starts with (plans claude/plans/archive/2026-12-01-difficulty-setting-plan.md
+## and claude/plans/2026-12-05-progression-mode-plan.md), chosen on the main menu and saved per
+## computer in [member config_path]:
+## - The Zurds' level: [constant PROGRESSION] (the default: it steps up from Peaceful to Hard as clouds
+##   are made, see [Progression]), or a fixed Peaceful, Easy, Normal or Hard. Normal is the game as
+##   built and changes nothing. Each level's numbers are a [DifficultyLevel] in data/difficulty/.
+## - The cloud size: 0 for Progression (the default: 5, 10, 15, 25, … as clouds are made), or a fixed
+##   number of parts from [constant CLOUD_SIZES].
+## - The round length, in minutes: one of [constant ROUND_MINUTES], 10 by default.
+## The [RoundKeeper] reads them as a world starts, so a running world keeps them. Without one (tests,
+## unless they ask for a round) a world runs at Normal with its MassManager's own cloud size.
 
-## Fired after the level changed.
+## Fired after the Zurd level changed.
 signal level_changed(level: StringName)
+## Fired after any of the three choices changed (and was saved).
+signal settings_changed
 
+const CONFIG_PATH := "user://game_config.json"
+
+const PROGRESSION := &"progression"
 const PEACEFUL := &"peaceful"
 const EASY := &"easy"
 const NORMAL := &"normal"
 const HARD := &"hard"
 
-## The levels in menu order, with their names.
+## The fixed levels in menu order, with their names.
 const LEVELS := {PEACEFUL: "Peaceful", EASY: "Easy", NORMAL: "Normal", HARD: "Hard"}
+## Every Zurd choice in menu order, with its name: Progression, then the fixed levels.
+const ZURD_CHOICES := {PROGRESSION: "Progression", PEACEFUL: "Peaceful", EASY: "Easy", NORMAL: "Normal", HARD: "Hard"}
+## The fixed cloud sizes offered, in parts. 0 (Progression) is offered too.
+const CLOUD_SIZES: Array[int] = [5, 10, 15, 25, 40, 60, 80, 100]
+## The round lengths offered, in minutes.
+const ROUND_MINUTES: Array[int] = [5, 10, 15]
+const DEFAULT_ROUND_MINUTES := 10
 
 const _SETTINGS := {
 	PEACEFUL: preload("res://data/difficulty/peaceful.tres"),
@@ -24,29 +42,136 @@ const _SETTINGS := {
 	HARD: preload("res://data/difficulty/hard.tres"),
 }
 
-var _level: StringName = NORMAL
+## Where the choices are saved: [constant CONFIG_PATH]. The test runner points it at a temporary file
+## before this autoload is ready; tests use [method set_config_path].
+var config_path: String = CONFIG_PATH
+
+var _level: StringName = PROGRESSION
+var _cloud_size: int = 0
+var _round_minutes: int = DEFAULT_ROUND_MINUTES
 
 
+func _ready() -> void:
+	_load_config()
+
+
+## The Zurd choice: [constant PROGRESSION] or a fixed level.
 func get_level() -> StringName:
 	return _level
 
 
-## Sets the level the next world starts at. An unknown level is refused with a warning.
+## True when the Zurds step up as clouds are made.
+func is_progression() -> bool:
+	return _level == PROGRESSION
+
+
+## Sets the Zurd choice for the next world: [constant PROGRESSION] or one of [constant LEVELS]. An
+## unknown one is refused with a warning.
 func set_level(level: StringName) -> void:
-	if not LEVELS.has(level):
-		push_warning("Difficulty: '%s' isn't a difficulty level; keeping %s." % [level, LEVELS[_level]])
+	if not ZURD_CHOICES.has(level):
+		push_warning("Difficulty: '%s' isn't a difficulty level; keeping %s." % [level, ZURD_CHOICES[_level]])
 		return
 	if level == _level:
 		return
 	_level = level
+	_save_config()
 	level_changed.emit(level)
+	settings_changed.emit()
 
 
-## The numbers of the current level.
+## The numbers of the Zurd choice: a fixed level's, or in Progression, its first level's.
 func get_settings() -> DifficultyLevel:
+	if _level == PROGRESSION:
+		return settings_for(preload("res://scripts/difficulty/progression.gd").get_level(0))
 	return _SETTINGS[_level]
 
 
-## The numbers of [param level] (Normal's for an unknown one).
+## The numbers of [param level] (Normal's for an unknown one, Progression included).
 static func settings_for(level: StringName) -> DifficultyLevel:
 	return _SETTINGS.get(level, _SETTINGS[NORMAL])
+
+
+## The cloud size choice: 0 for Progression, or a fixed number of parts.
+func get_cloud_size() -> int:
+	return _cloud_size
+
+
+## Sets the cloud size for the next world: 0 for Progression, or one of [constant CLOUD_SIZES]. Any
+## other is refused with a warning.
+func set_cloud_size(size: int) -> void:
+	if size != 0 and not CLOUD_SIZES.has(size):
+		push_warning("Difficulty: %d isn't a cloud size choice; keeping %d." % [size, _cloud_size])
+		return
+	if size == _cloud_size:
+		return
+	_cloud_size = size
+	_save_config()
+	settings_changed.emit()
+
+
+## The round length, in minutes.
+func get_round_minutes() -> int:
+	return _round_minutes
+
+
+## Sets the round length for the next world: one of [constant ROUND_MINUTES]. Any other is refused
+## with a warning.
+func set_round_minutes(minutes: int) -> void:
+	if not ROUND_MINUTES.has(minutes):
+		push_warning("Difficulty: %d minutes isn't a round length choice; keeping %d." % [minutes, _round_minutes])
+		return
+	if minutes == _round_minutes:
+		return
+	_round_minutes = minutes
+	_save_config()
+	settings_changed.emit()
+
+
+## Saves to and loads from [param path] from now on: the choices are what [param path] holds (the
+## defaults where it holds none). Tests use it to work on a file of their own.
+func set_config_path(path: String) -> void:
+	config_path = path
+	_load_config()
+	settings_changed.emit()
+
+
+# ==============================================================================
+# SAVING
+# ==============================================================================
+
+## Starts from the defaults, then takes every valid choice the config file holds. One that isn't a
+## choice is skipped (with a warning); the rest still load.
+func _load_config() -> void:
+	_level = PROGRESSION
+	_cloud_size = 0
+	_round_minutes = DEFAULT_ROUND_MINUTES
+	if not FileAccess.file_exists(config_path):
+		return
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(config_path)) != OK or not json.data is Dictionary:
+		push_warning("Difficulty: %s isn't valid (%s); using the defaults." % [config_path, json.get_error_message()])
+		return
+	var data: Dictionary = json.data
+	var level := StringName(str(data.get("zurds", PROGRESSION)))
+	if ZURD_CHOICES.has(level):
+		_level = level
+	else:
+		push_warning("Difficulty: %s has '%s' for the Zurds, which isn't a choice; using Progression." % [config_path, level])
+	var size: Variant = data.get("cloud_size", 0)
+	if (size is float or size is int) and (int(size) == 0 or CLOUD_SIZES.has(int(size))):
+		_cloud_size = int(size)
+	else:
+		push_warning("Difficulty: %s has '%s' for the cloud size, which isn't a choice; using Progression." % [config_path, size])
+	var minutes: Variant = data.get("round_minutes", DEFAULT_ROUND_MINUTES)
+	if (minutes is float or minutes is int) and ROUND_MINUTES.has(int(minutes)):
+		_round_minutes = int(minutes)
+	else:
+		push_warning("Difficulty: %s has '%s' for the round length, which isn't a choice; using %d minutes." % [config_path, minutes, DEFAULT_ROUND_MINUTES])
+
+
+func _save_config() -> void:
+	var file := FileAccess.open(config_path, FileAccess.WRITE)
+	if file == null:
+		push_error("Difficulty: can't write %s (%s)." % [config_path, error_string(FileAccess.get_open_error())])
+		return
+	file.store_string(JSON.stringify({"zurds": String(_level), "cloud_size": _cloud_size, "round_minutes": _round_minutes}, "\t"))

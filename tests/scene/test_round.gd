@@ -1,0 +1,128 @@
+extends "res://tests/test_case.gd"
+
+## A round (plan 2026-12-05-progression-mode): in Progression the world starts with clouds of 5 and
+## Peaceful Zurds; each cloud steps the size up at once and the Zurds once its blast's calm is over,
+## reaching the Zurds already flying; fixed choices hold all round; the clock runs the round length
+## and ends the round, pausing the game behind the game-over panel. The world has no terrain; the
+## ship hovers at 100 m.
+
+const RoundKeeperScript := preload("res://scenes/world/round_keeper.gd")
+
+var world: Node3D
+var keeper: RoundKeeperScript
+var director: ZurdDirector
+var manager: MassManager
+var ship: PlayerShip
+
+
+func after_each() -> void:
+	if keeper and is_instance_valid(keeper):
+		keeper.release_pause()
+	get_tree().paused = false
+	Difficulty.set_level(Difficulty.PROGRESSION)
+	Difficulty.set_cloud_size(0)
+	Difficulty.set_round_minutes(Difficulty.DEFAULT_ROUND_MINUTES)
+
+
+func test_progression_starts_small_and_peaceful() -> void:
+	await _setup()
+	check(keeper.enabled and keeper.zurds_progress and keeper.sizes_progress, "set-up: a round in Progression")
+	check_equal(manager.cloud_threshold_count, 5, "the first cloud takes 5 objects")
+	check(director.difficulty == Difficulty.settings_for(Difficulty.PEACEFUL), "the Zurds start Peaceful")
+	check_near(keeper.time_left, Difficulty.DEFAULT_ROUND_MINUTES * 60.0, 1.0, "the clock starts at the round length")
+	var hud := keeper.get_node_or_null(^"RoundHud")
+	if check(hud != null, "the round has its HUD"):
+		var text: String = hud.call(&"get_status_text")
+		check(text.contains("clouds 0") and text.contains("next cloud 5") and text.contains("Peaceful"), "showing the clouds, the next size and the Zurds (%s)" % text)
+
+
+func test_a_cloud_steps_the_size_now_and_the_zurds_after_the_calm() -> void:
+	await _setup()
+	director.blast_calm_time = 0.5
+	# Far beyond the blast's reach, so it stays to take the new level.
+	var zurd := director.spawn_zurd(ship.global_position + Vector3(director.blast_radius + 300.0, 0.0, 0.0))
+	check(zurd.difficulty == Difficulty.settings_for(Difficulty.PEACEFUL), "set-up: a Peaceful Zurd")
+	manager.form_cloud_near(ship.global_position, ship.global_position + Vector3(0.0, 0.0, -40.0))
+	await wait_frames(2)
+	check_equal(keeper.clouds_made, 1, "the cloud counts")
+	check_equal(manager.cloud_threshold_count, 10, "the next cloud takes 10 at once")
+	check(director.is_post_blast_calm(), "set-up: its blast's calm")
+	check(director.difficulty == Difficulty.settings_for(Difficulty.PEACEFUL), "the Zurds stay Peaceful during the calm")
+	check(director.get_pending_difficulty() == Difficulty.settings_for(Difficulty.EASY), "with Easy waiting")
+	var stepped := await wait_until(func() -> bool: return director.difficulty == Difficulty.settings_for(Difficulty.EASY), 3.0)
+	check(stepped, "once the calm is over the Zurds are Easy")
+	check(zurd.difficulty == Difficulty.settings_for(Difficulty.EASY), "the Zurd already flying too")
+	check_near(zurd.anger.temper, zurd.temperament.temper * Difficulty.settings_for(Difficulty.EASY).anger_gain, 0.0001, "its temper takes Easy's anger gain")
+
+
+func test_the_steps_follow_the_table_to_hard() -> void:
+	await _setup()
+	var levels: Array[StringName] = []
+	var sizes: Array[int] = []
+	for made in 8:
+		keeper._on_cloud_formed(null)
+		levels.append(keeper.level)
+		sizes.append(manager.cloud_threshold_count)
+	check_equal(sizes, [10, 15, 25, 40, 60, 80, 100, 120] as Array[int], "each cloud steps the size")
+	var expected: Array[StringName] = [&"easy", &"easy", &"easy", &"normal", &"normal", &"normal", &"hard", &"hard"]
+	check_equal(levels, expected, "and the Zurds by the table")
+	await wait_frames(2)
+	check(director.difficulty == Difficulty.settings_for(Difficulty.HARD), "with no calm, the last step lands at once: Hard")
+
+
+func test_fixed_choices_hold_all_round() -> void:
+	Difficulty.set_level(Difficulty.HARD)
+	Difficulty.set_cloud_size(25)
+	await _setup()
+	check_equal(manager.cloud_threshold_count, 25, "a fixed cloud size")
+	check(director.difficulty == Difficulty.settings_for(Difficulty.HARD), "a fixed Zurd level")
+	for made in 5:
+		keeper._on_cloud_formed(null)
+	await wait_frames(2)
+	check_equal(manager.cloud_threshold_count, 25, "the size holds through clouds")
+	check(director.difficulty == Difficulty.settings_for(Difficulty.HARD) and director.get_pending_difficulty() == null, "so do the Zurds")
+	Difficulty.set_level(Difficulty.EASY)
+	check(director.difficulty == Difficulty.settings_for(Difficulty.HARD), "and a running world keeps its level when the choice changes")
+
+
+func test_the_clock_ends_the_round() -> void:
+	Difficulty.set_round_minutes(5)
+	await _setup()
+	check_near(keeper.round_length, 300.0, 0.001, "the round length choice sets the clock")
+	var ended := watch(EventBus.round_ended)
+	keeper._on_cloud_formed(null)
+	keeper.time_left = keeper.warning_time - 1.0
+	check(keeper.is_ending(), "the last minute warns")
+	keeper.time_left = 0.3
+	var over := await wait_until(func() -> bool: return keeper.is_over, 3.0)
+	check(over, "at 0 the round is over")
+	check(get_tree().paused, "the game pauses")
+	check(ended.size() == 1 and ended[0][0] == 1, "round_ended says how many clouds were made")
+	var panel := keeper.get_node(^"RoundHud").get(&"game_over_panel") as Control
+	check(panel.visible, "behind the game-over panel")
+	var time_left := keeper.time_left
+	await wait_frames(3)
+	check_equal(keeper.time_left, time_left, "and the clock stops")
+	keeper.release_pause()
+	check(not get_tree().paused, "the panel's way out unpauses")
+
+
+func test_turned_off_it_leaves_the_world_alone() -> void:
+	world = await load_world(false)
+	keeper = world.find_child("RoundKeeper", true, false) as RoundKeeperScript
+	manager = get_mass_manager(world)
+	director = get_zurd_director(world)
+	check(keeper != null and not keeper.enabled, "set-up: the keeper is off (tests' default)")
+	check_equal(manager.cloud_threshold_count, 40, "the MassManager keeps its own cloud size")
+	check(director.difficulty == Difficulty.settings_for(Difficulty.NORMAL), "the Zurds are Normal")
+	check(keeper.get_node_or_null(^"RoundHud") == null, "and there's no round HUD")
+
+
+func _setup() -> void:
+	world = await load_world(false, false, true)
+	keeper = world.find_child("RoundKeeper", true, false) as RoundKeeperScript
+	director = get_zurd_director(world)
+	manager = get_mass_manager(world)
+	ship = get_ship(world)
+	ship.global_position = Vector3(0.0, 100.0, 0.0)
+	await wait_physics(1)

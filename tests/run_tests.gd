@@ -18,6 +18,7 @@ const FOLDER_ORDER: Array[String] = ["unit", "scene"]
 const GUARDED_FILES: Array[String] = [
 	"user://controller_config.json",
 	"user://graphics_config.json",
+	"user://game_config.json",
 	"user://lidar_config.json",
 	"res://data/object_catalog.tres",
 ]
@@ -25,6 +26,7 @@ const GUARDED_FILES: Array[String] = [
 const CONFIG_AUTOLOADS := {
 	"Controllers": "controller_config.json",
 	"Graphics": "graphics_config.json",
+	"Difficulty": "game_config.json",
 }
 ## The [Logger] error type of warnings. Every other type (errors, script errors, shader errors)
 ## fails the test that logged it unless the test allowed it.

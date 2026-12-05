@@ -26,9 +26,12 @@ const PERFORMANCE_PANEL_MARGIN := Vector2(27.0, 48.0)
 ## The Performance section, made in code by [method _setup_performance]. Its dropdowns are named
 ## after what they set: "preset", or a setting's id.
 var performance_panel: VBoxContainer
-## The Difficulty dropdown above the world buttons, made in code by [method _setup_difficulty].
+## The round's dropdowns above the world buttons, made in code by [method _setup_round]: the Zurds'
+## level, the cloud size and the round length.
 var difficulty_option: OptionButton
-## The Sculpture targets checkbox under it, made in code by [method _setup_sculpture_targets].
+var cloud_size_option: OptionButton
+var round_length_option: OptionButton
+## The Sculpture targets checkbox under them, made in code by [method _setup_sculpture_targets].
 var sculpture_targets_box: CheckBox
 
 var _buttons: Array[Button] = []
@@ -39,7 +42,7 @@ func _ready() -> void:
 	_update_controls_label()
 	_setup_controllers()
 	_setup_performance()
-	_setup_difficulty()
+	_setup_round()
 	_setup_sculpture_targets()
 	for entry in scenes:
 		# Sandbox scenes are left out of exported builds, so their entries are skipped there.
@@ -66,28 +69,61 @@ func _set_buttons_disabled(disabled: bool) -> void:
 	for b in _buttons:
 		b.disabled = disabled
 
-## The Difficulty row above the world buttons (plan 2026-12-01-difficulty-setting): the level the next
-## world starts at. It isn't saved: the game starts at Normal.
-func _setup_difficulty() -> void:
+## The round's rows above the world buttons (plan 2026-12-05-progression-mode), each setting the
+## `Difficulty` autoload for the next world, saved per computer: the Zurds (Progression or a fixed
+## level), the cloud size (Progression or a fixed size) and the round length.
+func _setup_round() -> void:
+	difficulty_option = _add_choice_row("Zurds", "difficulty", Difficulty.get_level(),
+			_pairs(Difficulty.ZURD_CHOICES.keys(), Difficulty.ZURD_CHOICES.values()),
+			func(level: Variant) -> void: Difficulty.set_level(level))
+	var sizes: Array = [0]
+	var size_names: Array = ["Progression"]
+	for size in Difficulty.CLOUD_SIZES:
+		sizes.append(size)
+		size_names.append("%d objects" % size)
+	cloud_size_option = _add_choice_row("Cloud size", "cloud_size", Difficulty.get_cloud_size(),
+			_pairs(sizes, size_names), func(size: Variant) -> void: Difficulty.set_cloud_size(size))
+	var minutes: Array = []
+	var minute_names: Array = []
+	for length in Difficulty.ROUND_MINUTES:
+		minutes.append(length)
+		minute_names.append("%d min" % length)
+	round_length_option = _add_choice_row("Round length", "round_length", Difficulty.get_round_minutes(),
+			_pairs(minutes, minute_names), func(length: Variant) -> void: Difficulty.set_round_minutes(length))
+
+
+## [[value, name], …] from two lists of the same length.
+func _pairs(values: Array, names: Array) -> Array:
+	var pairs: Array = []
+	for i in values.size():
+		pairs.append([values[i], names[i]])
+	return pairs
+
+
+## Adds a row to the buttons: [param title], then a dropdown named [param option_name] offering
+## [param choices] ([value, name] pairs) with [param current] selected, calling [param on_pick] with
+## the value picked.
+func _add_choice_row(title: String, option_name: String, current: Variant, choices: Array, on_pick: Callable) -> OptionButton:
 	var row := HBoxContainer.new()
-	row.name = "DifficultyRow"
+	row.name = title.to_pascal_case() + "Row"
 	var label := Label.new()
-	label.text = "Difficulty"
+	label.text = title
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(label)
-	difficulty_option = OptionButton.new()
-	difficulty_option.name = "difficulty"
-	for level: StringName in Difficulty.LEVELS:
-		difficulty_option.add_item(Difficulty.LEVELS[level])
-		difficulty_option.set_item_metadata(difficulty_option.item_count - 1, level)
-		if level == Difficulty.get_level():
-			difficulty_option.select(difficulty_option.item_count - 1)
-	difficulty_option.item_selected.connect(func(index: int) -> void: Difficulty.set_level(difficulty_option.get_item_metadata(index)))
-	row.add_child(difficulty_option)
+	var option := OptionButton.new()
+	option.name = option_name
+	for choice: Array in choices:
+		option.add_item(choice[1])
+		option.set_item_metadata(option.item_count - 1, choice[0])
+		if choice[0] == current:
+			option.select(option.item_count - 1)
+	option.item_selected.connect(func(index: int) -> void: on_pick.call(option.get_item_metadata(index)))
+	row.add_child(option)
 	button_container.add_child(row)
-	_buttons.append(difficulty_option)
+	_buttons.append(option)
+	return option
 
-## The Sculpture targets checkbox under the Difficulty row (plan 2026-12-03-sculpture-shape-targets):
+## The Sculpture targets checkbox under the round's rows (plan 2026-12-03-sculpture-shape-targets):
 ## whether sculptures get targets in the next world. It isn't saved: they're on when the game starts.
 func _setup_sculpture_targets() -> void:
 	sculpture_targets_box = CheckBox.new()

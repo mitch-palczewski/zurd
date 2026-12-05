@@ -9,6 +9,7 @@
 [ext_resource type="Script" uid="uid://dwu0iiofvk33n" path="res://scenes/sculpture/cloud_sky.gd" id="7_csky"]
 [ext_resource type="Script" uid="uid://r7fx6lxkmimo" path="res://scenes/world/dev_cheats.gd" id="8_cheat"]
 [ext_resource type="Script" uid="uid://dexkry2i1cl0q" path="res://scenes/sculpture/sculpture_shaper.gd" id="9_shaper"]
+[ext_resource type="Script" path="res://scenes/world/round_keeper.gd" id="10_round"]
 
 [node name="GameSystems" type="Node" unique_id=976592037]
 
@@ -45,3 +46,8 @@ sculpture_shaper = NodePath("../SculptureShaper")
 script = ExtResource("9_shaper")
 mass_manager = NodePath("../MassManager")
 stroke_boldness = 0.5
+
+[node name="RoundKeeper" type="Node" parent="." unique_id=1627384950 node_paths=PackedStringArray("mass_manager", "director")]
+script = ExtResource("10_round")
+mass_manager = NodePath("../MassManager")
+director = NodePath("../ZurdDirector")

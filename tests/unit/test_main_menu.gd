@@ -2,8 +2,9 @@ extends "res://tests/test_case.gd"
 
 ## The main menu: its controls label follows the live input map, scene entries that point at a
 ## missing scene are skipped, the Controllers section sets profiles, the Performance section sets the
-## Graphics settings, the Difficulty dropdown above the world buttons sets the level, the Sculpture
-## targets checkbox under it turns targets on and off, and a failed load gives the buttons back.
+## Graphics settings, the round's dropdowns above the world buttons (Zurds, cloud size, round length)
+## set the next round, the Sculpture targets checkbox under them turns targets on and off, and a failed
+## load gives the buttons back.
 
 const MENU_PATH := "res://scenes/ui/menus/main_menu.tscn"
 const NOT_A_SCENE := "res://assets/shaders/sculpture_mass.gdshader"
@@ -16,7 +17,9 @@ var _run_graphics_config := ""
 
 
 func after_each() -> void:
-	Difficulty.set_level(Difficulty.NORMAL)
+	Difficulty.set_level(Difficulty.PROGRESSION)
+	Difficulty.set_cloud_size(0)
+	Difficulty.set_round_minutes(Difficulty.DEFAULT_ROUND_MINUTES)
 	SculptureShaper.targets_on = true
 	for action: StringName in _saved_events:
 		InputMap.action_erase_events(action)
@@ -106,30 +109,46 @@ func test_performance_section_sets_graphics() -> void:
 	check(not show_fps.button_pressed, "and follows it when it's turned off elsewhere (F3)")
 
 
-func test_difficulty_sits_above_the_world_buttons() -> void:
+func test_round_choices_sit_above_the_world_buttons() -> void:
 	var menu := await _make_menu()
-	var option := menu.get(&"difficulty_option") as OptionButton
-	if not check(option != null, "the menu has a Difficulty dropdown"):
+	var zurds := menu.get(&"difficulty_option") as OptionButton
+	var sizes := menu.get(&"cloud_size_option") as OptionButton
+	var lengths := menu.get(&"round_length_option") as OptionButton
+	if not check(zurds != null and sizes != null and lengths != null, "the menu has Zurds, Cloud size and Round length dropdowns"):
 		return
-	check_equal(option.get_item_text(option.selected), "Normal", "showing the current level, Normal")
+	check_equal(zurds.get_item_text(zurds.selected), "Progression", "the Zurds default to Progression")
+	check_equal(sizes.get_item_text(sizes.selected), "Progression", "so does the cloud size")
+	check_equal(lengths.get_item_text(lengths.selected), "10 min", "and a round lasts 10 minutes")
+	check_equal(zurds.item_count, 5, "Progression and the four levels are offered")
+	check_equal(lengths.item_count, 3, "5, 10 and 15 minutes are offered")
 	var first_world := _find_button(menu, (menu.get(&"scenes") as Array)[0].label)
 	if check(first_world != null, "set-up: the first world's button"):
-		check(option.get_parent().get_parent() == first_world.get_parent() and option.get_parent().get_index() < first_world.get_index(),
-				"above the world buttons")
-	var hard := _item_index(option, "Hard")
-	option.select(hard)
-	option.item_selected.emit(hard)
+		var rows := [zurds.get_parent(), sizes.get_parent(), lengths.get_parent()]
+		check(rows.all(func(row: Node) -> bool: return row.get_parent() == first_world.get_parent() and row.get_index() < first_world.get_index()),
+				"all above the world buttons")
+		check(rows[0].get_index() < rows[1].get_index() and rows[1].get_index() < rows[2].get_index(), "in that order")
+	_pick(zurds, "Hard")
 	check_equal(Difficulty.get_level(), Difficulty.HARD, "picking a level sets it for the next world")
+	_pick(sizes, "25 objects")
+	check_equal(Difficulty.get_cloud_size(), 25, "picking a size sets it")
+	_pick(lengths, "5 min")
+	check_equal(Difficulty.get_round_minutes(), 5, "picking a length sets it")
 
 
-func test_sculpture_targets_sit_under_the_difficulty() -> void:
+func _pick(option: OptionButton, text: String) -> void:
+	var index := _item_index(option, text)
+	option.select(index)
+	option.item_selected.emit(index)
+
+
+func test_sculpture_targets_sit_under_the_round_choices() -> void:
 	var menu := await _make_menu()
 	var box := menu.get(&"sculpture_targets_box") as CheckBox
 	if not check(box != null, "the menu has a Sculpture targets checkbox"):
 		return
 	check(box.button_pressed, "ticked, as targets are on when the game starts")
-	var row := (menu.get(&"difficulty_option") as OptionButton).get_parent()
-	check(box.get_parent() == row.get_parent() and box.get_index() == row.get_index() + 1, "right under the Difficulty row")
+	var row := (menu.get(&"round_length_option") as OptionButton).get_parent()
+	check(box.get_parent() == row.get_parent() and box.get_index() == row.get_index() + 1, "right under the Round length row")
 	box.button_pressed = false
 	check(not SculptureShaper.targets_on, "unticking it turns targets off for the next world")
 	box.button_pressed = true

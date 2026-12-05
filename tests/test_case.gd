@@ -147,9 +147,14 @@ func release(action: StringName) -> void:
 ## Loads the game world for a scene test and returns it; it's freed after the test. Without
 ## [param with_terrain] the terrain is left out, which saves building it. Without
 ## [param with_zurds] the world has no Zurds (the ZurdDirector spawns none, and any placed by hand
-## are removed), so tests that aren't about Zurds aren't disturbed by them.
-func load_world(with_terrain := true, with_zurds := false) -> Node3D:
+## are removed), so tests that aren't about Zurds aren't disturbed by them. Without [param with_round]
+## the world's RoundKeeper is off: no clock, the MassManager's own cloud size, Normal Zurds.
+func load_world(with_terrain := true, with_zurds := false, with_round := false) -> Node3D:
 	var world := (load(WORLD_PATH) as PackedScene).instantiate() as Node3D
+	if not with_round:
+		var keeper := world.find_child("RoundKeeper", true, false)
+		if keeper:
+			keeper.set(&"enabled", false)
 	if not with_terrain:
 		_remove_now(world.get_node_or_null(^"Terrain"))
 	if not with_zurds:
