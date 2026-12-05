@@ -14,9 +14,9 @@ cleaned up on 2026-12-01 (`claude/plans/archive/2026-12-01-pre-merge-prune-plan.
 into `main`. If you played before, this is what changed:
 
 - **One launch button.** The launch station is the only launch: **Space** or **K** (X on the
-  8BitDo). The pedestal in the cockpit always shows the object the next launch fires: random by
-  default; **J / L** (LB / RB) step through the objects when released; holding one for 0.8 s
-  locks the shown object in (a gold ring), or unlocks it. The old pilot launch is gone.
+  8BitDo). The pedestal in the cockpit always shows the object the next launch fires: by default it
+  flicks through random objects; **J / L** (LB / RB) choose the one shown, then step through the
+  objects; the choice runs out 5 s after the last press or launch. The old pilot launch is gone.
 - **Launch stamina** replaces the launch cooldown: launches and swats fill a meter that drains on
   its own. Filling it locks launching for 5 s while the ship's bottom pulses red.
 - **New controls:** strafing (**Z / C**, the triggers), a swat straight ahead (**E**, A on the
@@ -232,7 +232,7 @@ The game reads **actions**, never keys or buttons directly. Each controller is b
 | `ship_strafe_left` / `ship_strafe_right` | Slide sideways without turning | Z / C | Right trigger (RT) / left trigger (LT) |
 | `ship_rise` / `ship_sink` | Rise / sink | Shift / Ctrl | Top face button (Y) / right face button (B) |
 | `launch_station_fire` | Launch the object on the pedestal | Space or K | Left face button (X) |
-| `launch_station_prev` / `launch_station_next` | Step down / up through the objects; hold 0.8 s to lock | J / L | Left / right bumper (LB / RB) |
+| `launch_station_prev` / `launch_station_next` | Choose the object shown, then step down / up through the objects | J / L | Left / right bumper (LB / RB) |
 | `ship_swat_ahead` | Swat straight ahead | E | Bottom face button (A) |
 | `ship_swat` | Swat at the cursor | Left mouse button | (mouse only) |
 | `toggle_fps` | Frame-rate counter | F3 | |
@@ -243,10 +243,10 @@ Face buttons are named by position, because 8BitDo and Nintendo-style pads print
 letters on them. The Controller Setup screen shows Godot's numbers ("Button 3", "Axis 5 +").
 
 - **The pedestal** in the cockpit always shows what the next launch fires. **Random** is the
-  default: each launch fires the object shown, then a new random one appears. A **step** happens
-  when you *release* a step button; in Random, the object you step to fires once, then Random
-  carries on. **Holding** a step button for 0.8 s locks the shown object (a thin gold ring
-  appears) so every launch fires it; hold again to unlock. Holding launch only launches.
+  default: the pedestal flicks quickly through the objects, and a launch fires whichever is
+  shown. The first press of a step button **chooses** the object shown (it stops flicking);
+  further presses step down / up. Every launch then fires the chosen object, until 5 s pass with
+  no step press and no launch: then it flicks through random objects again.
 - **Launch stamina:** each launch fills a shared meter by 13 and each swat by 6, and it drains on
   its own. A full meter locks launching for 5 s and pulses the ship's bottom red; swats still work
   then, once every 0.75 s.
@@ -310,8 +310,8 @@ through profiles.
   every launched object carries its group as meta `catalog_group`, which it keeps while fused into
   a mass and after breaking off. The ship's one launch button is the **launch station**
   (`Stations/StationLaunch`, a `LaunchStation`): its `LaunchPreview` pedestal always shows the next
-  object (random, stepped or locked; see [Controls](#controls)), and `launch_selection_changed`
-  reports what it shows. `LaunchStamina` is the meter launches and swats fill. Each
+  object (random or chosen; see [Controls](#controls)), and `launch_selection_changed`
+  reports the choice. `LaunchStamina` is the meter launches and swats fill. Each
   `StationActivity` reports a station going active or empty (`station_activity_changed`).
   `ShipHud` draws the compass and the sculpture markers.
 - **Zurds** (`scenes/characters/enemy/`, designed in `claude/design/Zurd Core Design Doc.md`

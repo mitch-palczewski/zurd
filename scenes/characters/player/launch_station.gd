@@ -6,15 +6,12 @@ extends Node
 ## ship's [LaunchObjectComponent], paying for each launch from the ship's [LaunchStamina].
 ##
 ## With previous / next actions it holds the ship's selection, shown at all times on its
-## [LaunchPreview] (plan 2026-11-27-pedestal-lock), so what's shown is always what launches:
-## - Random (the default): the pedestal shows the next object, rolled at random. A launch fires it, then
-##   a new one is rolled.
-## - Locked: holding previous or next for [member lock_hold_time] locks in the shown object, and every
-##   launch fires it. Holding again unlocks, back to Random (plan 2026-11-28-step-hold-lock). The
-##   launch button only launches.
-## - Previous / next step from the shown object through the catalog, wrapping, when released (a hold
-##   that toggled the lock doesn't step). Unlocked, the stepped-to object fires once and Random carries
-##   on; locked, it becomes the locked object.
+## [LaunchPreview], so what's shown is always what launches (plan 2026-12-05-random-cycle-selection):
+## - Random (the default): the pedestal flicks through every object in a shuffled order, one every
+##   [member cycle_interval]. A launch fires the object shown at that moment.
+## - Chosen: the first previous / next press stops the flicking on the object shown; further presses
+##   step from it through the catalog, wrapping. Every launch fires the chosen object.
+## - With no step press and no launch for [member selection_time], the station goes back to Random.
 
 ## Names this station in [signal EventBus.launch_selection_changed].
 @export var station_id: StringName = &"launch_station"
@@ -34,20 +31,23 @@ extends Node
 @export var next_action: StringName = &""
 
 @export_group("Timing")
-## Seconds a previous / next button must be held to lock the selection, or to unlock it.
-@export var lock_hold_time: float = 0.8
+## Seconds a choice lasts after the last step press or launch, before the station goes back to Random.
+@export var selection_time: float = 5.0
+## Seconds each object shows while the pedestal flicks through them in Random.
+@export var cycle_interval: float = 0.12
 
 ## The shown object: an index among the launcher's catalog objects
 ## ([method LaunchObjectComponent.get_object_scene]), or -1 when the catalog has none.
 var selected_index: int = -1
-## True while the selection is locked: launches keep firing the shown object.
-var is_locked: bool = false
+## True while an object is chosen; false in Random, while the pedestal flicks through the objects.
+var is_chosen: bool = false
 
-## The step button being held (1 next, -1 previous, 0 none), how long, and whether this hold already
-## toggled the lock (then its release doesn't step).
-var _step_held: int = 0
-var _step_hold_time: float = 0.0
-var _step_hold_used: bool = false
+## Seconds left before a choice runs out.
+var _choice_time_left: float = 0.0
+## Random's order: every catalog index once, shuffled each pass, and the position in it.
+var _cycle_order: Array[int] = []
+var _cycle_position: int = 0
+var _cycle_time: float = 0.0
 
 
 func _ready() -> void:
@@ -57,8 +57,7 @@ func _ready() -> void:
 		if action != &"" and not InputMap.has_action(action):
 			push_error("LaunchStation '%s': input action '%s' does not exist." % [station_id, action])
 	if has_selection() and launcher:
-		selected_index = launcher.pick_random_index()
-		_show_selection()
+		_advance_cycle()
 
 
 func _process(delta: float) -> void:
@@ -66,12 +65,23 @@ func _process(delta: float) -> void:
 		return
 
 	if has_selection():
-		_update_step_hold(delta)
+		var step_by := int(_is_just_pressed(next_action)) - int(_is_just_pressed(prev_action))
+		if _is_just_pressed(next_action) or _is_just_pressed(prev_action):
+			choose(step_by if step_by != 0 else 1)
+		elif is_chosen:
+			_choice_time_left -= delta
+			if _choice_time_left <= 0.0:
+				go_random()
+		else:
+			_cycle_time += delta
+			if _cycle_time >= cycle_interval:
+				_cycle_time = fmod(_cycle_time, maxf(cycle_interval, 0.001))
+				_advance_cycle()
 
 	if _is_just_pressed(fire_action) and (stamina == null or stamina.spend()):
 		launcher.launch_object(get_launch_scene(), side_offset)
-		if has_selection():
-			on_launched()
+		if is_chosen:
+			_choice_time_left = selection_time
 
 
 ## True when this station holds a selection of its own.
@@ -79,88 +89,92 @@ func has_selection() -> bool:
 	return prev_action != &"" or next_action != &""
 
 
-## The shown object's scene: what the next launch fires. Null when there's no selection (a random
-## object) or the catalog is empty.
+## The chosen object's scene; null in Random (or with no selection or an empty catalog).
 func get_selected_scene() -> PackedScene:
+	return get_launch_scene() if is_chosen else null
+
+
+## The object a launch fires: the shown one, chosen or flicked to. Null (a random object) for a
+## station without a selection.
+func get_launch_scene() -> PackedScene:
 	if not has_selection() or not launcher:
 		return null
 	if selected_index < 0 or selected_index >= launcher.get_object_count():
 		selected_index = launcher.pick_random_index()
-		_show_selection()
+		_show_selection(true)
 	return launcher.get_object_scene(selected_index)
 
 
-## The object a launch fires: the shown one.
-func get_launch_scene() -> PackedScene:
-	return get_selected_scene()
-
-
-## Called after a launch of the shown object. Unlocked, rolls the next random object.
-func on_launched() -> void:
-	if is_locked:
+## A previous / next press. In Random it stops on the shown object without stepping; once chosen it
+## steps by [param by]. Either way the choice lasts [member selection_time] from now.
+func choose(by: int) -> void:
+	if not launcher or launcher.get_object_count() == 0:
 		return
-	_set_index(launcher.pick_random_index())
+	_choice_time_left = selection_time
+	if is_chosen:
+		step(by)
+		return
+	is_chosen = true
+	if selected_index < 0 or selected_index >= launcher.get_object_count():
+		selected_index = launcher.pick_random_index()
+		_show_selection(true)
+	if preview:
+		preview.pop()
+	EventBus.launch_selection_changed.emit(station_id, get_selected_scene())
 
 
-## Steps the shown object by [param step] through the catalog, wrapping. Unlocked, the new object fires
-## on the next launch only; locked, it becomes the locked object.
+## Steps the shown object by [param step] through the catalog, wrapping.
 func step(by: int) -> void:
 	var count := launcher.get_object_count() if launcher else 0
 	if by == 0 or count == 0:
 		return
-	_set_index(wrapi(selected_index + by, 0, count))
-
-
-## Locks the selection on the shown object, or unlocks it and rolls a random object.
-func toggle_lock() -> void:
-	is_locked = not is_locked
-	if preview:
-		preview.set_locked(is_locked)
-	if not is_locked:
-		_set_index(launcher.pick_random_index())
-
-
-func _set_index(index: int) -> void:
-	if index == selected_index:
-		return
-	selected_index = index
-	_show_selection()
+	selected_index = wrapi(selected_index + by, 0, count)
+	_show_selection(false)
 	EventBus.launch_selection_changed.emit(station_id, get_selected_scene())
 
 
-## A previous / next button steps when it's released. Held for [member lock_hold_time], it toggles the
-## lock instead, once per hold. While one is held, the other is ignored.
-func _update_step_hold(delta: float) -> void:
-	if _step_held == 0:
-		if _is_just_pressed(next_action):
-			_step_held = 1
-		elif _is_just_pressed(prev_action):
-			_step_held = -1
-		_step_hold_time = 0.0
-		_step_hold_used = false
+## Ends a choice: the pedestal goes back to flicking through the objects.
+func go_random() -> void:
+	if not is_chosen:
 		return
-	if _is_held(next_action if _step_held > 0 else prev_action):
-		if not _step_hold_used:
-			_step_hold_time += delta
-			if _step_hold_time >= lock_hold_time:
-				_step_hold_used = true
-				toggle_lock()
-		return
-	if not _step_hold_used:
-		step(_step_held)
-	_step_held = 0
+	is_chosen = false
+	_cycle_time = 0.0
+	_advance_cycle()
+	EventBus.launch_selection_changed.emit(station_id, null)
 
 
-func _show_selection() -> void:
+## Shows the next object in Random's shuffled order, shuffling a new pass when one ends. A new pass
+## never starts on the object just shown.
+func _advance_cycle() -> void:
+	var count := launcher.get_object_count() if launcher else 0
+	if count == 0:
+		selected_index = -1
+		_show_selection(true)
+		return
+	if _cycle_position >= _cycle_order.size() or _cycle_order.size() != count:
+		_cycle_order.clear()
+		for i in count:
+			_cycle_order.append(i)
+		_cycle_order.shuffle()
+		if count > 1 and _cycle_order[0] == selected_index:
+			_cycle_order.append(_cycle_order.pop_front())
+		_cycle_position = 0
+	selected_index = _cycle_order[_cycle_position]
+	_cycle_position += 1
+	_show_selection(true)
+
+
+## Shows the shown object on the preview: at once (a flick) when [param instant], else with the
+## preview's shrink and pop.
+func _show_selection(instant: bool) -> void:
 	if not preview:
 		return
 	var scene := launcher.get_object_scene(selected_index) if launcher and selected_index >= 0 else null
-	preview.show_object(scene)
+	if instant:
+		preview.flick_to(scene)
+	else:
+		preview.show_object(scene)
 
 
 func _is_just_pressed(action: StringName) -> bool:
 	return action != &"" and InputMap.has_action(action) and Input.is_action_just_pressed(action)
-
-
-func _is_held(action: StringName) -> bool:
-	return action != &"" and InputMap.has_action(action) and Input.is_action_pressed(action)

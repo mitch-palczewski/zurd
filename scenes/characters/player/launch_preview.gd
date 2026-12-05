@@ -3,8 +3,9 @@ extends Node3D
 
 ## A launch station's selection preview (Launch-Station Design Doc §4): a pedestal that rises out of
 ## the cockpit floor with a small copy of the selected object turning on top. It only displays; its
-## [LaunchStation] calls [method show_object]. Each call retargets from wherever the preview is, so
-## transitions never queue.
+## [LaunchStation] calls [method show_object] (a step: shrink and pop), [method flick_to] (Random's
+## flicking: an instant swap) and [method pop] (the flicking stopped). Each call retargets from wherever
+## the preview is, so transitions never queue.
 
 ## Scale of a shrunk object. Not 0: a zero scale gives a basis that can't be inverted.
 const MIN_SCALE := 0.01
@@ -23,23 +24,13 @@ const MIN_SCALE := 0.01
 @export var pop_time: float = 0.2
 ## Time for an object to shrink away, on a hide and at the start of a step.
 @export var shrink_time: float = 0.12
+## The scale a stopped object pops back up from ([method pop]): the flicking stopping on it.
+@export var stop_pop_scale: float = 0.6
 
 @export_group("Pedestal")
 ## How far below its shown position the hidden pedestal sits: its height plus a margin, so it hides
 ## fully under the floor.
 @export var sink_depth: float = 0.14
-
-@export_group("Lock Sign")
-## A thin ring around the pedestal's top while the selection is locked (plan 2026-11-27-pedestal-lock).
-## A placeholder look.
-@export var lock_color: Color = Color(1.0, 0.8, 0.25, 0.6)
-## The ring's inner radius and its width.
-@export var lock_radius: float = 0.064
-@export var lock_width: float = 0.005
-## Height of the ring above the pedestal's base: just over the disc's top.
-@export var lock_height: float = 0.121
-## Time for the ring to fade in or out.
-@export var lock_fade_time: float = 0.15
 
 @onready var pedestal: Node3D = $Pedestal
 @onready var turntable: Node3D = $Pedestal/Turntable
@@ -52,10 +43,6 @@ var _shown_scene: PackedScene
 ## without meshes.
 var _copies: Dictionary[PackedScene, Node3D] = {}
 var _tween: Tween
-var _lock_ring: MeshInstance3D
-var _lock_material: StandardMaterial3D
-var _lock_tween: Tween
-var _locked: bool = false
 
 
 func _ready() -> void:
@@ -63,7 +50,6 @@ func _ready() -> void:
 	pedestal.position.y = -sink_depth
 	pedestal.visible = false
 	turntable.scale = Vector3.ONE * MIN_SCALE
-	_build_lock_ring()
 
 
 func _process(delta: float) -> void:
@@ -85,26 +71,39 @@ func get_shown_scene() -> PackedScene:
 	return _target_scene
 
 
-## Shows or hides the lock sign: a thin ring around the pedestal's top, fading in or out.
-func set_locked(locked: bool) -> void:
-	if locked == _locked:
+## Swaps to [param scene] at once, at full size, with no shrink or pop: the Random flicking. Raises
+## the pedestal first if it is down. Null hides the preview, as [method show_object] does.
+func flick_to(scene: PackedScene) -> void:
+	if scene == null:
+		show_object(null)
 		return
-	_locked = locked
-	if _lock_tween:
-		_lock_tween.kill()
-	_lock_tween = create_tween()
-	if locked:
-		_lock_ring.visible = true
-	var alpha := lock_color.a if locked else 0.0
-	var fade := _lock_tween.tween_property(_lock_material, "albedo_color:a", alpha, lock_fade_time)
-	fade.set_trans(Tween.TRANS_SINE)
-	if not locked:
-		_lock_tween.tween_callback(_lock_ring.hide)
+	if _tween:
+		_tween.kill()
+	_target_scene = scene
+	if _shown_scene != scene:
+		_swap_copy(scene)
+	turntable.scale = Vector3.ONE
+	pedestal.show()
+	if pedestal.position.y < 0.0:
+		_tween = create_tween()
+		var rise := _tween.tween_property(pedestal, "position:y", 0.0, rise_time * -pedestal.position.y / sink_depth)
+		rise.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
-## True while the lock sign is on (or fading in).
-func is_lock_shown() -> bool:
-	return _locked
+## A small pop of the shown object, from [member stop_pop_scale] back to full size: the flicking
+## stopped on it.
+func pop() -> void:
+	if _target_scene == null:
+		return
+	if _tween:
+		_tween.kill()
+	_tween = create_tween()
+	if pedestal.position.y < 0.0:
+		var rise := _tween.tween_property(pedestal, "position:y", 0.0, rise_time * -pedestal.position.y / sink_depth)
+		rise.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	turntable.scale = Vector3.ONE * minf(turntable.scale.x, stop_pop_scale)
+	var grow := _tween.tween_property(turntable, "scale", Vector3.ONE, pop_time)
+	grow.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _retarget() -> void:
@@ -149,29 +148,6 @@ func _swap_copy(scene: PackedScene) -> void:
 		_copies[scene].visible = true
 	# Rotation 0 shows the model's front (+Z, glTF forward) to the camera.
 	turntable.rotation.y = 0.0
-
-
-## The lock sign: a thin flat ring around the disc, hidden until the selection is locked.
-func _build_lock_ring() -> void:
-	var torus := TorusMesh.new()
-	torus.inner_radius = lock_radius
-	torus.outer_radius = lock_radius + lock_width
-	torus.rings = 48
-	torus.ring_segments = 8
-	_lock_material = StandardMaterial3D.new()
-	_lock_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_lock_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_lock_material.albedo_color = Color(lock_color, 0.0)
-	_lock_ring = MeshInstance3D.new()
-	_lock_ring.name = "LockRing"
-	_lock_ring.mesh = torus
-	_lock_ring.material_override = _lock_material
-	_lock_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_lock_ring.position.y = lock_height
-	# Thin enough to lie flat as a ring around the disc.
-	_lock_ring.scale = Vector3(1.0, 0.3, 1.0)
-	_lock_ring.visible = false
-	pedestal.add_child(_lock_ring)
 
 
 ## A visual-only copy of [param scene], fitted to [member box_size] and standing [member hover_height]

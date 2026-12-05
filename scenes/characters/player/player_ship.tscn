@@ -3,12 +3,12 @@
 [ext_resource type="Script" uid="uid://jfs4dbkhlsyt" path="res://scenes/characters/player/player_ship.gd" id="1_8qptg"]
 [ext_resource type="Script" uid="uid://dih30hrmp3d57" path="res://scenes/characters/player/player_flight_controller.gd" id="2_h8aw4"]
 [ext_resource type="Script" uid="uid://p3af3swpbjjl" path="res://scenes/characters/player/launch_object_component.gd" id="3_gweqi"]
-[ext_resource type="Resource" uid="uid://7szdcfr0nrlo" path="res://data/object_catalog.tres" id="4_catlg"]
+[ext_resource type="Resource" uid="uid://7s0dcfr0nrlo" path="res://data/object_catalog.tres" id="4_catlg"]
 [ext_resource type="PackedScene" uid="uid://bfbugn5xk53wl" path="res://scenes/input/swat/swat_emitter.tscn" id="7_wg6em"]
 [ext_resource type="Script" uid="uid://ktc32cjsndur" path="res://scenes/characters/player/launch_station.gd" id="8_lstat"]
 [ext_resource type="Script" uid="uid://db16rbtoipojd" path="res://scenes/characters/player/station_activity.gd" id="9_sacti"]
 [ext_resource type="PackedScene" uid="uid://cryej0gy88nbt" path="res://scenes/characters/player/launch_preview.tscn" id="10_lprev"]
-[ext_resource type="Script" path="res://scenes/characters/player/launch_stamina.gd" id="11_stamina"]
+[ext_resource type="Script" uid="uid://cek85ih74xnoa" path="res://scenes/characters/player/launch_stamina.gd" id="11_stamina"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud/ship_hud.tscn" id="12_shud"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_rmgw8"]
@@ -49,8 +49,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, -0.562, -0.7)
 [node name="Camera3D" type="Camera3D" parent="Cockpit" unique_id=660655444]
 current = true
 fov = 90.0
-far = 12000.0
 size = 0.2
+far = 12000.0
 
 [node name="FlightController" type="Node" parent="." unique_id=87340966]
 script = ExtResource("2_h8aw4")
@@ -83,12 +83,13 @@ lockout_mesh = NodePath("../Cockpit/Interior/ShipBottom")
 
 [node name="StationLaunch" type="Node" parent="Stations" unique_id=1688204937 node_paths=PackedStringArray("launcher", "stamina", "preview")]
 script = ExtResource("8_lstat")
-station_id = &"launch_station"
 launcher = NodePath("../../LaunchMuzzle")
 stamina = NodePath("../../LaunchStamina")
 preview = NodePath("../../Cockpit/Interior/StationPreview")
 prev_action = &"launch_station_prev"
 next_action = &"launch_station_next"
+selection_time = 10.0
+cycle_interval = 0.3
 
 [node name="PilotActivity" type="Node" parent="Stations" unique_id=437118052]
 script = ExtResource("9_sacti")
@@ -99,6 +100,6 @@ script = ExtResource("9_sacti")
 station_id = &"launch_station"
 actions = Array[StringName]([&"launch_station_fire", &"launch_station_prev", &"launch_station_next"])
 
-[node name="ShipHud" parent="." node_paths=PackedStringArray("ship", "camera") instance=ExtResource("12_shud")]
+[node name="ShipHud" parent="." unique_id=1759253625 node_paths=PackedStringArray("ship", "camera") instance=ExtResource("12_shud")]
 ship = NodePath("..")
 camera = NodePath("../Cockpit/Camera3D")

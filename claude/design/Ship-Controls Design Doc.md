@@ -8,6 +8,8 @@ Guests steer the trophy room like a fish in water. An 8-way joystick drives and 
 
 One pilot can play the whole game alone: fly and launch objects. An optional launch station lets another guest join. Swatting Zurds stays with the physical flyswatters on the lidar walls and is not covered here.
 
+> **Update 2026-12-05 (plan `2026-12-05-random-cycle-selection`):** the station's selection is random by default again, with the pedestal flicking through the objects; Previous / Next choose and step, and a choice runs out 5 s after the last press or launch. The pedestal lock is gone.
+
 > **Update 2026-12-01 (plan `2026-12-01-pre-merge-prune`):** the launch station is now the ship's one launch. The pilot launch (`ship_launch`) was removed; the station's Launch (`launch_station_fire`: Space or K on the keyboard, X on the 8BitDo) fires the object its pedestal shows. Launches leave from the middle of the ship while the pedestal stays on the station's side. Launch stamina replaced the per-button cooldowns (plan `2026-11-23-launch-stamina`), and the pedestal always shows the next object (plans `2026-11-27-pedestal-lock`, `2026-11-28-step-hold-lock`). Sections 3, 5.3 and 6.1 below still describe the first build.
 
 The game is shown at an art exhibit. Ideally guests are engaged with the piece and stay for an extended time, but given the setting, guests tend to filter in and out and play for a short time. So every control must be understood in seconds with minimal instructions.

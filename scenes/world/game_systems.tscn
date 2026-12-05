@@ -44,3 +44,4 @@ sculpture_shaper = NodePath("../SculptureShaper")
 [node name="SculptureShaper" type="Node" parent="." unique_id=1384062179 node_paths=PackedStringArray("mass_manager")]
 script = ExtResource("9_shaper")
 mass_manager = NodePath("../MassManager")
+stroke_boldness = 0.5
