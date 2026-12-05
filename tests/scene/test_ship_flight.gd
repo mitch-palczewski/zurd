@@ -92,6 +92,25 @@ func test_rising_tips_the_interior_nose_up_and_sinking_down() -> void:
 	check(absf(flight.camera_pitch_degrees) < 0.5, "and so does the camera")
 
 
+func test_strafing_leans_the_interior_slightly_into_the_strafe() -> void:
+	var interior := flight.interior
+	if not check(interior != null, "set-up: the cockpit has an interior"):
+		return
+	hold(&"ship_strafe_right")
+	await wait_seconds(flight.input_ramp_time + flight.bank_ease_time * 2.0)
+	check(interior.rotation.z < 0.0, "strafing right leans it right")
+	check(rad_to_deg(-interior.rotation.z) <= flight.max_strafe_bank_degrees + 0.01, "by at most max_strafe_bank_degrees")
+	check(flight.max_strafe_bank_degrees < flight.max_bank_degrees, "less than the turn bank")
+	check_near(flight.camera.global_basis.x.y, 0.0, 0.0001, "the camera doesn't roll")
+	release(&"ship_strafe_right")
+	hold(&"ship_strafe_left")
+	await wait_seconds(flight.input_ramp_time * 2.0 + flight.bank_ease_time * 2.0)
+	check(interior.rotation.z > 0.0, "strafing left leans it left")
+	release(&"ship_strafe_left")
+	await wait_seconds(flight.input_ramp_time + flight.bank_ease_time * 3.0)
+	check(absf(rad_to_deg(interior.rotation.z)) < 0.5, "and it levels out again")
+
+
 func test_turns_at_its_turn_rate_without_tilting() -> void:
 	hold(&"ship_turn_left")
 	await wait_seconds(flight.input_ramp_time + 0.1)

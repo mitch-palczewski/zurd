@@ -90,6 +90,9 @@ const MOUSE_SWAT := &"ship_swat"
 ## How far the cockpit interior's nose tilts up while rising, and down while sinking, at full input:
 ## a slight response, well under the turn bank. Eased like the bank; the camera stays level.
 @export_range(0.0, 45.0, 0.1, "degrees") var max_pitch_degrees: float = 3.0
+## How far the cockpit interior leans into a strafe at full input: right while strafing right, left
+## while strafing left. Slight, like the nose tilt; it adds to the turn bank. The camera stays level.
+@export_range(0.0, 45.0, 0.1, "degrees") var max_strafe_bank_degrees: float = 3.0
 
 @export_group("Knocks")
 ## How fast a knock's push fades (per second). A Zurd latched onto the ship (Blend 1) or charging it
@@ -211,11 +214,13 @@ func _apply_turn(delta: float) -> void:
 	ship.global_rotate(Vector3.UP, deg_to_rad(max_turn_rate_degrees) * _turn * delta)
 
 
-## Leans the cockpit interior into the pilot's turn, tilts its nose slightly up while rising and down
-## while sinking, and pitches the camera the same way, all eased. The idle float's turns don't bank it.
+## Leans the cockpit interior into the pilot's turn and, slightly, into a strafe, tilts its nose
+## slightly up while rising and down while sinking, and pitches the camera the same way, all eased.
+## The idle float's turns don't bank it.
 func _update_bank(delta: float) -> void:
 	var blend := 1.0 - exp(-3.0 * delta / maxf(bank_ease_time, 0.001))
-	bank_degrees = lerpf(bank_degrees, _turn * max_bank_degrees, blend)
+	# Positive bank leans left: a left turn adds to it, a right strafe takes from it.
+	bank_degrees = lerpf(bank_degrees, _turn * max_bank_degrees - _strafe * max_strafe_bank_degrees, blend)
 	pitch_degrees = lerpf(pitch_degrees, _lift * max_pitch_degrees, blend)
 	var camera_blend := 1.0 - exp(-3.0 * delta / maxf(camera_pitch_ease_time, 0.001))
 	camera_pitch_degrees = lerpf(camera_pitch_degrees, _lift * max_camera_pitch_degrees, camera_blend)
