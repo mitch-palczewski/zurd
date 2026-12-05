@@ -92,7 +92,8 @@ var core := Vector3.ZERO
 
 ## Lays [param items] out in [param shape], centred on [param origin] in the X/Y plane through it.
 ## [param spacing] stretches the objects' room along and across the lanes: 1 lays them touching,
-## less overlaps them. [param boldness] and [param layer_share] set the lanes ([method get_grid]).
+## less overlaps them. [param boldness] and [param layer_share] set the lanes ([method get_grid]); a 3D
+## shape's strokes keep square bars (layers as many as lanes), since its arms point every way.
 ## An object longer than [param core_size] times the median longest edge goes to the core (0: none).
 static func lay_out(shape: SculptureShape, items: Array[Item], origin: Vector3, spacing: float = 1.0, boldness: float = 0.0, layer_share: float = 0.0, core_size: float = 0.0) -> ShapeLayout:
 	var core_items := get_core_items(items, core_size)
@@ -178,7 +179,8 @@ static func _lay_out_strokes(shape: SculptureShape, items: Array[Item], origin: 
 	var average_length := total_length / count
 	var thickness := total_thickness / count
 	var counts := share(shape, count)
-	layout.grid = get_grid(int(Array(counts).max()), average_length, thickness, boldness * shape.boldness_scale, layer_share)
+	var layers := layer_share if shape.is_flat() else 1.0
+	layout.grid = get_grid(int(Array(counts).max()), average_length, thickness, boldness * shape.boldness_scale, layers)
 	layout.lane_cells = _get_lane_cells(layout.grid)
 	var lane_count := layout.lane_cells.size()
 	var bar := Bar.new()

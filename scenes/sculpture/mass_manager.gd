@@ -409,10 +409,14 @@ func _create_mass(at: Vector3) -> SculptureMass:
 ## fuses. Returns the piece it grew or became.
 func _join_mass(body: RigidBody3D, mass: SculptureMass, touched: MassPiece) -> MassPiece:
 	var matching := _find_matching_piece(body, mass, touched)
+	var piece: MassPiece
 	if matching:
 		_combine_into_piece(body, matching)
-		return matching
-	return _fuse(body, mass, touched)
+		piece = matching
+	else:
+		piece = _fuse(body, mass, touched)
+	EventBus.object_joined.emit(mass, body)
+	return piece
 
 
 func _find_matching_piece(body: RigidBody3D, mass: SculptureMass, touched: MassPiece) -> MassPiece:

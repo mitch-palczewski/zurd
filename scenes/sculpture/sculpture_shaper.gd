@@ -50,17 +50,28 @@ static var targets_on: bool = true
 ## How far, in metres, the ring floats in front of the sculpture's nearest objects.
 @export var target_gap: float = 1.0
 ## Each ring sits at a random spot in a disc facing the camera around the sculpture's centre: its
-## radius is this times how far the objects reach sideways (as the players see it).
+## radius is this times the sculpture's radius (how far its objects reach from its centre).
 @export_range(0.0, 1.5, 0.05) var target_spread: float = 0.7
 ## The ring rocks like a boat on water: it tilts this far side to side (its pitch toward and away is
 ## 60% of it), over [member target_sway_period] seconds, bobbing [member target_bob_height] metres.
 @export_range(0.0, 60.0, 0.5, "degrees") var target_sway_degrees: float = 20.0
 @export var target_sway_period: float = 3.5
 @export var target_bob_height: float = 0.25
+## Seconds the ring takes to settle when the sculpture's radius changes (objects joining, leaving or
+## gliding), rather than jumping.
+@export var target_ease_time: float = 0.5
 ## Seconds after its launch that an object still counts when it flies into a target, at any speed.
 @export var target_hit_window: float = 10.0
 ## Seconds a hit target takes to pop.
 @export var target_pop_time: float = 0.3
+
+@export_group("Misses")
+## Misses in a row (fresh launches joining the sculpture without going through its ring) that hide
+## its target: x misses hide it for the next y objects that join; a y under 0 ends its targets for
+## good. A target hit resets the count. Joins while it's hidden don't count as misses.
+@export var miss_steps: Array[Vector2i] = [Vector2i(2, 1), Vector2i(5, 3), Vector2i(11, -1)]
+## The colour a target turns as it pops when misses hide it.
+@export var target_miss_color: Color = Color(0.55, 0.55, 0.55)
 
 @export_group("Shape")
 ## How much of the remaining way to its place each object glides on a hit (the object that hit the
@@ -74,8 +85,10 @@ static var targets_on: bool = true
 ## How wide each stroke's bar is, times its length (about): 0 is a thin line of objects, 0.7 a
 ## stubby glob only leaning toward the shape. More objects make a bigger glob, not a thinner one.
 @export_range(0.0, 2.0, 0.05) var stroke_boldness: float = 0.45
-## Layers front to back, times the lanes side by side, so the glob doesn't vanish edge-on.
-@export_range(0.0, 2.0, 0.05) var layer_share: float = 0.75
+## Layers front to back, times the lanes side by side, in flat shapes (3D shapes keep square arms):
+## 0.4 adds about one layer per two or three lanes, so a growing shape mostly grows wider and longer,
+## and a little deeper, keeping its proportions (round 8).
+@export_range(0.0, 2.0, 0.05) var layer_share: float = 0.4
 ## The most an object's longest edge leans off its stroke.
 @export_range(0.0, 90.0, 0.5, "degrees") var shape_tilt: float = 15.0
 ## The most an object sits off its spot, times its longest edge.
@@ -93,6 +106,8 @@ var _targets: Dictionary = {}
 var _next_target_times: Dictionary = {}
 ## The glide under way on each sculpture.
 var _glides: Dictionary = {}
+## True while a target hit joins its object, so that join isn't counted as a miss.
+var _joining_by_hit := false
 
 
 ## One step's glide: each object moves and turns from [member from] to [member to] (in its sculpture's
@@ -106,6 +121,7 @@ class Glide:
 
 func _ready() -> void:
 	EventBus.object_launched.connect(_on_object_launched)
+	EventBus.object_joined.connect(_on_object_joined)
 	if shapes.is_empty():
 		push_warning("SculptureShaper: No shapes, so no targets.")
 
@@ -176,7 +192,10 @@ func hit_target(mass: SculptureMass, body: RigidBody3D = null) -> void:
 	mass.cloud_held = true
 	var joined: MassPiece = null
 	if body and mass_manager:
+		_joining_by_hit = true
 		joined = mass_manager.join_now(body, mass)
+		_joining_by_hit = false
+	mass.target_misses = 0
 	mass.shape_hits += 1
 	EventBus.sculpture_target_hit.emit(mass, mass.shape_hits)
 	if _is_live(mass):
@@ -232,7 +251,7 @@ func _update_sculpture(mass: SculptureMass, on: bool) -> void:
 	if not on:
 		_remove_target(mass)
 		return
-	if mass.get_part_count() < target_min_parts:
+	if mass.get_part_count() < target_min_parts or mass.targets_ended or mass.target_hidden_joins > 0:
 		_remove_target(mass)
 		return
 	var target := get_target(mass)
@@ -242,7 +261,7 @@ func _update_sculpture(mass: SculptureMass, on: bool) -> void:
 		target = _add_target(mass)
 		if target == null:
 			return
-	_place_target(mass, target)
+	_place_target(mass, target, get_physics_process_delta_time())
 
 
 func _add_target(mass: SculptureMass) -> SculptureTarget:
@@ -262,34 +281,42 @@ func _add_target(mass: SculptureMass) -> SculptureTarget:
 	return target
 
 
-## Puts the ring between the sculpture and the camera, just in front of its nearest objects, at its
-## own size, at its [member SculptureTarget.spot] in a disc facing the camera (see
-## [member target_spread]). It follows the sculpture's position and size but not its spin, so it
-## always sits on the side facing the players, at the same spot as they see it. Runs every physics
-## frame.
-func _place_target(mass: SculptureMass, target: SculptureTarget) -> void:
+## Puts the ring in front of the sculpture toward the camera, at its own size, at its
+## [member SculptureTarget.spot] in a disc facing the camera. It's measured by the sculpture's radius
+## ([method get_radius]), which its spin doesn't change, so the ring follows the sculpture's position
+## but not its turning (round 7: measuring the reach toward the camera made it jitter). A changed radius
+## is eased into over [member target_ease_time]. Runs every physics frame.
+func _place_target(mass: SculptureMass, target: SculptureTarget, delta: float) -> void:
 	var centre := mass.global_transform * mass.center_of_mass
 	var direction := _get_viewer_position(centre) - centre
 	direction = direction.normalized() if direction.length_squared() > 0.0001 else Vector3.UP
-	var reach := 0.0
-	var sideways := 0.0
-	for piece in mass.pieces:
-		var size := piece.get_layout_size()
-		var half := maxf(size.x, maxf(size.y, size.z)) * 0.5
-		var out := mass.global_transform * piece.get_layout_transform().origin - centre
-		var along := out.dot(direction)
-		reach = maxf(reach, along + half)
-		sideways = maxf(sideways, (out - direction * along).length() + half)
+	var radius := get_radius(mass)
+	if target.radius < 0.0 or target_ease_time <= 0.0:
+		target.radius = radius
+	else:
+		# Most of the way over the ease time.
+		target.radius = lerpf(target.radius, radius, 1.0 - exp(-delta * 3.0 / target_ease_time))
 	# The disc's axes as the players see it: right and up on screen.
 	var right := Vector3.UP.cross(direction)
 	right = right.normalized() if right.length_squared() > 0.0001 else Vector3.RIGHT
 	var up := direction.cross(right)
-	var spot := target.spot * sideways * target_spread
+	var spot := target.spot * target.radius * target_spread
 	target.width = target_size
-	var position := centre + direction * (reach + target_gap) + right * spot.x + up * spot.y
+	var position := centre + direction * (target.radius + target_gap) + right * spot.x + up * spot.y
 	if not target.global_position.is_equal_approx(position):
 		target.global_position = position
 	target.face_camera()
+
+
+## How far [param mass]'s objects reach from its centre, in any direction: the furthest middle plus
+## half that object's longest edge. Turning the sculpture doesn't change it.
+func get_radius(mass: SculptureMass) -> float:
+	var radius := 0.0
+	for piece in mass.pieces:
+		var size := piece.get_layout_size()
+		var out := piece.get_layout_transform().origin - mass.center_of_mass
+		radius = maxf(radius, out.length() + maxf(size.x, maxf(size.y, size.z)) * 0.5)
+	return radius
 
 
 ## Where the players look from: the camera, else the ship, else straight above [param fallback].
@@ -320,6 +347,39 @@ func _on_target_body_entered(body: Node3D, mass: SculptureMass, target: Sculptur
 func _take_hit(mass: Variant, target: Variant, body: Variant) -> void:
 	if _is_live(mass) and get_target(mass) == target and counts_as_hit(body):
 		hit_target(mass, body)
+
+
+## Counts a miss when a fresh launch joins a sculpture with a target without going through it, and
+## counts down a hidden target's joins (see [member miss_steps]).
+func _on_object_joined(mass: SculptureMass, body: RigidBody3D) -> void:
+	if _joining_by_hit or not is_instance_valid(mass) or mass.targets_ended:
+		return
+	if mass.target_hidden_joins > 0:
+		mass.target_hidden_joins -= 1
+		return
+	var target := get_target(mass)
+	if target == null or not _is_fresh_launch(body):
+		return
+	mass.target_misses += 1
+	for step in miss_steps:
+		if mass.target_misses == step.x:
+			if step.y < 0:
+				mass.targets_ended = true
+			else:
+				mass.target_hidden_joins = step.y
+			_targets.erase(mass)
+			target.pop(target_pop_time, target_miss_color)
+			return
+
+
+## True when [param body] was launched from the ship no more than [member target_hit_window] ago.
+func _is_fresh_launch(body: Variant) -> bool:
+	if not is_instance_valid(body) or not body is Node:
+		return false
+	var object: Node = body
+	if not object.has_meta(LaunchObjectComponent.LAUNCHED_META) or not object.has_meta(LAUNCH_TIME_META):
+		return false
+	return _time - float(object.get_meta(LAUNCH_TIME_META)) <= target_hit_window
 
 
 func _on_object_launched(obj: RigidBody3D) -> void:

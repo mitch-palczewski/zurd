@@ -146,7 +146,7 @@ instancing a scene. This project registers six (in `project.godot`):
 
 | Name | Script | Responsibility |
 |---|---|---|
-| `EventBus` | `scripts/autoload/event_bus.gd` | Central signal bus. Signals: `spawn_requested(Node3D)`, `object_eaten(actor, obj, mass)`, lidar/input `swat_requested(uv)` and `pointer_moved(uv)`, the sculpture-mass events `object_hit`, `object_fused`, `masses_merged`, `objects_broken_off`, `cloud_progress_changed`, `cloud_formed`, `launched_object_joined`, `sculpture_target_hit`, the launch station's `launch_selection_changed`, and the Zurd events (`object_launched`, `zurd_state_changed`, `zurd_stunned`, `zurd_driven_off`, `threat_level_changed`, `cloud_blast`, …). |
+| `EventBus` | `scripts/autoload/event_bus.gd` | Central signal bus. Signals: `spawn_requested(Node3D)`, `object_eaten(actor, obj, mass)`, lidar/input `swat_requested(uv)` and `pointer_moved(uv)`, the sculpture-mass events `object_hit`, `object_fused`, `masses_merged`, `objects_broken_off`, `cloud_progress_changed`, `cloud_formed`, `launched_object_joined`, `object_joined`, `sculpture_target_hit`, the launch station's `launch_selection_changed`, and the Zurd events (`object_launched`, `zurd_state_changed`, `zurd_stunned`, `zurd_driven_off`, `threat_level_changed`, `cloud_blast`, …). |
 | `SceneChanger` | `scripts/autoload/scene_changer.gd` | Synchronous and threaded/async scene loading + transitions. A failed async load fires `load_failed`, so the loading screen closes and the menu works again. |
 | `ObjectTracker` | `scripts/autoload/object_tracker.gd` | Tracks every Zurd target — loose launched `RigidBody3D`s **and** fused `MassPiece`s — and auto-cleans freed ones. API: `register_object`/`unregister_object`, `is_trackable`, `get_random_object`, `get_closest_object`, `get_loose_age` (how long a loose object has been loose), and an `object_registered` signal. |
 | `Controllers` | `scripts/autoload/controllers.gd` | Gives each connected controller a `ControllerProfile` (Standard gamepad, Arcade kit, or Off) and binds its buttons and axes to that controller only. Remembers choices and learned layouts in `user://controller_config.json`. API: `get_devices`, `set_profile`, `save_learned_profile`, `reset_profile`, and a `devices_changed` signal. |
@@ -384,7 +384,7 @@ through profiles.
   of the way into a stubby glob leaning toward a random simple shape (l, L, T, X, or 3D: a jack, a pyramid or a diamond:
   `SculptureShape` resources in `data/sculpture_shapes/`; `ShapeLayout` works out the places, each
   arm a bar several objects wide and deep). Each hit moves everything 40% of the remaining way,
-  then the next ring comes; a launch that misses fuses where it lands.
+  then the next ring comes; a launch that misses fuses where it lands, and misses in a row hide the ring for a while (2 misses: one join, 5: three) or, at 11, for good.
   **F10** hits the nearest target, to watch a shape form without aiming.
 - **Lidar input** (`scripts/lidar/` + `scenes/tools/lidar_setup/`, all C#): drives the
   physical installation. `LidarDevice` wraps the vendored `RpLidar.NET` serial driver; the

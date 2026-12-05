@@ -658,3 +658,103 @@ Mitch: the shapes are still hard to tell apart. Of the causes listed:
 - **Test:** `test_shape_layout.gd` gains *oversized objects form the core* (none with `core_size`
   0; the arms laid out as without them; the biggest at the core, on both of the T's lines; the next
   stacked front to back beside it).
+
+## Playtest round 6 (2026-12-04): misses hide the target, built, waiting for an F5 check
+
+Mitch: if you miss a sculpture's targets in a row, its target disappears for 1 hit; miss 5 in a row
+and it disappears for 3 hits; miss more than 10 and that sculpture gets no more targets.
+
+### Proposed (pending the questions below)
+- Each sculpture keeps a **miss streak** (`SculptureMass.target_misses`). A **miss** is a launched
+  object (launched within `target_hit_window`, so a fresh launch, not a broken-off object) that joins
+  the sculpture while it has a target, without going through the ring. A target hit resets the
+  streak to 0.
+- When the streak reaches a step, the target pops (a grey pop, so it reads as a penalty, not a hit)
+  and stays away for the next few objects that join the sculpture:
+  - `miss_steps` (a list, tunable): 2 misses → away for 1 join; 5 → away for 3 joins; 11 (more than
+    10) → no more targets on that sculpture, for good.
+  - Joins while the target is away don't count as misses (there's nothing to miss), so the streak
+    carries on once it's back: misses 3 and 4 after the first pause, then 5 hides it for 3 joins, then
+    misses 6 to 10, then the 11th ends it.
+- The streak and the ban belong to the sculpture: a merge keeps the surviving sculpture's; a
+  sculpture that drops below 5 parts and comes back keeps them.
+- Tests: misses counted only for fresh launches joining without the ring; each step hides the target
+  for its joins; a hit resets the streak; the 11th miss ends targets on that sculpture.
+
+### Questions (numbering continues)
+53. **What counts as a miss:** a fresh launched object that **joins the sculpture** without going
+    through the ring (my proposal)? An object that flies past the sculpture and joins nothing can't be
+    told apart from one aimed somewhere else, so it wouldn't count. Or do you want near misses (an
+    object passing within some distance of the sculpture) to count too?
+54. **The first step:** "miss in a row → gone for 1 hit": how many misses in a row? I've put 2. (1
+    would hide the target after every single miss.)
+55. **"Gone for N hits":** with no target there's nothing to hit, so I've read it as "for the next N
+    objects that join the sculpture". Or should it be time instead (say 10 s, 30 s)?
+56. **Feedback:** a grey pop when a miss streak hides the target, so the players see why it went?
+    Anything when the sculpture's targets end for good?
+57. **Does a hit reset the streak to 0,** or only lower it?
+
+### Answered (2026-12-04)
+53. Yes: a fresh launch that joins the sculpture without going through the ring.
+54. 2 misses in a row hide the target for 1 join.
+55. Yes: for the next N objects that join.
+56. Try the grey pop (may not keep it). Not answered for targets ending for good: built with the same
+    grey pop.
+57. A hit resets the count to 0.
+
+### Round 6 build results (2026-12-04)
+- `EventBus.object_joined(mass, body)`, fired by `MassManager._join_mass` after any loose object
+  joins (fused or combined); the shaper ignores the join a target hit makes. Any object joining counts
+  down a hidden target, launched or not.
+- `SculptureShaper.miss_steps` (`[(2, 1), (5, 3), (11, -1)]`: misses, joins hidden; under 0 is for
+  good), `target_miss_color` (grey); `SculptureMass.target_misses`, `target_hidden_joins`,
+  `targets_ended`; `SculptureTarget.pop` takes an optional colour.
+- Tests: *only fresh launches joining without the ring are misses* (and a hit resets the count) and
+  *miss streaks hide the target, then end it*. The second first failed at random: its misses combined
+  with a matching object and the growth knocked objects off, so the sculpture fell below 5 parts; the
+  test now gives the sculpture a shape first (no growth break-off) and passed three runs in a row.
+
+## Playtest round 7 (2026-12-05): a steady ring, built, waiting for an F5 check
+
+Mitch: while a sculpture spins, the ring jitters distractingly, because its spot is worked out again
+every frame. It should sit on the sculpture in a way that ignores the sculpture's rotation.
+
+**Why it jitters:** each frame the ring's distance in front of the sculpture is the reach of its
+nearest object toward the camera, and its disc's radius is the objects' reach sideways as seen from
+the camera. Both change as the sculpture turns, and they jump whenever a different object becomes
+the one sticking out furthest. So the ring hops in and out and side to side with the spin.
+
+**Proposed:** measure the sculpture by something its rotation doesn't change: its **radius**, the
+furthest any object reaches from its centre in any direction (each object's middle distance plus half
+its longest edge). The ring sits at the centre, plus `radius + target_gap` toward the camera, plus its
+spot in a disc of `target_spread × radius`. Turning the sculpture doesn't change the radius, so the ring
+follows only the sculpture's position (and, slowly, the camera's). The radius changes only when objects
+join, leave or glide; the ring eases to a new radius over about half a second (`target_ease_time`)
+instead of jumping.
+
+**Trade-off:** a long, thin sculpture's radius is its longest reach, so the ring floats a bit further
+in front of it than now when it's seen side-on, and the disc can reach past its thin sides (the ring
+over empty space next to it, though still in front of it). `target_spread` (0.7) can come down if that
+happens.
+
+Files: `scenes/sculpture/sculpture_shaper.gd` (`_place_target`, `target_ease_time`), the ring test in
+`tests/scene/test_sculpture_shapes.gd` (the ring keeps the same distance from the sculpture's centre
+while it spins: the check that matters for jitter).
+
+### Round 7 build results (2026-12-05)
+- Built as approved: `SculptureShaper.get_radius`, `target_ease_time` (0.5 s; the ring covers about
+  95% of a radius change in that time), `SculptureTarget.radius` (the eased radius).
+- Test: the first ring test now checks the ring keeps the same distance from the sculpture's centre
+  (within 0.2 m) over 60 frames of fast spinning, and settles at a grown sculpture's radius; the ring
+  checks place it by the eased radius.
+
+## Playtest round 8 (2026-12-05): shapes that grow, built
+
+Mitch: shapes don't seem to grow as objects are added. They did, barely: the arms grew wider and
+deeper as well as longer, so from 10 to 20 objects a T's arms stayed about 2 objects long. Options
+compared (capping depth, capping width and depth, slowing depth); Mitch chose **depth grows, but
+slowly**, and only for flat shapes.
+- `layer_share` 0.75 → **0.4**: about one layer per two or three lanes, so a growing flat shape mostly
+  grows wider and longer. 3D shapes keep square arms (layers as many as lanes); the pyramid and
+  diamond are thin outlines anyway.
+- Test: a 3D shape keeps square arms whatever the layer share.

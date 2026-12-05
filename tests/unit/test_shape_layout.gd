@@ -105,6 +105,8 @@ func test_a_bold_shape_fills_every_stroke_across_and_front_to_back() -> void:
 			check_equal(layout.grid, Vector2i.ONE, "%s keeps thin strokes, at any boldness" % shape.shape_name)
 			continue
 		check(layout.grid.x >= 2 and layout.grid.y >= 2, "set-up: %s with 30 objects is bold (%s)" % [shape.shape_name, layout.grid])
+		if not shape.is_flat():
+			check_equal(layout.grid.x, layout.grid.y, "%s, a 3D shape, keeps square arms whatever the layer share" % shape.shape_name)
 		var problems: Array[String] = []
 		for stroke in shape.get_stroke_count():
 			var across: Dictionary = {}

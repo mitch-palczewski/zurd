@@ -12,6 +12,8 @@ var width: float = 1.0
 ## Where in the sculpture's disc it sits, as the players see it: x right, y up, within a circle of
 ## radius 1. Rolled when it appears and kept (see [member SculptureShaper.target_spread]).
 var spot := Vector2.ZERO
+## The sculpture radius it's placed by, eased toward the real one; under 0 until first placed.
+var radius: float = -1.0
 ## The rocking, set by the [SculptureShaper]: the tilt side to side (radians; the pitch toward and
 ## away is [constant PITCH_SHARE] of it), its period in seconds, and the bob in metres (up and down,
 ## and half as much side to side with the tilt).
@@ -93,10 +95,13 @@ func is_popping() -> bool:
 	return _popping
 
 
-## The hit target swells and fades over [param time], then frees itself. It counts nothing more.
-func pop(time: float) -> void:
+## The hit target swells and fades over [param time], then frees itself. It counts nothing more. A
+## [param color] with alpha turns it that colour first (grey when misses hide it).
+func pop(time: float, color := Color(0.0, 0.0, 0.0, 0.0)) -> void:
 	if _popping:
 		return
+	if color.a > 0.0:
+		set_color(color)
 	_popping = true
 	area.set_deferred(&"monitoring", false)
 	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

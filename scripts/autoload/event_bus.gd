@@ -98,6 +98,13 @@ signal cloud_progress_changed(mass: SculptureMass, progress: float)
 signal cloud_formed(mass: SculptureMass)
 
 
+## Fired when a loose object joins a sculpture, fused or combined, from [MassManager]: after it
+## joined, while [param body] (being freed) can still be read (plan
+## 2026-12-03-sculpture-shape-targets, round 6: the shaper counts misses).
+@warning_ignore("unused_signal")
+signal object_joined(mass: SculptureMass, body: RigidBody3D)
+
+
 ## Fired when a launched object (or the F10 cheat) hits a sculpture's target, after the object joined
 ## it (plan 2026-12-03-sculpture-shape-targets).[br]
 ## [param hits]: the sculpture's target hits so far.

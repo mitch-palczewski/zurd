@@ -38,6 +38,13 @@ var shape_hits: int = 0
 ## while the objects glide to a step's places, then lets go and refreshes, so a hit's objects reach
 ## their places before the cloud forms.
 var cloud_held: bool = false
+## Target misses in a row: fresh launches that joined it without going through its ring (round 6). A
+## target hit resets it.
+var target_misses: int = 0
+## Objects still to join before its target comes back, after a miss streak hid it.
+var target_hidden_joins: int = 0
+## True once a long miss streak ended its targets for good.
+var targets_ended: bool = false
 
 var _material: ShaderMaterial
 ## This mass's copy of [member cloud_material]; null until it becomes a cloud.

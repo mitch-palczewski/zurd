@@ -53,12 +53,23 @@ func test_a_target_appears_once_a_sculpture_holds_enough_objects() -> void:
 	check(target.get_parent() == mass, "a child of the sculpture, so it goes with it")
 	check_equal(mass.get_children().filter(func(node: Node) -> bool: return node is SculptureTarget).size(), 1, "one target per sculpture")
 	_check_in_front(mass, target, "")
+	check_near(target.radius, shaper.get_radius(mass), 0.01, "placed by the sculpture's radius")
 	mass.angular_velocity = Vector3(0.0, 1.5, 0.7)
 	mass.linear_velocity = Vector3(4.0, 0.0, 0.0)
-	await wait_seconds(1.0)
+	await wait_seconds(0.5)
 	_check_in_front(mass, target, "with the sculpture spinning and drifting: ")
+	# Spinning doesn't move it: it keeps the same distance from the sculpture's centre, frame to frame.
+	var distances := PackedFloat32Array()
+	for frame in 60:
+		await wait_physics(1)
+		distances.append((target.global_position - mass.global_transform * mass.center_of_mass).length())
+	var steadiest := Array(distances).min() as float
+	var widest := Array(distances).max() as float
+	check(widest - steadiest < 0.2, "while it spins the ring stays put on it, not jittering (its distance from the centre varied %.3f m)" % (widest - steadiest))
+	mass.angular_velocity = Vector3.ZERO
 	await _add_to(mass, MODELS[5])
-	await wait_physics(2)
+	await wait_seconds(shaper.target_ease_time * 2.0)
+	check_near(target.radius, shaper.get_radius(mass), 0.05, "and settles at the grown sculpture's radius")
 	_check_in_front(mass, target, "with the sculpture grown: ")
 
 
@@ -351,6 +362,52 @@ func test_a_hit_that_makes_a_cloud_lets_the_step_finish_first() -> void:
 	check(not mass.cloud_held, "and lets go of the hold")
 
 
+func test_only_fresh_launches_joining_without_the_ring_are_misses() -> void:
+	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+	if not check(await _wait_for_target(mass) != null, "set-up: a target"):
+		return
+	await _add_to(mass, MODELS[5])
+	check_equal(mass.target_misses, 0, "an object that wasn't launched joining isn't a miss")
+	await _miss(mass)
+	check_equal(mass.target_misses, 1, "a fresh launch joining without going through the ring is")
+	check(shaper.get_target(mass) != null, "one miss leaves the target")
+	await _wait_for_target(mass)
+	shaper.hit_target(mass)
+	check_equal(mass.target_misses, 0, "a target hit resets the streak")
+
+
+func test_miss_streaks_hide_the_target_then_end_it() -> void:
+	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+	# With a shape, misses that combine and grow knock nothing off, so the sculpture keeps its parts.
+	mass.shape = shaper.shapes[0]
+	mass.shape_origin = mass.center_of_mass
+	for miss in 2:
+		if not check(await _wait_for_target(mass) != null, "set-up: a target for miss %d" % (miss + 1)):
+			return
+		await _miss(mass)
+	check(shaper.get_target(mass) == null and mass.target_hidden_joins == 1, "2 misses in a row hide the target for 1 join")
+	await _add_to(mass, MODELS[4])
+	check_equal(mass.target_misses, 2, "a join while it's hidden isn't a miss")
+	check(await _wait_for_target(mass) != null, "after that join it comes back")
+	for miss in 3:
+		if not check(await _wait_for_target(mass) != null, "set-up: a target for miss %d" % (miss + 3)):
+			return
+		await _miss(mass)
+	check(shaper.get_target(mass) == null and mass.target_hidden_joins == 3, "the 5th miss in a row hides it for 3 joins")
+	for join in 2:
+		await _add_to(mass, MODELS[join % MODELS.size()])
+	await wait_seconds(shaper.target_respawn_delay + 0.3)
+	check(shaper.get_target(mass) == null, "still hidden after 2 of them")
+	await _add_to(mass, MODELS[3])
+	check(await _wait_for_target(mass) != null, "back after the 3rd")
+	mass.target_misses = 10
+	await _miss(mass)
+	check(mass.targets_ended and shaper.get_target(mass) == null, "the 11th miss in a row ends its targets")
+	await _add_to(mass, MODELS[2])
+	await wait_seconds(shaper.target_respawn_delay + 0.3)
+	check(shaper.get_target(mass) == null, "for good")
+
+
 func test_switched_off_there_are_no_targets() -> void:
 	shaper.enabled = false
 	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
@@ -402,6 +459,17 @@ func _combine_into(piece: MassPiece) -> void:
 	await wait_physics(2)
 
 
+## A fresh launch fusing on top of [param mass] without going through its ring: a miss.
+func _miss(mass: SculptureMass) -> void:
+	# A real launch can't stick for its first half second; here it fuses at once.
+	manager.launch_no_stick_time = 0.0
+	var body := spawn_beside(MODELS[0], mass, Vector3.UP)
+	body.set_meta(LaunchObjectComponent.LAUNCHED_META, true)
+	EventBus.object_launched.emit(body)
+	_hit(body, mass)
+	await wait_physics(2)
+
+
 ## An object launched from the ship (as the launcher marks it) at [param target], plus [param offset].
 func _launched_object_at(target: SculptureTarget, offset := Vector3.ZERO) -> RigidBody3D:
 	var body := spawn_object(MODELS[5], target.global_position + offset)
@@ -422,30 +490,21 @@ func _layout_transforms(mass: SculptureMass) -> Array[Transform3D]:
 	return transforms
 
 
-## Checks [param target] sits in front of [param mass] toward the camera, past its nearest objects, at
-## its spot in the disc over the sculpture as the camera sees it, at
+## Checks [param target] sits in front of [param mass] toward the camera, its eased radius plus the
+## gap out from the centre, at its spot in the disc over the sculpture as the camera sees it, at
 ## [member SculptureShaper.target_size], facing the camera.
 func _check_in_front(mass: SculptureMass, target: SculptureTarget, when: String) -> void:
 	var centre := mass.global_transform * mass.center_of_mass
 	var camera := get_viewport().get_camera_3d()
 	var toward := (camera.global_position - centre).normalized()
 	var out := target.global_position - centre
-	var reach := 0.0
-	var sideways := 0.0
-	for piece in mass.pieces:
-		var size := piece.get_layout_size()
-		var half := maxf(size.x, maxf(size.y, size.z)) * 0.5
-		var middle := mass.global_transform * piece.get_layout_transform().origin - centre
-		reach = maxf(reach, middle.dot(toward) + half)
-		sideways = maxf(sideways, (middle - toward * middle.dot(toward)).length() + half)
-	check(out.dot(toward) > reach, when + "in front of the nearest objects")
+	# The ring was placed before this frame's physics step moved the sculpture: allow a little.
+	var slack := 0.05 + target.radius * 0.02
+	check(absf(out.dot(toward) - (target.radius + shaper.target_gap)) < slack, when + "its radius plus the gap in front of the sculpture's centre")
 	var right := Vector3.UP.cross(toward).normalized()
 	var up := toward.cross(right)
 	var seen := Vector2(out.dot(right), out.dot(up))
-	# The ring was placed before this frame's physics step moved the sculpture: allow a little.
-	var slack := 0.05 + sideways * 0.05
-	check(seen.length() <= sideways * shaper.target_spread + slack, when + "within the disc over the sculpture")
-	check(seen.distance_to(target.spot * sideways * shaper.target_spread) < slack, when + "at its own spot in it, as the camera sees it (right and up)")
+	check(seen.distance_to(target.spot * target.radius * shaper.target_spread) < slack, when + "at its own spot in the disc over the sculpture, as the camera sees it (right and up)")
 	check_near(target.global_basis.get_scale(), Vector3.ONE * shaper.target_size, 0.01, when + "at its own size, the same on every sculpture")
 	var facing := (camera.global_position - target.global_position).normalized()
 	check(absf(target.global_basis.z.normalized().dot(facing)) > 0.999, when + "facing the camera")
