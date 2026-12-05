@@ -2,7 +2,7 @@ extends "res://tests/test_case.gd"
 
 ## The Zurds in the game world (Zurd Core Design Doc §5, §6, §12): the starting cast, feeding and
 ## grazing, each Zurd's own anger and Hostility, the roles' homes and hunting (Grazer packs, Shadows
-## swooping back into view), swats by boldness, ramming, objects thrown to a Zurd, growth, and the
+## swooping back into view), three swats that dispatch, ramming, objects thrown to a Zurd, growth, and the
 ## space Zurds keep around each other and the ship. The world has no terrain unless a test needs it.
 ## The ship hovers at the origin's height of 100 m; Zurds are placed beside it. Many Zurds here are
 ## held still (wander speed 0), so they stay where a test puts them.
@@ -378,34 +378,19 @@ func test_zurds_share_a_sculpture_by_pieces() -> void:
 # SWATS AND HITS
 # ==============================================================================
 
-func test_a_timid_zurd_flees_and_calms_after_one_swat() -> void:
+func test_two_swats_stun_and_anger_a_zurd_and_the_third_dispatches_it() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
-	_set_boldness(zurd, 0.0)
-	zurd.anger.value = 0.5
-	var driven_off := watch(EventBus.zurd_driven_off)
-	zurd.take_swat(Vector3.RIGHT * 10.0)
-	check(zurd.is_driven_off(), "one swat drives a timid Zurd off")
-	check_equal(driven_off.size(), 1, "zurd_driven_off fires")
-	check_equal(zurd.anger.value, 0.0, "and it calms")
-	var away := await wait_until(func() -> bool: return _ground_distance(zurd, ship) >= zurd.retreat_distance, 20.0)
-	check(away, "it flies away from the ship, to retreat_distance")
-
-
-func test_a_bold_zurd_takes_more_swats_and_gets_angrier() -> void:
-	await _setup()
-	var zurd := _spawn_still_zurd(AREA)
-	_set_boldness(zurd, 1.0)
 	zurd.graze_delay = 0.0
-	zurd.away_time = 2.0
-	check_equal(zurd.drive_off_swats, zurd.bold_swats.y, "the boldest Zurd takes the most swats")
+	zurd.blast_drift_time = Vector2(1.0, 1.0)
+	check_equal(zurd.dispatch_swats, 3, "every Zurd takes three swats")
 	var stunned := watch(EventBus.zurd_stunned)
-	var driven_off := watch(EventBus.zurd_driven_off)
+	var dispatched := watch(EventBus.zurd_dispatched)
 	var food := spawn_object(SLAB, _in_mouth(zurd), SMALL)
 	await wait_seconds(0.5)
 	check(zurd.mouth_component.is_eating(), "set-up: the Zurd is nibbling")
 	var angrier := true
-	for swat in zurd.drive_off_swats - 1:
+	for swat in zurd.dispatch_swats - 1:
 		var before := zurd.anger.value
 		zurd.take_swat(Vector3.RIGHT * 10.0)
 		angrier = angrier and zurd.anger.value > before
@@ -414,22 +399,41 @@ func test_a_bold_zurd_takes_more_swats_and_gets_angrier() -> void:
 		await wait_seconds(zurd.stun_time + 0.2)
 	check(angrier, "each swat makes it angrier")
 	check(is_instance_valid(food), "a bite cut short leaves the object whole")
-	check_equal(stunned.size(), zurd.drive_off_swats - 1, "zurd_stunned fires for each stun")
+	check_equal(stunned.size(), zurd.dispatch_swats - 1, "zurd_stunned fires for each stun")
 	zurd.take_swat(Vector3.RIGHT * 10.0)
-	check(zurd.is_driven_off(), "the last swat drives it off")
-	check_equal(driven_off.size(), 1, "zurd_driven_off fires")
-	check(not zurd.is_hostile and zurd.anger.value == 0.0, "it's Passive and calm while away")
+	check(zurd.is_dispatched() and zurd.is_expelled(), "the third swat dispatches it, like a cloud's blast")
+	check_equal(dispatched.size(), 1, "zurd_dispatched fires")
+	check(not zurd.is_hostile and zurd.anger.value == 0.0, "it's calm on its way out")
+	check(not director.get_zurds().has(zurd), "and no longer directed")
+	await wait_seconds(zurd.hit_cooldown + 0.1)
 	zurd.take_swat(Vector3.RIGHT * 10.0)
-	check_equal(zurd.swats, zurd.drive_off_swats, "swats don't count while it's away")
-	var back := await wait_until(func() -> bool: return not zurd.is_driven_off(), 20.0 + zurd.away_time)
-	check(back, "after away_time it comes back")
-	check_equal(zurd.swats, 0, "with its swats reset")
+	check_equal(zurd.swats, zurd.dispatch_swats, "swats don't count any more")
+	var gone := await wait_until_freed(zurd, 1.0 + zurd.stun_time + zurd.blast_shrink_time + 2.0)
+	check(gone, "it drifts off dazed, then shrinks away and despawns")
+
+
+func test_every_zurd_takes_the_same_three_swats() -> void:
+	await _setup()
+	var timid := _spawn_still_zurd(AREA)
+	var bold := _spawn_still_zurd(AREA + Vector3(0.0, 0.0, 60.0), director.shadow_role)
+	timid.temperament.boldness = 0.0
+	bold.temperament.boldness = 1.0
+	bold.set_size(bold.size + 2.0)
+	for zurd in [timid, bold]:
+		for swat in 2:
+			zurd.take_swat(Vector3.RIGHT * 10.0)
+			await wait_seconds(zurd.hit_cooldown + 0.1)
+	check(not timid.is_driven_off() and not bold.is_driven_off(), "two swats dispatch neither a timid nor a bold, grown one")
+	director.start_threat()
+	director.threat.add(1000.0)
+	timid.take_swat(Vector3.RIGHT * 10.0)
+	bold.take_swat(Vector3.RIGHT * 10.0)
+	check(timid.is_dispatched() and bold.is_dispatched(), "the third dispatches both, at any Threat")
 
 
 func test_one_swat_counts_once() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
-	_set_boldness(zurd, 1.0)
 	# A swat is a spread of projectiles, several of which can hit the same Zurd at once.
 	for projectile in 5:
 		zurd.take_swat(Vector3.RIGHT * 10.0)
@@ -503,19 +507,14 @@ func test_a_growing_zurd_scales_all_its_parts_together() -> void:
 	check(is_equal_approx(_parts_at_size_one(other)[0], parts[0]), "the other Zurd's parts are as they were")
 
 
-func test_bigger_zurds_are_slower_and_take_more_swats() -> void:
+func test_bigger_zurds_are_slower() -> void:
 	await _setup()
-	var bold := director.spawn_zurd(AREA)
-	var timid := director.spawn_zurd(AREA + Vector3(0.0, 0.0, 60.0))
-	_set_boldness(bold, 1.0)
-	_set_boldness(timid, 0.0)
-	var speed := bold.movement_component.hunting_speed
-	var size := bold.size
-	bold.set_size(size + 2.0 * bold.growth_per_swat)
-	timid.set_size(timid.size + 2.0 * timid.growth_per_swat)
-	check_near(bold.movement_component.hunting_speed, speed * pow(bold.size / size, -bold.size_slowdown), 0.001, "bigger is slower")
-	check_equal(bold.drive_off_swats, bold.bold_swats.y + 2, "a bold Zurd takes one more swat per growth_per_swat it has grown")
-	check_equal(timid.drive_off_swats, 1, "a timid one still flees at the first")
+	var zurd := director.spawn_zurd(AREA)
+	var speed := zurd.movement_component.hunting_speed
+	var size := zurd.size
+	zurd.set_size(size + 2.0)
+	check_near(zurd.movement_component.hunting_speed, speed * pow(zurd.size / size, -zurd.size_slowdown), 0.001, "bigger is slower")
+	check_equal(zurd.dispatch_swats, 3, "but no tougher: three swats still dispatch it")
 
 
 # ==============================================================================
@@ -593,11 +592,6 @@ func _spawn_still_zurd(at: Vector3, role: ZurdRole = null) -> Zurd:
 	var zurd := director.spawn_zurd(at, role)
 	zurd.movement_component.wander_speed = 0.0
 	return zurd
-
-
-func _set_boldness(zurd: Zurd, boldness: float) -> void:
-	zurd.temperament.boldness = boldness
-	zurd.drive_off_swats = zurd.temperament.get_drive_off_swats(zurd.timid_below, zurd.bold_swats)
 
 
 ## Where a small object sits in [param zurd]'s mouth, clear of its body.

@@ -1,8 +1,8 @@
 extends "res://tests/test_case.gd"
 
 ## The Zurds' roles and temperaments (Zurd Core Design Doc §12.2, §12.3): what each role is angered
-## by most, temperaments rolled within their role's ranges, swats by boldness, the Grazer packs
-## spread over the map, and the Shadows' spots in the players' view.
+## by most, temperaments rolled within their role's ranges, the Grazer packs spread over the map, and
+## the Shadows' spots in the players' view.
 
 const SHADOW := preload("res://data/zurd_roles/shadow.tres")
 const GRAZER := preload("res://data/zurd_roles/grazer.tres")
@@ -29,26 +29,6 @@ func test_temperaments_roll_within_the_role_ranges() -> void:
 			inside = inside and _within(temperament.pace, role.pace)
 			inside = inside and _within(temperament.body, role.body)
 		check(inside, "every %s trait rolls within its range, its starting size too" % role.role_name)
-
-
-func test_swats_to_drive_off_follow_boldness() -> void:
-	var timid_below := 0.3
-	var swats := Vector2i(2, 4)
-	var temperament := ZurdTemperament.new()
-	temperament.boldness = 0.1
-	check_equal(temperament.get_drive_off_swats(timid_below, swats), 1, "a timid Zurd flees after one swat")
-	temperament.boldness = timid_below
-	check_equal(temperament.get_drive_off_swats(timid_below, swats), swats.x, "just past timid it takes the fewest of the bold swats")
-	temperament.boldness = 1.0
-	check_equal(temperament.get_drive_off_swats(timid_below, swats), swats.y, "the boldest takes the most")
-	var previous := 0
-	var rising := true
-	for step in 21:
-		temperament.boldness = step / 20.0
-		var needed := temperament.get_drive_off_swats(timid_below, swats)
-		rising = rising and needed >= previous
-		previous = needed
-	check(rising, "the bolder, the more swats it takes")
 
 
 func test_packs_start_spread_evenly_over_the_disc() -> void:

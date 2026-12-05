@@ -2,8 +2,9 @@ extends "res://tests/test_case.gd"
 
 ## The tougher Zurds of the EK build (plan 2026-11-28-final-thieves-duelists, combining the Thieves and
 ## Duelists blends of plan 2026-11-28-tougher-zurds-variants), all rising with the Threat Level: faster
-## hunting and bites, launch stealing, ship attacks (latching on or charging, one shared cap), harder to
-## drive off, and grudges. The world has no terrain; the ship hovers at a height of 100 m.
+## hunting and bites, launch stealing, ship attacks (latching on or charging, one shared cap) and
+## shorter stuns. Hostile Zurds stay Hostile until the Threat drains to 0 (plan
+## 2026-12-05-dispatch-and-respawn). The world has no terrain; the ship hovers at a height of 100 m.
 
 var world: Node3D
 var director: ZurdDirector
@@ -55,7 +56,6 @@ func test_a_stunned_zurd_does_not_steal() -> void:
 	_set_threat(5)
 	var zurd := _hostile_zurd(Vector3(90.0, 10.0, -40.0))
 	await wait_physics(2)
-	zurd.drive_off_swats = 3
 	zurd.take_swat(Vector3.RIGHT * 20.0)
 	check(zurd.is_stunned(), "set-up: stunned")
 	_launch()
@@ -116,8 +116,6 @@ func test_a_swat_knocks_a_latched_zurd_off() -> void:
 	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0)
 	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
 		return
-	# Set now: the Threat-follow on its first frame recomputes the swats that drive it off.
-	zurd.drive_off_swats = 3
 	zurd.take_swat(Vector3.RIGHT * 20.0)
 	check(not zurd.is_latched() and zurd.is_stunned(), "a swat knocks it off, stunned")
 
@@ -129,23 +127,48 @@ func test_at_threat_0_zurds_leave_the_ship_alone() -> void:
 	check(not zurd.is_attacking_ship() and not zurd.is_latched() and not zurd.is_charging(), "no ship attack at Threat 0")
 
 
-func test_zurds_get_harder_to_drive_off_as_the_threat_rises() -> void:
+func test_stuns_get_shorter_as_the_threat_rises() -> void:
 	await _setup()
-	var bold := director.spawn_zurd(ship.global_position + Vector3(300.0, 0.0, 0.0))
-	var timid := director.spawn_zurd(ship.global_position + Vector3(-300.0, 0.0, 0.0))
-	bold.temperament.boldness = 1.0
-	timid.temperament.boldness = 0.0
+	var zurd := director.spawn_zurd(ship.global_position + Vector3(300.0, 0.0, 0.0))
 	await wait_physics(1)
-	check_equal(bold.get_stun_time(), bold.stun_time, "at Threat 0 a swat stuns as long as ever")
-	check_equal(bold.get_away_time(), bold.away_time, "and a driven-off Zurd stays away as long")
-	var before := bold.temperament.get_drive_off_swats(bold.timid_below, bold.bold_swats)
+	check_equal(zurd.get_stun_time(), zurd.stun_time, "at Threat 0 a swat stuns as long as ever")
 	_set_threat(5)
 	await wait_physics(2)
-	check(bold.drive_off_swats > before, "at Threat 5 a bold Zurd takes more swats (%d, was %d)" % [bold.drive_off_swats, before])
-	check_equal(timid.drive_off_swats, 1, "a timid one still flees at one")
-	check(bold.get_stun_time() < bold.stun_time, "stuns are shorter")
-	check(bold.get_away_time() < bold.away_time, "and driven-off Zurds come back sooner")
-	check_equal(bold.sight_component.sight_radius, bold.role.sight_radius, "its sight doesn't widen (the Raiders blend was dropped)")
+	check(zurd.get_stun_time() < zurd.stun_time, "at Threat 5 stuns are shorter")
+	check_equal(zurd.dispatch_swats, 3, "but three swats still dispatch it")
+	check_equal(zurd.sight_component.sight_radius, zurd.role.sight_radius, "its sight doesn't widen (the Raiders blend was dropped)")
+
+
+func test_a_hostile_zurd_stays_hostile_until_the_threat_drains_to_0() -> void:
+	await _setup()
+	_set_threat(2)
+	var zurd := director.spawn_zurd(ship.global_position + Vector3(300.0, 0.0, 0.0))
+	var other := director.spawn_zurd(ship.global_position + Vector3(-300.0, 0.0, 0.0))
+	for hostile in [zurd, other]:
+		hostile.hostile_cooldown = 0.0
+		hostile.anger.value = 1.0
+		hostile.set_hostile(true)
+	zurd.anger.value = 0.0
+	other.anger.value = 0.0
+	await wait_seconds(1.0)
+	check(zurd.is_hostile and other.is_hostile, "with the Threat above 0, its anger gone doesn't calm a Hostile Zurd")
+	director.threat.quiet_time = 0.0
+	director.threat.drop_hold = 0.0
+	director.threat.decay_rate = 1000.0
+	var calmed := await wait_until(func() -> bool: return director.get_threat_level() == 0 and not zurd.is_hostile, 2.0)
+	check(calmed, "when the Threat drains to 0, it calms")
+	check(not other.is_hostile, "and so does every other Hostile Zurd")
+
+
+func test_without_threat_a_hostile_zurd_calms_as_its_anger_falls() -> void:
+	await _setup()
+	var zurd := director.spawn_zurd(ship.global_position + Vector3(300.0, 0.0, 0.0))
+	zurd.hostile_cooldown = 0.0
+	zurd.anger.value = 1.0
+	zurd.set_hostile(true)
+	zurd.anger.value = 0.0
+	var calmed := await wait_until(func() -> bool: return not zurd.is_hostile, 2.0)
+	check(calmed, "at Threat 0 it calms once its anger is below the calm threshold, as before")
 
 
 func test_at_full_threat_a_hostile_zurd_charges_bumps_and_bounces_back() -> void:
@@ -218,7 +241,6 @@ func test_a_swat_stops_a_charge() -> void:
 	var zurd := _hostile_zurd(Vector3(100.0, 0.0, -80.0), 0.0)
 	if not check(await wait_until(func() -> bool: return zurd.is_charging(), 5.0), "set-up: charging"):
 		return
-	zurd.drive_off_swats = 3
 	zurd.take_swat(Vector3.RIGHT * 20.0)
 	check(not zurd.is_charging() and zurd.is_stunned(), "a swat stuns it and stops the charge")
 
@@ -253,48 +275,6 @@ func test_at_threat_0_zurds_dont_charge() -> void:
 	var zurd := _hostile_zurd(Vector3(60.0, 0.0, -60.0))
 	await wait_seconds(3.0)
 	check(not zurd.is_charging(), "no charge at Threat 0")
-
-
-func test_at_full_threat_a_driven_off_grazer_comes_back_hostile_with_a_packmate() -> void:
-	await _setup()
-	_set_threat(5)
-	var members := await _grudge_pack()
-	var returned := await wait_until(func() -> bool: return not members[0].is_driven_off(), 10.0)
-	if not check(returned, "set-up: it comes back"):
-		return
-	check(members[0].is_hostile, "it comes back Hostile")
-	var rallied := int(members[1].is_hostile) + int(members[2].is_hostile)
-	check_equal(rallied, 1, "and brings just one packmate")
-
-
-func test_at_threat_0_a_driven_off_zurd_comes_back_calm() -> void:
-	await _setup()
-	var members := await _grudge_pack()
-	var returned := await wait_until(func() -> bool: return not members[0].is_driven_off(), 30.0)
-	if not check(returned, "set-up: it comes back"):
-		return
-	check(not members[0].is_hostile and not members[1].is_hostile, "calm, alone")
-
-
-## A calm pack of three Grazers 150 m from the ship, its first just driven off; driven-off Zurds
-## retreat only 40 m and stay away briefly.
-func _grudge_pack() -> Array[Zurd]:
-	var center := ship.global_position + Vector3(150.0, 0.0, 0.0)
-	var index := director.add_pack(center)
-	var members: Array[Zurd] = []
-	for i in 3:
-		var zurd := director.spawn_zurd(center + Vector3(i * 15.0, 0.0, 10.0 + i * 30.0), director.grazer_role)
-		director.join_pack(zurd, index)
-		zurd.retreat_distance = 40.0
-		zurd.away_time = 1.0
-		zurd.full_threat_away_time = 1.0
-		members.append(zurd)
-	await wait_physics(2)
-	for zurd in members:
-		zurd.anger.value = 0.0
-	members[0].drive_off_swats = 1
-	members[0].take_swat(Vector3.RIGHT * 20.0)
-	return members
 
 
 ## A Hostile Grazer at [param offset] from the ship, kept Hostile for the test. A [param latch_chance

@@ -10,4 +10,3 @@ threat_gain = 0.5
 max_threat_level = 3
 grazer_count_scale = 0.75
 hostile_speed_scale = 0.85
-bold_swats_bonus = -1

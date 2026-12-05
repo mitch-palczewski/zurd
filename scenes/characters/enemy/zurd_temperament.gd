@@ -8,8 +8,7 @@ extends RefCounted
 var temper: float = 1.0
 ## Multiplies how fast its anger falls.
 var patience: float = 1.0
-## 0 to 1: how close a Shadow keeps to the ship, and how it takes a swat (see
-## [method get_drive_off_swats]).
+## 0 to 1: how close a Shadow or Pursuit Zurd keeps to the ship.
 var boldness: float = 0.5
 ## Multiplies its speeds.
 var pace: float = 1.0
@@ -26,17 +25,3 @@ static func roll(role: ZurdRole, rng: RandomNumberGenerator) -> ZurdTemperament:
 	temperament.pace = rng.randf_range(role.pace.x, role.pace.y)
 	temperament.body = rng.randf_range(role.body.x, role.body.y)
 	return temperament
-
-
-## True when it's timid: boldness under [param timid_below].
-func is_timid(timid_below: float) -> bool:
-	return boldness < timid_below
-
-
-## Swats that drive it off: one for a timid Zurd, then more the bolder it is, from [param swats].x
-## just above timid to [param swats].y at the boldest.
-func get_drive_off_swats(timid_below: float, swats: Vector2i) -> int:
-	if is_timid(timid_below):
-		return 1
-	var bolder := clampf(inverse_lerp(timid_below, 1.0, boldness), 0.0, 1.0) if timid_below < 1.0 else 1.0
-	return roundi(lerpf(swats.x, swats.y, bolder))

@@ -15,7 +15,7 @@ func test_a_swat_throws_a_zurd_back_tumbling() -> void:
 	await _setup()
 	var zurd := director.spawn_zurd(AREA)
 	zurd.movement_component.wander_speed = 0.0
-	zurd.drive_off_swats = 10
+	zurd.dispatch_swats = 10
 	await wait_physics(2)
 	var start := zurd.global_position
 	var facing := zurd.global_basis
@@ -28,18 +28,16 @@ func test_a_swat_throws_a_zurd_back_tumbling() -> void:
 	check(thrown >= 25.0, "it is thrown well back along the swat (%.0f m)" % thrown)
 
 
-func test_the_last_swat_throws_it_before_it_flees() -> void:
+func test_the_last_swat_throws_it_along_the_swat() -> void:
 	await _setup()
 	var zurd := director.spawn_zurd(AREA)
 	await wait_physics(2)
-	zurd.drive_off_swats = 1
+	zurd.dispatch_swats = 1
 	var start := zurd.global_position
 	zurd.take_swat(Vector3.RIGHT * 120.0)
-	check(zurd.is_driven_off(), "the last swat drives it off")
-	await wait_seconds(zurd.drive_off_throw_time)
-	check(zurd.global_position.x - start.x >= 15.0, "it is thrown back first (%.0f m)" % (zurd.global_position.x - start.x))
-	var away := func() -> bool: return Vector2(zurd.global_position.x - ship.global_position.x, zurd.global_position.z - ship.global_position.z).length() >= zurd.retreat_distance
-	check(await wait_until(away, 10.0), "then flies away from the ship")
+	check(zurd.is_dispatched(), "the last swat dispatches it")
+	await wait_seconds(0.7)
+	check(zurd.global_position.x - start.x >= 15.0, "it is thrown back along the swat (%.0f m)" % (zurd.global_position.x - start.x))
 
 
 func test_the_body_collider_covers_the_head() -> void:
@@ -65,7 +63,7 @@ func test_the_camera_stays_outside_a_zurd_it_flies_into() -> void:
 	var zurd := director.spawn_zurd(ship.global_position + ahead * 45.0)
 	zurd.movement_component.wander_speed = 0.0
 	zurd.movement_component.ship_space = 0.0
-	zurd.drive_off_swats = 100
+	zurd.dispatch_swats = 100
 	var shape_node := zurd.get_node(^"CollisionShape3D") as CollisionShape3D
 	var mesh_reach := 0.0
 	for vertex in zurd.body_mesh.mesh.get_faces():
@@ -89,7 +87,7 @@ func test_a_swat_reaches_its_range_and_no_farther() -> void:
 	var emitter: SwatEmitter = ship.get_node(^"SwatEmitter")
 	var near := director.spawn_zurd(ship.camera.global_position + ahead * (emitter.max_range - 10.0))
 	near.movement_component.wander_speed = 0.0
-	near.drive_off_swats = 10
+	near.dispatch_swats = 10
 	await wait_physics(2)
 	EventBus.swat_requested.emit(Vector2(0.5, 0.5))
 	check(await wait_until(func() -> bool: return near.swats > 0, 1.5), "a swat hits a Zurd just inside its range")

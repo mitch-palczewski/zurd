@@ -29,6 +29,3 @@ extends Resource
 @export_group("Hostile Zurds")
 ## Multiplies how fast a Hostile Zurd hunts and bites.
 @export var hostile_speed_scale: float = 1.0
-## Added to the swats that drive off a Zurd that isn't timid (at least one). A timid Zurd still flees
-## at the first.
-@export var bold_swats_bonus: int = 0

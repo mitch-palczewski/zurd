@@ -8,7 +8,9 @@ extends Node
 ## tells Zurds that see the ship launch. Each Zurd keeps its own anger and turns Hostile by itself.
 ## It keeps the world's Threat Level ([ZurdThreat]) and sends waves of Pursuit Zurds, which spawn near
 ## the ship out of the camera's view and leave when the level falls. When a cloud forms, its blast
-## knocks the Zurds near the ship away. One per world, in GameSystems. Every Zurd in the
+## knocks the Zurds near the ship away. A dispatched Grazer or Shadow is replaced after
+## [member respawn_delay], near the ship and out of view, and the cast grows with the clouds made
+## (plan 2026-12-05-dispatch-and-respawn). One per world, in GameSystems. Every Zurd in the
 ## [constant Zurd.GROUP] group is directed, whoever spawned it.
 
 ## The sunflower spiral's turn between points, so they spread evenly over the disc.
@@ -50,6 +52,23 @@ class GrazerPack:
 @export var grazer_count: int = 15
 ## Spawns the cast when the world starts. Tests turn it off and spawn their own Zurds.
 @export var spawn_at_start: bool = true
+## The cast grows with the clouds made, the way the cloud threshold does (plan
+## 2026-12-05-dispatch-and-respawn): the Grazers are multiplied by 1 plus this per cloud (0.12 matches
+## +3 parts on a threshold of 25), up to [member cast_growth_max] times the starting Grazers. 0 keeps
+## the cast fixed. The new Grazers come when the calm after the cloud's blast ends.
+@export var cast_growth_per_cloud: float = 0.0
+@export var cast_growth_max: float = 2.0
+## Once the cast's Grazers average more than this per pack, a new pack starts on the disc, out of view.
+@export var max_pack_size: int = 5
+
+@export_group("Dispatch and Respawn")
+## Seconds after a Grazer or Shadow is dispatched (its last swat) before a replacement spawns, near the
+## ship ([member pursuit_spawn_distance]) and never in the camera's view. Pursuit Zurds aren't
+## replaced: the Threat's waves send them.
+@export var respawn_delay: float = 45.0
+## Respawned and returning Grazers join the neighbour pack until it has this many; then the nearest
+## other pack.
+@export var neighbour_pack_cap: int = 6
 
 @export_group("Grazing")
 ## Middle (world X, Z) of the disc the Grazer packs roam.
@@ -119,12 +138,14 @@ class GrazerPack:
 @export var blast_radius: float = 300.0
 ## Seconds with no new threats after a blast. A world that spawns its cast at start then tops it up.
 @export var blast_calm_time: float = 30.0
-## Seconds after a blast before missing Grazers start to return, out of view, during the calm (plan
-## 2026-11-24-never-alone-grazers). Calm Grazers ride out the blast; the others leave.
+## Seconds after a blast before missing Grazers start to return during the calm (plan
+## 2026-11-24-never-alone-grazers), near the ship ([member pursuit_spawn_distance]) and out of view,
+## joining the neighbour pack (plan 2026-12-05-dispatch-and-respawn). Calm Grazers ride out the blast;
+## the others leave.
 @export var grazer_return_delay: float = 5.0
 ## Seconds between returning Grazers.
 @export var grazer_return_interval: float = 2.0
-## How far from the ship (min, max) a returning Grazer, or the neighbour pack catching up, appears.
+## How far from the ship (min, max) the neighbour pack appears when it catches up.
 @export var grazer_return_distance: Vector2 = Vector2(200.0, 350.0)
 
 @export_group("Neighbour Pack")
@@ -170,6 +191,8 @@ var _spawn_check_shape: SphereShape3D
 ## Seconds left of the calm after a cloud's blast, and until the next Grazer returns during it.
 var _calm_left: float = 0.0
 var _grazer_return_left: float = 0.0
+## Replacements on their way for dispatched Zurds: each {"role": ZurdRole, "left": seconds}.
+var _respawns: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -178,6 +201,7 @@ func _ready() -> void:
 		difficulty = Difficulty.get_settings()
 	EventBus.object_launched.connect(_on_object_launched)
 	EventBus.cloud_formed.connect(_on_cloud_formed)
+	EventBus.zurd_dispatched.connect(_on_zurd_dispatched)
 	if show_testing_hud and testing_hud_scene:
 		add_child(testing_hud_scene.instantiate())
 	if spawn_at_start and threat_enabled:
@@ -190,6 +214,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_drop_stale_claims()
 	_update_packs(delta)
+	_update_respawns(delta)
 	if _calm_left > 0.0:
 		_calm_left -= delta
 		_return_grazers(delta)
@@ -202,10 +227,10 @@ func _physics_process(delta: float) -> void:
 
 ## A new cloud's blast (plans 2026-11-24-gentle-cloud-blast, 2026-11-24-never-alone-grazers): every
 ## Zurd within [member blast_radius] of the ship is knocked away, tumbling. Calm Grazers then go back
-## to grazing; the rest drift off and despawn gradually out of view. The Threat Level drops to 0, and
-## no new threats come for [member blast_calm_time], though missing Grazers start to return after
-## [member grazer_return_delay]. Distant Zurds, loose objects and sculptures are left alone. A blast
-## during the calm restarts it.
+## to grazing; the rest drift off and despawn gradually out of view. The Threat Level drops to 0, which
+## calms every Hostile Zurd left, and no new threats come for [member blast_calm_time], though missing
+## Grazers start to return after [member grazer_return_delay]. Distant Zurds, loose objects and
+## sculptures are left alone. A blast during the calm restarts it.
 func cloud_blast() -> void:
 	var ship := _get_ship()
 	var from := ship.global_position if ship else Vector3.ZERO
@@ -224,12 +249,14 @@ func cloud_blast() -> void:
 		if _reported_threat != 0:
 			_reported_threat = 0
 			EventBus.threat_level_changed.emit(0)
+	calm_hostiles()
 	_calm_left = maxf(blast_calm_time, 0.001)
 	EventBus.cloud_blast.emit(from)
 
 
 ## During the calm, from [member grazer_return_delay] after the blast, one missing Grazer every
-## [member grazer_return_interval] returns just out of view and joins the nearest pack.
+## [member grazer_return_interval] returns near the ship, out of view, and joins the neighbour pack
+## (or the nearest pack once that's full). Grazers already waiting to respawn count as on their way.
 func _return_grazers(delta: float) -> void:
 	if not spawn_at_start or _packs.is_empty():
 		return
@@ -237,19 +264,100 @@ func _return_grazers(delta: float) -> void:
 	if _grazer_return_left > 0.0:
 		return
 	_grazer_return_left = grazer_return_interval
-	if get_zurds_with_role(grazer_role).size() >= get_cast_grazer_count():
+	if get_zurds_with_role(grazer_role).size() + get_respawns_due(grazer_role) >= get_cast_grazer_count():
 		return
-	var at := find_hidden_spawn(grazer_return_distance)
+	var at := find_pursuit_spawn()
 	if not at.is_finite():
 		return
+	_add_packs_for_cast()
 	var grazer := spawn_zurd(at, grazer_role)
-	if grazer == null:
+	if grazer:
+		_join_pack_near_ship(grazer, at)
+
+
+## Calms every Hostile Zurd (plan 2026-12-05-dispatch-and-respawn): the Threat Level is back at 0.
+## Pursuit Zurds stay Hostile; they leave as their cap falls.
+func calm_hostiles() -> void:
+	for zurd in get_zurds():
+		if zurd.is_hostile:
+			zurd.calm_down()
+
+
+## A Grazer or Shadow was dispatched (its last swat): it adds to the Threat, and a replacement is
+## due after [member respawn_delay]. Pursuit Zurds aren't replaced: the Threat's waves send them.
+func _on_zurd_dispatched(zurd: Node3D) -> void:
+	if threat:
+		_provoke(threat.dispatch_score)
+	var dispatched := zurd as Zurd
+	if dispatched == null or dispatched.is_pursuit() or dispatched.role == null:
 		return
-	var nearest := 0
-	for i in range(1, _packs.size()):
-		if _flat_distance(_packs[i].center, at) < _flat_distance(_packs[nearest].center, at):
-			nearest = i
-	join_pack(grazer, nearest)
+	if dispatched.role.home == ZurdRole.Home.SHIP or dispatched.role.home == ZurdRole.Home.PACK:
+		_respawns.append({"role": dispatched.role, "left": respawn_delay})
+
+
+## How many replacements of [param role] are on their way (all of them when null).
+func get_respawns_due(role: ZurdRole = null) -> int:
+	var count := 0
+	for entry in _respawns:
+		if role == null or entry["role"] == role:
+			count += 1
+	return count
+
+
+## Seconds until the next replacement spawns, or INF when none is on its way.
+func get_next_respawn_time() -> float:
+	var soonest := INF
+	for entry in _respawns:
+		soonest = minf(soonest, entry["left"])
+	return soonest
+
+
+## Counts the replacements down. A due one spawns near the ship, out of view: a Grazer joins the
+## neighbour pack (or the nearest pack once that's full), a Shadow flies to its spot by the ship. With
+## no hidden spot it tries again a little later; never in view. One is dropped when its role is
+## already at its cast count (a cloud's top-up got there first).
+func _update_respawns(delta: float) -> void:
+	for i in range(_respawns.size() - 1, -1, -1):
+		var entry := _respawns[i]
+		entry["left"] -= delta
+		if entry["left"] > 0.0:
+			continue
+		var role: ZurdRole = entry["role"]
+		var alive := get_zurds_with_role(role).size()
+		var wanted := get_cast_grazer_count() if role == grazer_role else shadow_count
+		if alive >= wanted:
+			_respawns.remove_at(i)
+			continue
+		var at := find_pursuit_spawn()
+		if not at.is_finite():
+			entry["left"] = pursuit_retry_time
+			continue
+		_respawns.remove_at(i)
+		var zurd := spawn_zurd(at, role)
+		if zurd and role == grazer_role:
+			_join_pack_near_ship(zurd, at)
+
+
+## Makes [param grazer], spawned at [param at] near the ship, a member of the neighbour pack while it
+## has fewer than [member neighbour_pack_cap]; else of the other pack with the fewest members (the
+## nearest to [param at] of equals), so new packs fill up. Without packs it stays on its own.
+func _join_pack_near_ship(grazer: Zurd, at: Vector3) -> void:
+	if _packs.is_empty():
+		return
+	var neighbour := get_neighbour_pack()
+	if neighbour >= 0 and get_pack_members(neighbour).size() < neighbour_pack_cap:
+		join_pack(grazer, neighbour)
+		return
+	var best := -1
+	var best_size := 0
+	for i in _packs.size():
+		if i == neighbour:
+			continue
+		var members := get_pack_members(i).size()
+		if best < 0 or members < best_size or (members == best_size and _flat_distance(_packs[i].center, at) < _flat_distance(_packs[best].center, at)):
+			best = i
+			best_size = members
+	join_pack(grazer, best if best >= 0 else neighbour)
 
 
 ## True during the calm after a cloud's blast. Not to be confused with [method is_world_calm]: the
@@ -295,7 +403,6 @@ func start_threat() -> void:
 	_wave_left = pursuit_first_wave_delay
 	EventBus.zurd_state_changed.connect(_on_zurd_state_changed)
 	EventBus.zurd_stunned.connect(_on_zurd_stunned)
-	EventBus.zurd_driven_off.connect(_on_zurd_driven_off)
 
 
 func get_threat_level() -> int:
@@ -306,20 +413,6 @@ func get_threat_level() -> int:
 ## scale with it (plan 2026-11-28-tougher-zurds-variants).
 func get_threat_factor() -> float:
 	return float(get_threat_level()) / float(ZurdThreat.MAX_LEVEL)
-
-
-## A Zurd back with a grudge brings one more (plan 2026-11-28-tougher-zurds-variants, Blend 3): its
-## nearest packmate that is calm and around turns Hostile. Returns it, or null if there's none.
-func rally_packmate(zurd: Zurd) -> Zurd:
-	var nearest: Zurd = null
-	for member in get_pack_members(zurd.pack_index):
-		if member == zurd or member.is_hostile or member.is_driven_off():
-			continue
-		if nearest == null or member.global_position.distance_to(zurd.global_position) < nearest.global_position.distance_to(zurd.global_position):
-			nearest = member
-	if nearest:
-		nearest.provoke()
-	return nearest
 
 
 func get_threat_score() -> float:
@@ -387,7 +480,7 @@ func spawn_pursuit() -> Zurd:
 
 
 ## Advances the Threat Level, sends away the Pursuit Zurds beyond its cap (the farthest first) and
-## sends the next wave when it's due.
+## sends the next wave when it's due. When the level drains to 0, every Hostile Zurd calms.
 func _update_threat(delta: float) -> void:
 	threat.update(delta)
 	if threat.level != _reported_threat:
@@ -395,6 +488,8 @@ func _update_threat(delta: float) -> void:
 			_wave_left = minf(_wave_left, pursuit_first_wave_delay)
 		_reported_threat = threat.level
 		EventBus.threat_level_changed.emit(threat.level)
+		if threat.level == 0:
+			calm_hostiles()
 	var pursuers := get_pursuit_zurds()
 	var cap := threat.get_pursuit_cap()
 	if pursuers.size() > cap:
@@ -457,10 +552,6 @@ func _on_zurd_state_changed(zurd: Node3D, hostile: bool) -> void:
 
 func _on_zurd_stunned(_zurd: Node3D) -> void:
 	_provoke(threat.stun_score)
-
-
-func _on_zurd_driven_off(_zurd: Node3D) -> void:
-	_provoke(threat.driven_off_score)
 
 
 ## Adds [param amount] to the Threat: a provocation. Ignored during the calm after a cloud's blast,
@@ -923,15 +1014,17 @@ func _assign_shadow_bearings() -> void:
 		shadows[i].ship_bearing = bearings[i]
 
 
-## The world's cast, brought up to its starting counts (plan 2026-11-24-gentle-cloud-blast): at the
-## start that is the whole cast; after a blast's calm, only the Zurds the blast took. The Grazer packs
-## are spread over the disc (made once; new Grazers join the packs with the fewest), the Shadows go to
-## their spots by the ship. Returns the new Zurds.
+## The world's cast, brought up to its counts (plan 2026-11-24-gentle-cloud-blast): at the start that
+## is the whole cast; after a blast's calm, the Zurds the blast took and the Grazers the clouds made
+## add (plan 2026-12-05-dispatch-and-respawn). Zurds waiting to respawn count as on their way. The
+## Grazer packs are spread over the disc (made at the start; once the Grazers average more than
+## [member max_pack_size] a pack, a new one starts out of view; new Grazers join the packs with the
+## fewest), the Shadows go to their spots by the ship. Returns the new Zurds.
 func _spawn_cast() -> Array[Zurd]:
 	var ship := _get_ship()
 	var start := ship.global_position if ship else Vector3.ZERO
 	var spawned: Array[Zurd] = []
-	var grazers_missing := get_cast_grazer_count() - get_zurds_with_role(grazer_role).size()
+	var grazers_missing := get_cast_grazer_count() - get_zurds_with_role(grazer_role).size() - get_respawns_due(grazer_role)
 	if grazers_missing > 0 and _packs.is_empty():
 		for center in spread_over_disc(Vector3(grazing_center.x, start.y, grazing_center.y), grazing_radius, maxi(pack_count, 1)):
 			center.y += _rng.randf_range(-grazing_height_spread, grazing_height_spread)
@@ -943,6 +1036,8 @@ func _spawn_cast() -> Array[Zurd]:
 				if _flat_distance(_packs[i].center, start) < _flat_distance(_packs[nearest].center, start):
 					nearest = i
 			set_neighbour_pack(nearest)
+	if grazers_missing > 0:
+		_add_packs_for_cast()
 	for i in maxi(grazers_missing, 0):
 		var index := _smallest_pack()
 		var angle := _rng.randf() * TAU
@@ -953,7 +1048,7 @@ func _spawn_cast() -> Array[Zurd]:
 			join_pack(grazer, index)
 			spawned.append(grazer)
 	var new_shadows: Array[Zurd] = []
-	for i in maxi(shadow_count - get_zurds_with_role(shadow_role).size(), 0):
+	for i in maxi(shadow_count - get_zurds_with_role(shadow_role).size() - get_respawns_due(shadow_role), 0):
 		var shadow := spawn_zurd(start, shadow_role)
 		if shadow:
 			new_shadows.append(shadow)
@@ -976,10 +1071,48 @@ func set_difficulty(settings: DifficultyLevel) -> void:
 
 
 ## How many Grazers the cast has: [member grazer_count] times the difficulty's
-## [member DifficultyLevel.grazer_count_scale], rounded.
+## [member DifficultyLevel.grazer_count_scale], grown by [member cast_growth_per_cloud] for every cloud
+## made up to [member cast_growth_max] times that (plan 2026-12-05-dispatch-and-respawn), rounded.
 func get_cast_grazer_count() -> int:
 	var scale := difficulty.grazer_count_scale if difficulty else 1.0
-	return maxi(roundi(grazer_count * scale), 0)
+	var growth := minf(1.0 + cast_growth_per_cloud * clouds_made, maxf(cast_growth_max, 1.0))
+	return maxi(roundi(grazer_count * scale * growth), 0)
+
+
+## How many Zurds the cast has (Grazers and Shadows; Pursuit Zurds come on top).
+func get_cast_count() -> int:
+	return get_cast_grazer_count() + shadow_count
+
+
+## Starts new packs, out of view, while the cast's Grazers would average more than
+## [member max_pack_size] a pack.
+func _add_packs_for_cast() -> void:
+	while not _packs.is_empty() and max_pack_size > 0 and float(get_cast_grazer_count()) / _packs.size() > max_pack_size:
+		add_pack(_find_new_pack_spot())
+
+
+## A spot for a new pack's middle: on the grazing disc, at the packs' average height, out of the
+## camera's view, as far from the other packs as a few tries find.
+func _find_new_pack_spot() -> Vector3:
+	var height := 0.0
+	for pack in _packs:
+		height += pack.base_height / _packs.size()
+	var camera := get_viewport().get_camera_3d()
+	var best := Vector3(grazing_center.x, height, grazing_center.y)
+	var best_room := -INF
+	for attempt in 12:
+		var angle := _rng.randf() * TAU
+		var spot := Vector3(grazing_center.x, height, grazing_center.y) + Vector3(cos(angle), 0.0, sin(angle)) * grazing_radius * sqrt(_rng.randf())
+		spot.y = maxf(spot.y, _get_ground_height(spot) + spawn_ground_clearance)
+		if camera and _is_near_view(camera, spot):
+			continue
+		var room := INF
+		for other in _packs:
+			room = minf(room, _flat_distance(other.center, spot))
+		if room > best_room:
+			best_room = room
+			best = spot
+	return best
 
 
 ## The index of the pack with the fewest Grazers (the first of equals).

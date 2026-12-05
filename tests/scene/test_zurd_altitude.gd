@@ -1,8 +1,8 @@
 extends "res://tests/test_case.gd"
 
 ## Zurds choose their own height (plan 2026-11-22-zurd-independent-altitude): Shadows and Pursuit Zurds
-## follow the ship across the map but not up and down, Grazer packs drift, and driven-off Zurds climb
-## or dive. The world has no terrain unless a test adds it; the ship hovers at a height of 100 m.
+## follow the ship across the map but not up and down, and Grazer packs drift. The world has no terrain
+## unless a test adds it; the ship hovers at a height of 100 m.
 
 var world: Node3D
 var director: ZurdDirector
@@ -100,24 +100,6 @@ func test_a_roaming_pack_drifts_up_and_down() -> void:
 		moved = maxf(moved, absf(director.get_pack_center(pack).y - start.y))
 	check(moved >= 5.0, "its middle changes height (%.0f m)" % moved)
 	check(moved <= director.pack_height_drift + 1.0, "within its drift")
-
-
-func test_a_driven_off_zurd_climbs_or_dives() -> void:
-	await _setup()
-	var zurd := director.spawn_zurd(ship.global_position + Vector3(120.0, 0.0, 0.0))
-	await wait_physics(2)
-	zurd.drive_off_swats = 1
-	# Far enough that it is still fleeing when the measurement ends.
-	zurd.retreat_distance = 1000.0
-	zurd.take_swat(Vector3.RIGHT)
-	await wait_seconds(zurd.drive_off_throw_time)
-	var start := zurd.global_position
-	await wait_seconds(2.0)
-	var rise := zurd.global_position.y - start.y
-	var across := Vector2(zurd.global_position.x - start.x, zurd.global_position.z - start.z).length()
-	check(absf(rise) >= 5.0, "it leaves at an angle (%.1f m)" % rise)
-	check(absf(rise) <= across * zurd.retreat_climb.y * 1.5 + 1.0,
-			"a shallow one, so it stays in view a little longer (%.1f m up or down over %.0f m)" % [rise, across])
 
 
 func _setup() -> void:

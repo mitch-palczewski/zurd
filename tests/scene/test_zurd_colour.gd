@@ -75,14 +75,13 @@ func test_a_stunned_zurd_flashes() -> void:
 	check(alphas.max() - alphas.min() > 0.2, "and it flashes")
 
 
-func test_a_driven_off_or_blasted_zurd_is_grey() -> void:
+func test_a_dispatched_or_blasted_zurd_is_grey() -> void:
 	var zurd := _spawn()
-	zurd.temperament.boldness = 0.0
-	zurd.drive_off_swats = 1
+	zurd.dispatch_swats = 1
 	zurd.take_swat(Vector3.RIGHT * 10.0)
-	check(zurd.is_driven_off(), "set-up: one swat drives it off")
-	await wait_until(func() -> bool: return zurd._throw_left <= 0.0, 5.0)
-	check_equal(zurd.get_look_color(), zurd.driven_off_color, "driven off is grey")
+	check(zurd.is_dispatched(), "set-up: its last swat dispatches it")
+	await wait_until(func() -> bool: return zurd._expel_knock_left <= 0.0, 5.0)
+	check_equal(zurd.get_look_color(), zurd.driven_off_color, "drifting dispatched is grey")
 	var blasted := _spawn()
 	blasted.expel(blasted.global_position + Vector3.RIGHT)
 	await wait_until(func() -> bool: return blasted._expel_knock_left <= 0.0, 5.0)

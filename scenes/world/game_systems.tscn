@@ -33,6 +33,7 @@ zurd_scene = ExtResource("5_zurd")
 shadow_count = 2
 grazer_count = 12
 pack_count = 4
+cast_growth_per_cloud = 0.12
 tolerated_sculpture_size = 10
 testing_hud_scene = ExtResource("6_zhud")
 

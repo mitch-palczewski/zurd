@@ -24,8 +24,8 @@ var launch_score: float = 1.5
 var hostile_score: float = 5.0
 ## Added when a swat or ram stuns a Zurd.
 var stun_score: float = 8.0
-## Added when a swat drives a Zurd off.
-var driven_off_score: float = 12.0
+## Added when a swat dispatches a Zurd (plan 2026-12-05-dispatch-and-respawn).
+var dispatch_score: float = 12.0
 ## Seconds without provocation before the score starts to fall.
 var quiet_time: float = 10.0
 ## How fast the score falls once it does, per second.

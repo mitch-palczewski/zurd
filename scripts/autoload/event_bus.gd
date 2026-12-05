@@ -136,9 +136,10 @@ signal zurd_state_changed(zurd: Node3D, hostile: bool)
 signal zurd_stunned(zurd: Node3D)
 
 
-## Fired when a swat drives a Zurd off: it flies away from the ship for a while.
+## Fired when a Zurd's last swat dispatches it: dazed, it drifts off and despawns, and a replacement
+## comes later (plan 2026-12-05-dispatch-and-respawn).
 @warning_ignore("unused_signal")
-signal zurd_driven_off(zurd: Node3D)
+signal zurd_dispatched(zurd: Node3D)
 
 
 ## Fired when the world's Threat Level (0 to 5) changes.

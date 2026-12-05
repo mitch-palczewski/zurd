@@ -26,8 +26,8 @@ func test_provocations_raise_the_threat() -> void:
 	EventBus.zurd_stunned.emit(grazer)
 	check_equal(threat.score, before + threat.stun_score, "a stun adds to it")
 	before = threat.score
-	EventBus.zurd_driven_off.emit(grazer)
-	check_equal(threat.score, before + threat.driven_off_score, "driving a Zurd off adds to it")
+	EventBus.zurd_dispatched.emit(grazer)
+	check_equal(threat.score, before + threat.dispatch_score, "dispatching a Zurd adds to it")
 	before = threat.score
 	var pursuer := director.spawn_zurd(ship.global_position + Vector3(0.0, 0.0, 200.0), director.pursuit_role)
 	EventBus.zurd_state_changed.emit(pursuer, true)
@@ -114,16 +114,21 @@ func test_pursuit_zurd_goes_for_food_by_the_ship_then_stays_close() -> void:
 	check(flat_distance.call() <= reach, "close to the ship across the map")
 
 
-func test_a_driven_off_pursuit_zurd_is_gone_for_good() -> void:
+func test_a_dispatched_pursuit_zurd_is_gone_for_good() -> void:
 	await _setup()
+	# A level that allows one, with no waves, so it isn't sent away before the swat.
+	director.threat.quiet_time = 1000.0
+	director.threat.wave_sizes[1] = 0
+	director.threat.add(director.threat.level_scores[1])
 	var pursuer := director.spawn_zurd(ship.global_position + Vector3(100.0, 0.0, 0.0), director.pursuit_role)
-	pursuer.leave_distance = 130.0
+	pursuer.blast_drift_time = Vector2(0.5, 0.5)
 	await wait_physics(2)
-	pursuer.drive_off_swats = 1
+	pursuer.dispatch_swats = 1
 	pursuer.take_swat(Vector3.RIGHT)
-	check(pursuer.is_leaving() and not pursuer.is_hostile, "a drive-off sends it away, calm")
+	check(pursuer.is_dispatched() and not pursuer.is_hostile, "its last swat dispatches it, calm")
 	check_equal(director.get_pursuit_zurds().size(), 0, "it no longer counts as pursuing")
-	check(await wait_until_freed(pursuer, 15.0), "and it despawns")
+	check_equal(director.get_respawns_due(), 0, "and isn't replaced: the Threat's waves send Pursuit Zurds")
+	check(await wait_until_freed(pursuer, 15.0), "it despawns")
 
 
 func test_extra_pursuit_zurds_leave_when_the_level_falls() -> void:

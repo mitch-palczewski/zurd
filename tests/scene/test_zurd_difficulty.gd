@@ -2,7 +2,7 @@ extends "res://tests/test_case.gd"
 
 ## The difficulty reaching the Zurds (plan 2026-12-01-difficulty-setting): a world takes the level it
 ## starts at and keeps it, Normal changes nothing, Peaceful Zurds keep grazing but never turn Hostile,
-## and Easy and Hard turn the cast, anger, speeds, swats and the Threat down or up. The world has no
+## and Easy and Hard turn the cast, anger, speeds and the Threat down or up. The world has no
 ## terrain; the ship hovers at 100 m.
 
 const AREA := Vector3(150.0, 100.0, 0.0)
@@ -33,7 +33,7 @@ func test_normal_changes_nothing() -> void:
 	check_equal(zurd.anger.temper, zurd.temperament.temper, "anger builds at the Zurd's own temper")
 	check_equal(zurd.get_hunting_speed(), zurd.movement_component.hunting_speed, "it hunts at its own speed (Threat 0)")
 	check_equal(zurd.get_hostile_eat_speed(), 1.0, "and bites at the mouth's own pace")
-	check_equal(zurd.drive_off_swats, zurd.temperament.get_drive_off_swats(zurd.timid_below, zurd.bold_swats), "its swats follow its boldness alone")
+	check_equal(zurd.dispatch_swats, 3, "three swats dispatch it")
 	check_equal(director.get_cast_grazer_count(), director.grazer_count, "the cast has the director's Grazer count")
 	director.start_threat()
 	check(director.threat.gain == 1.0 and director.threat.max_level == ZurdThreat.MAX_LEVEL and director.threat.extra_pursuit == 0,
@@ -53,7 +53,7 @@ func test_peaceful_zurds_graze_but_never_turn_hostile() -> void:
 	zurd.provoke()
 	check(not zurd.is_hostile, "even provoked")
 	EventBus.zurd_stunned.emit(zurd)
-	EventBus.zurd_driven_off.emit(zurd)
+	EventBus.zurd_dispatched.emit(zurd)
 	check(director.get_threat_level() == 0 and director.get_pursuit_cap() == 0, "the Threat stays at 0, so no Pursuit Zurds come")
 	zurd.graze_delay = 0.0
 	var food := spawn_object(OTHER, AREA + Vector3(30.0, 0.0, 0.0), 0.3)
@@ -66,7 +66,6 @@ func test_easy_and_hard_turn_the_zurds_down_and_up() -> void:
 	director.start_threat()
 	var gained := {}
 	var speed := {}
-	var swats := {}
 	var grazers := {}
 	var offset := 0.0
 	for level: StringName in [Difficulty.EASY, Difficulty.NORMAL, Difficulty.HARD]:
@@ -77,11 +76,8 @@ func test_easy_and_hard_turn_the_zurds_down_and_up() -> void:
 		zurd.anger.on_attacked()
 		gained[level] = zurd.anger.value / zurd.temperament.temper
 		speed[level] = zurd.get_hunting_speed() / zurd.movement_component.hunting_speed
-		zurd.temperament.boldness = 1.0
-		zurd._update_drive_off_swats()
-		swats[level] = zurd.drive_off_swats
 		grazers[level] = director.get_cast_grazer_count()
-	for measure: Dictionary in [gained, speed, swats, grazers]:
+	for measure: Dictionary in [gained, speed, grazers]:
 		check(measure[Difficulty.EASY] < measure[Difficulty.NORMAL] and measure[Difficulty.NORMAL] < measure[Difficulty.HARD],
 				"Easy < Normal < Hard: %s" % str(measure.values()))
 

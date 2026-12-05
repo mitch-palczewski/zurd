@@ -37,7 +37,11 @@ func _process(_delta: float) -> void:
 		nearby += zurd.anger.value / near.size()
 
 	var hostile := zurds.filter(func(zurd: Zurd) -> bool: return zurd.is_hostile).size()
-	var away := zurds.filter(func(zurd: Zurd) -> bool: return zurd.is_driven_off()).size()
+	var cast := zurds.filter(func(zurd: Zurd) -> bool: return not zurd.is_pursuit()).size()
+	var respawning := _director.get_respawns_due()
+	var respawn_note := ""
+	if respawning > 0:
+		respawn_note = "   respawning %d, next in %d s" % [respawning, ceili(_director.get_next_respawn_time())]
 	var roles: Dictionary[String, int] = {}
 	for zurd in zurds:
 		roles[zurd.get_role_name()] = roles.get(zurd.get_role_name(), 0) + 1
@@ -53,7 +57,8 @@ func _process(_delta: float) -> void:
 			_director.get_pursuit_zurds().size(), _director.get_pursuit_cap()],
 		_stamina_line(ship as PlayerShip),
 		"nearby anger  %s %.2f" % [_bar(nearby), nearby],
-		"hostile  %d of %d   (driven off: %d)" % [hostile, zurds.size(), away],
+		"hostile  %d of %d" % [hostile, zurds.size()],
+		"cast  %d/%d%s" % [cast, _director.get_cast_count(), respawn_note],
 		"   ".join(role_counts),
 		"clouds made  %d%s" % [_director.clouds_made,
 			"   next cloud  %d objects" % _mass_manager.get_cloud_threshold() if _mass_manager else ""],
@@ -85,7 +90,7 @@ func _state(zurd: Zurd) -> String:
 	if zurd.is_leaving():
 		return "leaving"
 	if zurd.is_driven_off():
-		return "driven off"
+		return "dispatched"
 	if zurd.is_calming:
 		return "calming"
 	return "HOSTILE" if zurd.is_hostile else "passive"

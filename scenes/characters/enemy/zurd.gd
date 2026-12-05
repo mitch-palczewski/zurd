@@ -11,12 +11,13 @@ extends CharacterBody3D
 ## Hostile, it hunts by role: a Shadow or Pursuit Zurd the loose objects nearest the ship, a Grazer
 ## around its pack (sculptures included). One calming down finishes the target it has first. It
 ## keeps out of the space around the ship, except to fetch food there.
-## A timid Zurd flees and calms after one swat; a bolder one is stunned by the first swats and gets
-## angrier with each, until the last drives it away from the ship for a while. A launched object
+## Every Zurd takes [member dispatch_swats] swats (plan 2026-12-05-dispatch-and-respawn): the ones
+## before the last stun it and anger it, the last dispatches it: dazed, it drifts off and despawns
+## like a Zurd a cloud's blast threw, and the director sends a replacement later. Once Hostile it
+## stays Hostile until dispatched or until the Threat Level drains to 0. A launched object
 ## flying into it is food: it snatches it, eats it quickly and calms a little (§12.7).
-## It grows with every part it eats, up to a cap, and stays big: bigger is slower and takes more
-## swats (§12.4). A new cloud's blast knocks it away from the ship ([method expel],
-## [method knock_away]).
+## It grows with every part it eats, up to a cap, and stays big: bigger is slower (§12.4). A new
+## cloud's blast knocks it away from the ship ([method expel], [method knock_away]).
 
 const GROUP := &"zurds"
 ## Seconds between checks of the ground under a Shadow or Pursuit Zurd's spot.
@@ -37,7 +38,8 @@ const CRUISE_GROUND_CHECK := 0.5
 @export_group("Anger")
 ## Anger at which it turns Hostile.
 @export_range(0.0, 1.0) var hostile_threshold: float = 0.55
-## A Hostile Zurd calms only once its anger is below this.
+## A Hostile Zurd calms only once its anger is below this, and only while the Threat Level is 0 (plan
+## 2026-12-05-dispatch-and-respawn); the director calms every Hostile Zurd when the level drops to 0.
 @export_range(0.0, 1.0) var calm_threshold: float = 0.3
 ## Seconds without anything holding or raising its anger before it starts to fall.
 @export var calm_delay: float = 3.0
@@ -64,12 +66,9 @@ const CRUISE_GROUND_CHECK := 0.5
 ## Seconds a Hostile bite takes at Threat 5; at Threat 0 it takes the mouth's eat_duration (plan
 ## 2026-11-28-tougher-zurds-variants, Blend 1).
 @export var full_threat_bite_time: float = 1.75
-## At Threat 5 (plan 2026-11-28-tougher-zurds-variants, Blends 2 and 3): the swats that drive off a bold
-## Zurd (min, max by boldness), a swat's stun and the time a driven-off Zurd stays away. Each moves
-## there from its Threat 0 value as the Threat Level rises. A timid Zurd still flees at one swat.
-@export var full_threat_bold_swats: Vector2i = Vector2i(3, 5)
+## A swat's stun at Threat 5 (plan 2026-11-28-tougher-zurds-variants, Blend 3); it moves there from
+## [member stun_time] as the Threat Level rises.
 @export var full_threat_stun_time: float = 1.2
-@export var full_threat_away_time: float = 12.0
 
 @export_group("Ship Attack")
 ## A Hostile Zurd with nothing to eat that can see the ship may attack it (plan
@@ -112,28 +111,18 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var charge_cooldown: float = 8.0
 
 @export_group("Hits")
-## Boldness below which a Zurd is timid: one swat drives it off and calms it.
-@export_range(0.0, 1.0) var timid_below: float = 0.3
-## Swats that drive off a Zurd that isn't timid: from just above timid to the boldest, before growth
-## adds more.
-@export var bold_swats: Vector2i = Vector2i(2, 4)
+## Swats that dispatch a Zurd, the same for every Zurd (plan 2026-12-05-dispatch-and-respawn). Each
+## before the last stuns it.
+@export_range(1, 20) var dispatch_swats: int = 3
 @export var stun_time: float = 2.0
 ## Speed a hit throws the Zurd back at, easing to a stop over the stun.
 @export var knockback_speed: float = 120.0
 ## How fast a hit sets it tumbling (radians per second), easing off at swat_tumble_slowdown.
 @export var swat_tumble_speed: float = 14.0
 @export var swat_tumble_slowdown: float = 2.5
-## Seconds the last swat throws it before it flies off.
-@export var drive_off_throw_time: float = 0.7
 ## Least time between two hits that count, so one swat (a spread of projectiles) or one ram (contact
 ## over several frames) counts once.
 @export var hit_cooldown: float = 0.4
-
-@export_group("Driven Off")
-## How far from the ship (on the ground plane) a driven-off Zurd flies before it stops.
-@export var retreat_distance: float = 300.0
-## How long it stays away before it comes back.
-@export var away_time: float = 20.0
 
 @export_group("Growth")
 ## Size it gains per part it eats (1 is the Zurd as built). It stays big.
@@ -143,8 +132,6 @@ const CRUISE_GROUND_CHECK := 0.5
 ## Bigger is slower: its speeds are multiplied by its size to the power of minus this (at 0.3, a
 ## 4.5× Zurd moves at about 64%).
 @export var size_slowdown: float = 0.3
-## Growth that adds one swat to drive it off. A timid Zurd still flees at the first.
-@export var growth_per_swat: float = 1.0
 
 @export_group("Shadow")
 ## Seconds a Shadow may be out of the camera's view before it swoops back to its spot.
@@ -169,9 +156,9 @@ const CRUISE_GROUND_CHECK := 0.5
 ## per second).
 @export var pursuit_sweep_speed: float = 0.35
 
-@export_group("Fleeing")
-## How steeply a driven-off Zurd climbs or dives as it flees (min, max; 1 is 45 degrees). Shallow,
-## so it stays in the players' view a little longer (plan 2026-12-01-pre-merge-prune).
+@export_group("Leaving")
+## How steeply a Pursuit Zurd sent away climbs or dives as it leaves (min, max; 1 is 45 degrees).
+## Shallow, so it stays in the players' view a little longer (plan 2026-12-01-pre-merge-prune).
 @export var retreat_climb: Vector2 = Vector2(0.05, 0.15)
 
 @export_group("Look")
@@ -188,7 +175,7 @@ const CRUISE_GROUND_CHECK := 0.5
 ## Stunned or dazed: flashes of this colour, this many a second.
 @export var stunned_color: Color = Color(1.0, 1.0, 1.0, 0.65)
 @export var stun_flash_rate: float = 5.0
-## Driven off, leaving, or drifting away after a cloud blast.
+## Leaving, or drifting away dispatched or after a cloud blast.
 @export var driven_off_color: Color = Color(0.5, 0.5, 0.55, 0.55)
 
 ## Set by the [ZurdDirector] that directs this Zurd.
@@ -205,10 +192,8 @@ var is_hostile: bool = false
 var is_calming: bool = false
 ## Seconds since the Zurd turned Hostile.
 var hostile_time: float = 0.0
-## Swats since it last came back from being driven off.
+## Swats it has taken ([member dispatch_swats] dispatch it).
 var swats: int = 0
-## Swats that drive it off, from its boldness and growth.
-var drive_off_swats: int = 3
 ## Its size: 1 is the Zurd as built. It starts at its temperament's body size and grows as it eats
 ## (see [method set_size]).
 var size: float = 1.0
@@ -238,9 +223,10 @@ var leave_distance: float = 400.0
 var _target: Node3D = null
 ## True while a Pursuit Zurd flies away to despawn.
 var _leaving: bool = false
-## True once a cloud's blast has knocked it: dazed, it drifts off and despawns (plan
-## 2026-11-24-gentle-cloud-blast).
+## True once a cloud's blast has knocked it, or its last swat dispatched it: dazed, it drifts off and
+## despawns (plan 2026-11-24-gentle-cloud-blast). [member _dispatched] tells the two apart.
 var _expelled: bool = false
+var _dispatched: bool = false
 ## Seconds since the blast, the knock left, its drift time (rolled at the blast), and the shrink so far
 ## (negative until it starts).
 var _expel_time: float = 0.0
@@ -256,16 +242,12 @@ var _noticed: Dictionary = {}
 var _mess_in_view: int = 0
 var _look_timer: float = 0.0
 var _stun_left: float = 0.0
-## Seconds left of the throw from the swat that drove it off, and the tumble of a hit.
-var _throw_left: float = 0.0
+## The tumble of a hit.
 var _tumble_axis: Vector3 = Vector3.RIGHT
 var _tumble_rate: float = 0.0
-var _retreating: bool = false
-var _away_left: float = 0.0
-var _away_spot: Vector3
-## Where the Zurd was driven off, for retreating when there's no ship to flee from.
+## Where it was when it was expelled or sent away, for drifting or leaving when there's no ship.
 var _retreat_origin: Vector3
-## How much it climbs (or, below 0, dives) as it flees.
+## How much a leaving Pursuit Zurd climbs (or, below 0, dives).
 var _retreat_tilt: float = 0.0
 var _has_cruise: bool = false
 var _cruise_ground_left: float = 0.0
@@ -284,8 +266,6 @@ var _ship_roll_left: float = 0.0
 var _ship_attack_wait: float = 0.0
 ## Seconds it has been going for the ship, to latch on or charge.
 var _attack_time: float = 0.0
-## The Threat factor it last followed (see [method _follow_threat]).
-var _threat_seen: float = 0.0
 ## Ship charge: charging, bouncing back after a bump, and seconds before it may attack again.
 var _charging: bool = false
 var _bouncing_back: bool = false
@@ -424,32 +404,15 @@ func _get_hostile_speed_scale() -> float:
 	return difficulty.hostile_speed_scale if difficulty else 1.0
 
 
-## When the Threat Level changes, the swats that drive it off follow it.
-func _follow_threat() -> void:
-	var factor := get_threat_factor()
-	if factor == _threat_seen:
-		return
-	_threat_seen = factor
-	_update_drive_off_swats()
-	_update_health_bar()
-
-
 ## How long a swat stuns it: [member stun_time] at Threat 0, falling to
 ## [member full_threat_stun_time] at Threat 5.
 func get_stun_time() -> float:
 	return lerpf(stun_time, full_threat_stun_time, get_threat_factor())
 
 
-## How long it stays away once driven off: [member away_time] at Threat 0, falling to
-## [member full_threat_away_time] at Threat 5.
-func get_away_time() -> float:
-	return lerpf(away_time, full_threat_away_time, get_threat_factor())
-
-
 ## Makes it [param new_size] (1 is the Zurd as built), at most [member max_size] (Zurd Core Design Doc
-## §12.4). Its mesh, body, mouth, hit area and labels scale together, its speeds fall with size and
-## the swats that drive it off rise. The body node itself stays unscaled: Godot advises against
-## scaling physics bodies.
+## §12.4). Its mesh, body, mouth, hit area and labels scale together and its speeds fall with size.
+## The body node itself stays unscaled: Godot advises against scaling physics bodies.
 func set_size(new_size: float) -> void:
 	var old := size
 	size = clampf(new_size, 0.1, maxf(max_size, 0.1))
@@ -466,7 +429,6 @@ func _physics_process(delta: float) -> void:
 	_hit_cooldown_left -= delta
 	_ship_attack_wait = maxf(_ship_attack_wait - delta, 0.0)
 	_charge_wait = maxf(_charge_wait - delta, 0.0)
-	_follow_threat()
 	anger.update(delta)
 	_update_hostility()
 	_report_anger()
@@ -476,11 +438,6 @@ func _physics_process(delta: float) -> void:
 	if _expelled:
 		_process_expelled(delta)
 		return
-	if _throw_left > 0.0:
-		_throw_left -= delta
-		_tumble(delta)
-		movement_component.process_stunned(self, delta)
-		return
 	if _stun_left > 0.0:
 		_stun_left -= delta
 		_tumble(delta)
@@ -488,16 +445,6 @@ func _physics_process(delta: float) -> void:
 		return
 	if _leaving:
 		_process_leaving(delta)
-		return
-	if _retreating:
-		_process_retreat(delta)
-		return
-	if _away_left > 0.0:
-		_away_left -= delta
-		if _away_left <= 0.0:
-			_come_back()
-		# It stays around where it retreated to until it comes back.
-		movement_component.process_wander(self, _away_spot, retreat_distance * 0.2, delta)
 		return
 	if _latched:
 		_process_latched(delta)
@@ -570,15 +517,20 @@ func is_stunned() -> bool:
 	return _stun_left > 0.0
 
 
-## True from the drive-off swat until the Zurd has stayed away for its away time, and for a Zurd a
-## cloud's blast has thrown.
+## True while it's on its way out of the world: dispatched, thrown by a cloud's blast, or a Pursuit
+## Zurd leaving. It ignores swats, food and provocation meanwhile.
 func is_driven_off() -> bool:
-	return _expelled or _leaving or _retreating or _away_left > 0.0
+	return _expelled or _leaving
 
 
-## True once a cloud's blast has thrown it.
+## True once a cloud's blast has thrown it, or its last swat dispatched it.
 func is_expelled() -> bool:
 	return _expelled
+
+
+## True once its last swat dispatched it (plan 2026-12-05-dispatch-and-respawn).
+func is_dispatched() -> bool:
+	return _dispatched
 
 
 ## A cloud's blast (plan 2026-11-24-gentle-cloud-blast): it drops everything, calms, and is knocked
@@ -587,15 +539,36 @@ func is_expelled() -> bool:
 func expel(from: Vector3) -> void:
 	if _expelled:
 		return
+	var away := global_position - from
+	if away.length_squared() < 0.01:
+		away = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+	_start_drift(from, away.normalized() + Vector3.UP * 0.2)
+
+
+## Its last swat (plan 2026-12-05-dispatch-and-respawn): the same knock, dazed drift and shrinking
+## away as a cloud's blast, thrown along [param push] (the swat's direction).
+func dispatch(push: Vector3) -> void:
+	if _expelled:
+		return
+	_dispatched = true
+	var ship := _get_ship()
+	var from := ship.global_position if ship else global_position - push
+	if push.is_zero_approx():
+		push = global_position - from
+	if push.is_zero_approx():
+		push = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+	_start_drift(from, push.normalized() + Vector3.UP * 0.2)
+
+
+## Drops everything, calms and is thrown along [param push], tumbling, then drifts off away from
+## [param from] (the ship's position when there's no ship), dazed, and shrinks away.
+func _start_drift(from: Vector3, push: Vector3) -> void:
 	_drop_target()
 	_caught = null
 	_set_state(false)
 	anger.calm_down()
 	_leaving = false
-	_retreating = false
-	_away_left = 0.0
 	_stun_left = 0.0
-	_throw_left = 0.0
 	_swooping = false
 	_expelled = true
 	_expel_time = 0.0
@@ -603,10 +576,7 @@ func expel(from: Vector3) -> void:
 	_expel_drift_time = randf_range(blast_drift_time.x, blast_drift_time.y)
 	_expel_shrink = -1.0
 	_retreat_origin = from
-	var away := global_position - from
-	if away.length_squared() < 0.01:
-		away = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
-	_knock_back(away.normalized() + Vector3.UP * 0.2)
+	_knock_back(push)
 	if hit_area:
 		hit_area.set_deferred(&"monitoring", false)
 
@@ -659,18 +629,18 @@ func get_target() -> Node3D:
 
 
 ## A swat, or the ship ramming the Zurd ([param swat_velocity]: the hit's direction and speed). The
-## last of its [member drive_off_swats] drives it off (a timid Zurd's first); the ones before stun it
-## and anger it. A Zurd that's been driven off ignores swats, and a hit within the hit cooldown of the
-## last one doesn't count.
+## last of its [member dispatch_swats] dispatches it ([method dispatch]); the ones before stun it and
+## anger it. A Zurd on its way out ignores swats, and a hit within the hit cooldown of the last one
+## doesn't count.
 func take_swat(swat_velocity: Vector3) -> void:
 	if is_driven_off() or _hit_cooldown_left > 0.0:
 		return
 	_hit_cooldown_left = hit_cooldown
 	swats += 1
 	_drop_target()
-	if swats >= drive_off_swats:
-		_drive_off(swat_velocity)
-		EventBus.zurd_driven_off.emit(self)
+	if swats >= dispatch_swats:
+		dispatch(swat_velocity)
+		EventBus.zurd_dispatched.emit(self)
 	else:
 		anger.on_attacked()
 		_stun(swat_velocity)
@@ -694,7 +664,7 @@ func catch_object(obj: RigidBody3D) -> void:
 		director.claim(self, obj, true)
 
 
-## True when it may steal a launch: Hostile, not driven off, stunned or latched onto the ship, and not
+## True when it may steal a launch: Hostile, not on its way out, stunned or latched onto the ship, and not
 ## already eating something thrown to it.
 func can_steal() -> bool:
 	return (is_hostile and not is_driven_off() and not is_stunned() and not _latched
@@ -886,23 +856,12 @@ func _apply_anger_settings() -> void:
 	anger.calm_threshold = calm_threshold
 	anger.calm_delay = calm_delay
 	anger.decay_rate = decay_rate
-	_update_drive_off_swats()
 
 
-## Swats that drive it off: by boldness, plus one per [member growth_per_swat] it has grown since it
-## spawned. A timid Zurd still flees at the first.
-func _update_drive_off_swats() -> void:
-	var factor := get_threat_factor()
-	var bonus := difficulty.bold_swats_bonus if difficulty else 0
-	var swat_range := Vector2i(roundi(lerpf(bold_swats.x, full_threat_bold_swats.x, factor)), roundi(lerpf(bold_swats.y, full_threat_bold_swats.y, factor)))
-	swat_range = Vector2i(maxi(swat_range.x + bonus, 1), maxi(swat_range.y + bonus, 1))
-	drive_off_swats = temperament.get_drive_off_swats(timid_below, swat_range)
-	if growth_per_swat > 0.0 and not temperament.is_timid(timid_below):
-		drive_off_swats += floori(maxf(size - temperament.body, 0.0) / growth_per_swat + 0.0001)
-
-
-## Turns Hostile when its anger calls for it, and calms (after the hostile cooldown) when it has
-## fallen below the calm threshold. Not while it's away.
+## Turns Hostile when its anger calls for it. Once Hostile it stays Hostile while the Threat Level is
+## above 0 (plan 2026-12-05-dispatch-and-respawn: until dispatched, or until the level drains to 0,
+## when the director calms it); at Threat 0 it calms (after the hostile cooldown) once its anger has
+## fallen below the calm threshold. Not while it's on its way out.
 func _update_hostility() -> void:
 	if is_driven_off():
 		return
@@ -914,8 +873,22 @@ func _update_hostility() -> void:
 	var wants := anger.should_be_hostile(not calm)
 	if wants and calm:
 		set_hostile(true)
-	elif not wants and not calm and hostile_time >= hostile_cooldown:
+	elif not wants and not calm and hostile_time >= hostile_cooldown and _threat_allows_calm():
 		set_hostile(false)
+
+
+## True when a Hostile Zurd may calm by itself: with no Threat Level (no director, or level 0).
+func _threat_allows_calm() -> bool:
+	return director == null or director.get_threat_level() == 0
+
+
+## Calms it at once (plan 2026-12-05-dispatch-and-respawn): the Threat Level has drained to 0, or a
+## cloud's blast reset it. A Hostile Zurd with a target finishes it first.
+func calm_down() -> void:
+	if is_driven_off() or is_pursuit():
+		return
+	anger.calm_down()
+	set_hostile(false)
 
 
 ## Notices the mess in sight it hadn't seen before; what's beyond its tolerance angers it.
@@ -1153,36 +1126,7 @@ func _set_state(hostile: bool) -> void:
 	EventBus.zurd_state_changed.emit(self, hostile)
 
 
-## A timid Zurd is calmed by being driven off at once; every driven-off Zurd comes back calm.
-func _drive_off(push: Vector3 = Vector3.ZERO) -> void:
-	_set_state(false)
-	anger.calm_down()
-	_retreat_origin = global_position
-	_stun_left = 0.0
-	_caught = null
-	_throw_left = drive_off_throw_time
-	_roll_retreat_tilt()
-	_knock_back(push)
-	if is_pursuit():
-		# A reinforcement doesn't come back: a later wave may replace it.
-		_leaving = true
-		return
-	_retreating = true
-
-
-func _process_retreat(delta: float) -> void:
-	var ship := _get_ship()
-	var away_from := ship.global_position if ship else _retreat_origin
-	var offset := global_position - away_from
-	if Vector2(offset.x, offset.z).length() >= retreat_distance:
-		_retreating = false
-		_away_left = get_away_time()
-		_away_spot = global_position
-		return
-	movement_component.process_retreat(self, away_from, delta, _retreat_tilt)
-
-
-## Decides whether it climbs or dives as it flees, and how steeply.
+## Decides whether a leaving Pursuit Zurd climbs or dives, and how steeply.
 func _roll_retreat_tilt() -> void:
 	_retreat_tilt = randf_range(retreat_climb.x, retreat_climb.y) * (1.0 if randf() < 0.5 else -1.0)
 
@@ -1193,19 +1137,7 @@ func _forget_freed(memory: Dictionary) -> void:
 			memory.erase(obj)
 
 
-## Back from being driven off. With a chance of the Threat factor it holds a grudge (plan
-## 2026-11-28-tougher-zurds-variants, Blend 3): it comes back Hostile, and a Grazer turns one packmate
-## Hostile with it.
-func _come_back() -> void:
-	swats = 0
-	_update_health_bar()
-	if randf() < get_threat_factor():
-		provoke()
-		if director and pack_index >= 0:
-			director.rally_packmate(self)
-
-
-## Turns it Hostile now, its anger raised to the hostile threshold. A driven-off Zurd ignores it.
+## Turns it Hostile now, its anger raised to the hostile threshold. A Zurd on its way out ignores it.
 func provoke() -> void:
 	anger.value = maxf(anger.value, anger.hostile_threshold)
 	set_hostile(true)
@@ -1269,7 +1201,6 @@ func _apply_size(old: float) -> void:
 		movement_component.ground_clearance *= ratio
 		movement_component.avoidance_distance *= ratio
 		movement_component.bob_height *= ratio
-	_update_drive_off_swats()
 	_update_health_bar()
 
 
@@ -1298,11 +1229,11 @@ func _update_look() -> void:
 	body_mesh.material_overlay = _look_material
 
 
-## The colour its behaviour shows, the first that applies: stunned or dazed (flashing), driven off or
+## The colour its behaviour shows, the first that applies: stunned or dazed (flashing), leaving or
 ## drifting, Hostile, calming down, eating (unless anger is past [member anger_over_eating]), anger
 ## building, calm (transparent).
 func get_look_color() -> Color:
-	if _stun_left > 0.0 or _throw_left > 0.0 or (_expelled and _expel_knock_left > 0.0):
+	if _stun_left > 0.0 or (_expelled and _expel_knock_left > 0.0):
 		var flash := 0.5 + 0.5 * cos(TAU * stun_flash_rate * _time)
 		return Color(stunned_color, stunned_color.a * flash)
 	if is_driven_off():
@@ -1332,7 +1263,7 @@ func _make_tint(color: Color) -> StandardMaterial3D:
 
 func _update_health_bar() -> void:
 	if health_label:
-		health_label.text = "■".repeat(swats) + "□".repeat(maxi(drive_off_swats - swats, 0))
+		health_label.text = "■".repeat(swats) + "□".repeat(maxi(dispatch_swats - swats, 0))
 
 
 ## Only a fast object counts as thrown to it: food the Zurd flies into is slow.

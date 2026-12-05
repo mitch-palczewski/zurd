@@ -43,7 +43,7 @@ func test_the_levels_run_from_peaceful_to_hard() -> void:
 	check(not peaceful.zurds_turn_hostile and peaceful.threat_gain == 0.0 and peaceful.max_threat_level == 0,
 			"Peaceful: no Hostile Zurds and no Threat")
 	check(easy.zurds_turn_hostile and normal.zurds_turn_hostile and hard.zurds_turn_hostile, "from Easy up, Zurds turn Hostile")
-	for knob: StringName in [&"anger_gain", &"threat_gain", &"max_threat_level", &"extra_pursuit_zurds", &"grazer_count_scale", &"hostile_speed_scale", &"bold_swats_bonus"]:
+	for knob: StringName in [&"anger_gain", &"threat_gain", &"max_threat_level", &"extra_pursuit_zurds", &"grazer_count_scale", &"hostile_speed_scale"]:
 		check(easy.get(knob) <= normal.get(knob) and normal.get(knob) <= hard.get(knob), "%s rises from Easy to Normal to Hard" % knob)
 	check(easy.anger_gain < normal.anger_gain and hard.anger_gain > normal.anger_gain, "Easy is calmer than Normal, Hard angrier")
 	check_equal(hard.max_threat_level, ZurdThreat.MAX_LEVEL, "Hard keeps Threat 5 as the top")
