@@ -177,12 +177,15 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var stun_flash_rate: float = 5.0
 ## Leaving, or drifting away dispatched or after a cloud blast.
 @export var driven_off_color: Color = Color(0.5, 0.5, 0.55, 0.55)
-## Wounds (plan 2026-12-06-wounded-zurd-lods): the head's [member GeometryInstance3D.lod_bias] by swats
-## taken (0, 1, 2, ..., the last also once dispatched). Lower forces the mesh's coarser LODs even up
-## close, so each swat costs the head detail. Past the end the last value holds; wounds never heal.
-## One step per swat up to [member dispatch_swats], each about half the last, so the decline is even
-## (2026-12-06 playtest: a factor of 5 on the last step was too harsh).
-@export var wound_lod_bias: PackedFloat32Array = PackedFloat32Array([1.0, 0.5, 0.25, 0.12, 0.06, 0.03])
+## Wounds (plan 2026-12-06-wounded-zurd-lods, revision 2): the head's level of detail by swats taken
+## (0, 1, 2, ..., the last also once dispatched). 0 is the whole head, n the mesh's n-th generated LOD
+## (each about half the triangles of the last), shown at every distance. Past the end the last value
+## holds, a level past the mesh's LODs is its coarsest; wounds never heal.
+@export var wound_lods: PackedInt32Array = PackedInt32Array([0, 5, 6, 7, 8, 9])
+## Wounded heads already built, by whole head and level, shared by every Zurd.
+static var _wounded_heads: Dictionary = {}
+## The whole head this Zurd started with.
+var _whole_head: ArrayMesh
 
 ## Set by the [ZurdDirector] that directs this Zurd.
 var director: ZurdDirector
@@ -1270,13 +1273,65 @@ func _make_tint(color: Color) -> StandardMaterial3D:
 	return material
 
 
-## The head's detail for its wounds: [member wound_lod_bias] at the swats taken, at its last value once
+## The head's detail for its wounds: [member wound_lods] at the swats taken, at its last value once
 ## dispatched.
 func _update_wounds() -> void:
-	if body_mesh == null or wound_lod_bias.is_empty():
+	if body_mesh == null or wound_lods.is_empty():
 		return
-	var step := wound_lod_bias.size() - 1 if _dispatched else mini(swats, wound_lod_bias.size() - 1)
-	body_mesh.lod_bias = maxf(wound_lod_bias[step], 0.001)
+	if _whole_head == null:
+		_whole_head = body_mesh.mesh as ArrayMesh
+		if _whole_head == null:
+			return
+	var step := wound_lods.size() - 1 if _dispatched else mini(swats, wound_lods.size() - 1)
+	body_mesh.mesh = get_wounded_head(_whole_head, wound_lods[step])
+
+
+## [param mesh] at its [param lod]-th generated level of detail, as a plain mesh with no LODs of its own
+## (so distance doesn't change it), built once and shared by every Zurd. 0, or a mesh with no LODs,
+## gives [param mesh] itself; a level past its LODs gives its coarsest.
+static func get_wounded_head(mesh: ArrayMesh, lod: int) -> ArrayMesh:
+	if mesh == null or lod <= 0:
+		return mesh
+	var key := "%d:%d" % [mesh.get_instance_id(), lod]
+	if _wounded_heads.has(key):
+		return _wounded_heads[key]
+	var surfaces: Array = mesh.get(&"_surfaces")
+	var built: Array = []
+	var any_lods := false
+	for surface: Dictionary in surfaces:
+		var copy := surface.duplicate()
+		var lods: Array = surface.get("lods", [])
+		# Stored as pairs: a screen-size threshold, then that level's index bytes.
+		var levels := lods.size() / 2
+		var index_count: int = surface.get("index_count", 0)
+		var index_data: PackedByteArray = surface.get("index_data", PackedByteArray())
+		if levels > 0 and index_count > 0:
+			any_lods = true
+			var lod_data: PackedByteArray = lods[mini(lod, levels) * 2 - 1]
+			var index_bytes := index_data.size() / index_count
+			copy["index_data"] = lod_data
+			copy["index_count"] = lod_data.size() / index_bytes
+		copy["lods"] = []
+		built.append(copy)
+	if not any_lods:
+		push_warning("Zurd: the head mesh has no LODs, so wounds can't cost it detail")
+		_wounded_heads[key] = mesh
+		return mesh
+	var wounded := ArrayMesh.new()
+	wounded.set(&"_surfaces", built)
+	wounded.resource_name = "%s_wound_%d" % [mesh.resource_name, lod]
+	_wounded_heads[key] = wounded
+	return wounded
+
+
+## The number of triangles in [param mesh] (for the tests).
+static func count_triangles(mesh: Mesh) -> int:
+	var count := 0
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		count += indices.size() / 3 if not indices.is_empty() else (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+	return count
 
 
 func _update_health_bar() -> void:

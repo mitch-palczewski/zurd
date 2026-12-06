@@ -1,6 +1,6 @@
 extends "res://tests/test_case.gd"
 
-## The Zurds in the game world (Zurd Core Design Doc §5, §6, §12): the starting cast, feeding and
+## The Zurds in the game world (Zurd Core Design Doc Â§5, Â§6, Â§12): the starting cast, feeding and
 ## grazing, each Zurd's own anger and Hostility, the roles' homes and hunting (Grazer packs, Shadows
 ## swooping back into view), five swats that dispatch, ramming, objects thrown to a Zurd, growth, and the
 ## space Zurds keep around each other and the ship. The world has no terrain unless a test needs it.
@@ -11,7 +11,7 @@ const AREA := Vector3(150.0, 100.0, 0.0)
 const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
 const OTHER := "res://scenes/objects/rigid/GEO_Stock_06_rigid.tscn"
 const THIRD := "res://scenes/objects/rigid/GEO_Stock_05_rigid.tscn"
-## A small object to feed Zurds with: the slab at this size is 1.4 × 0.9 × 0.2 m.
+## A small object to feed Zurds with: the slab at this size is 1.4 Ã— 0.9 Ã— 0.2 m.
 const SMALL := 0.3
 
 var world: Node3D
@@ -128,7 +128,7 @@ func test_shadow_keeps_its_spot_in_view() -> void:
 	var at_spot := func() -> bool: return shadow.global_position.distance_to(shadow.get_ship_spot()) <= shadow.role.home_radius * 1.5
 	var arrived: bool = await wait_until(at_spot, 30.0)
 	check(arrived, "a Shadow behind the ship comes round to its spot")
-	check(_bearing_from_ship(shadow) <= arc + 10.0, "in the players' view (%.0f° off the heading, arc %.0f°)" % [_bearing_from_ship(shadow), arc])
+	check(_bearing_from_ship(shadow) <= arc + 10.0, "in the players' view (%.0fÂ° off the heading, arc %.0fÂ°)" % [_bearing_from_ship(shadow), arc])
 	# Arrived means within 1.5 roaming radii of its spot, so that's the margin on its distance too.
 	var margin := shadow.role.home_radius * 1.5
 	check(_ground_distance(shadow, ship) >= shadow.role.ship_distance.x - margin, "at its distance, not on the ship's tail")
@@ -431,30 +431,31 @@ func test_every_zurd_takes_the_same_swats() -> void:
 	check(timid.is_dispatched() and bold.is_dispatched(), "the last dispatches both, at any Threat")
 
 
-func test_each_swat_costs_the_head_detail_evenly() -> void:
+func test_each_swat_costs_the_head_detail() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
 	var other := _spawn_still_zurd(AREA + Vector3(0.0, 0.0, 60.0))
-	var steps := zurd.wound_lod_bias
-	check_equal(steps.size(), zurd.dispatch_swats + 1, "one detail step per swat, the last once dispatched")
-	check_equal(zurd.body_mesh.lod_bias, 1.0, "a fresh Zurd's head is at full detail")
-	var even := true
-	for i in range(1, steps.size()):
-		var ratio := steps[i - 1] / steps[i]
-		even = even and ratio > 1.0 and ratio <= 2.5
-	check(even, "each step is coarser than the last, and no step is much harsher than the others %s" % [steps])
-	for swat in zurd.dispatch_swats - 1:
-		zurd.take_swat(Vector3.RIGHT * 10.0)
-		check_near(zurd.body_mesh.lod_bias, steps[swat + 1], 0.0001, "swat %d forces it to its step" % (swat + 1))
-		await wait_seconds(zurd.hit_cooldown + 0.1)
-	zurd.take_swat(Vector3.RIGHT * 10.0)
-	check(zurd.is_dispatched(), "set-up: the last swat dispatches it")
-	check_near(zurd.body_mesh.lod_bias, steps[steps.size() - 1], 0.0001, "and it drifts off at its crudest")
-	check_equal(other.body_mesh.lod_bias, 1.0, "another Zurd keeps its full detail: wounds are each Zurd's own")
 	var mesh := load("res://assets/meshes/Zurd_01.res") as ArrayMesh
 	var surfaces: Array = mesh.get(&"_surfaces") if mesh else []
 	check(surfaces.any(func(surface: Dictionary) -> bool: return not (surface.get("lods", []) as Array).is_empty()),
 			"the head mesh has coarser levels of detail to fall to")
+	check_equal(zurd.wound_lods.size(), zurd.dispatch_swats + 1, "one detail step per swat, the last once dispatched")
+	var whole := zurd.body_mesh.mesh
+	var triangles := Zurd.count_triangles(whole)
+	for swat in zurd.dispatch_swats:
+		zurd.take_swat(Vector3.RIGHT * 10.0)
+		var now := Zurd.count_triangles(zurd.body_mesh.mesh)
+		check(now < triangles, "swat %d leaves the head fewer triangles (%d, from %d)" % [swat + 1, now, triangles])
+		triangles = now
+		await wait_seconds(zurd.hit_cooldown + 0.1)
+	check(zurd.is_dispatched(), "set-up: the last swat dispatches it")
+	check(zurd.body_mesh.mesh.get(&"_surfaces").all(func(surface: Dictionary) -> bool: return (surface.get("lods", []) as Array).is_empty()),
+			"a wounded head has no LODs of its own, so distance doesn't change it")
+	check(other.body_mesh.mesh == whole, "another Zurd keeps its whole head: wounds are each Zurd's own")
+	var third := _spawn_still_zurd(AREA + Vector3(0.0, 0.0, -60.0))
+	other.take_swat(Vector3.RIGHT * 10.0)
+	third.take_swat(Vector3.RIGHT * 10.0)
+	check(other.body_mesh.mesh == third.body_mesh.mesh, "Zurds with the same wounds share one head mesh")
 
 
 func test_one_swat_counts_once() -> void:
