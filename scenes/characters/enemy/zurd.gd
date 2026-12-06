@@ -527,6 +527,12 @@ func is_stunned() -> bool:
 	return _stun_left > 0.0
 
 
+## Whether a swat or ram now would be ignored: on its way out, within the hit cooldown, or stunned
+## (its invincibility while it flashes and is knocked back).
+func is_swat_immune() -> bool:
+	return is_driven_off() or _hit_cooldown_left > 0.0 or is_stunned()
+
+
 ## True while it's on its way out of the world: dispatched, thrown by a cloud's blast, or a Pursuit
 ## Zurd leaving. It ignores swats, food and provocation meanwhile.
 func is_driven_off() -> bool:
@@ -642,9 +648,10 @@ func get_target() -> Node3D:
 ## A swat, or the ship ramming the Zurd ([param swat_velocity]: the hit's direction and speed). The
 ## last of its [member dispatch_swats] dispatches it ([method dispatch]); the ones before stun it and
 ## anger it. A Zurd on its way out ignores swats, and a hit within the hit cooldown of the last one
-## doesn't count.
+## doesn't count. A stunned Zurd is immune too ([method is_swat_immune]): while it flashes and is
+## thrown back, swats don't count, so spamming swats can't dispatch it (2026-12-06 playtest).
 func take_swat(swat_velocity: Vector3) -> void:
-	if is_driven_off() or _hit_cooldown_left > 0.0:
+	if is_swat_immune():
 		return
 	_hit_cooldown_left = hit_cooldown
 	swats += 1

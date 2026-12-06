@@ -422,7 +422,7 @@ func test_every_zurd_takes_the_same_swats() -> void:
 	for zurd in [timid, bold]:
 		for swat in zurd.dispatch_swats - 1:
 			zurd.take_swat(Vector3.RIGHT * 10.0)
-			await wait_seconds(zurd.hit_cooldown + 0.1)
+			await wait_seconds(zurd.get_stun_time() + 0.2)
 	check(not timid.is_driven_off() and not bold.is_driven_off(), "one swat short dispatches neither a timid nor a bold, grown one")
 	director.start_threat()
 	director.threat.add(1000.0)
@@ -447,7 +447,7 @@ func test_each_swat_costs_the_head_detail() -> void:
 		var now := Zurd.count_triangles(zurd.body_mesh.mesh)
 		check(now < triangles, "swat %d leaves the head fewer triangles (%d, from %d)" % [swat + 1, now, triangles])
 		triangles = now
-		await wait_seconds(zurd.hit_cooldown + 0.1)
+		await wait_seconds(zurd.get_stun_time() + 0.2)
 	check(zurd.is_dispatched(), "set-up: the last swat dispatches it")
 	check(zurd.body_mesh.mesh.get(&"_surfaces").all(func(surface: Dictionary) -> bool: return (surface.get("lods", []) as Array).is_empty()),
 			"a wounded head has no LODs of its own, so distance doesn't change it")
@@ -458,7 +458,7 @@ func test_each_swat_costs_the_head_detail() -> void:
 	check(other.body_mesh.mesh == third.body_mesh.mesh, "Zurds with the same wounds share one head mesh")
 
 
-func test_one_swat_counts_once() -> void:
+func test_one_swat_counts_once_and_a_stunned_zurd_is_immune() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
 	# A swat is a spread of projectiles, several of which can hit the same Zurd at once.
@@ -466,8 +466,13 @@ func test_one_swat_counts_once() -> void:
 		zurd.take_swat(Vector3.RIGHT * 10.0)
 	check_equal(zurd.swats, 1, "hits within the hit cooldown count once")
 	await wait_seconds(zurd.hit_cooldown + 0.1)
+	check(zurd.is_stunned() and zurd.is_swat_immune(), "set-up: past the cooldown it's still stunned")
 	zurd.take_swat(Vector3.RIGHT * 10.0)
-	check_equal(zurd.swats, 2, "after it, the next swat counts")
+	check_equal(zurd.swats, 1, "a swat while it's stunned doesn't count: no spamming it to dispatch")
+	await wait_seconds(zurd.get_stun_time())
+	check(not zurd.is_stunned() and not zurd.is_swat_immune(), "set-up: the stun is over")
+	zurd.take_swat(Vector3.RIGHT * 10.0)
+	check_equal(zurd.swats, 2, "after the stun, the next swat counts")
 
 
 func test_ramming_a_zurd_counts_as_a_swat() -> void:
