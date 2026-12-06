@@ -177,6 +177,10 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var stun_flash_rate: float = 5.0
 ## Leaving, or drifting away dispatched or after a cloud blast.
 @export var driven_off_color: Color = Color(0.5, 0.5, 0.55, 0.55)
+## Wounds (plan 2026-12-06-wounded-zurd-lods): the head's [member GeometryInstance3D.lod_bias] by swats
+## taken (0, 1, 2, ..., the last also once dispatched). Lower forces the mesh's coarser LODs even up
+## close, so each swat costs the head detail. Past the end the last value holds; wounds never heal.
+@export var wound_lod_bias: PackedFloat32Array = PackedFloat32Array([1.0, 0.2, 0.05, 0.01])
 
 ## Set by the [ZurdDirector] that directs this Zurd.
 var director: ZurdDirector
@@ -297,6 +301,7 @@ func _ready() -> void:
 	set_size(temperament.body)
 	_update_look()
 	_update_health_bar()
+	_update_wounds()
 
 
 ## Gives the Zurd [param new_role] and rolls its temperament with [param rng]: its sight, what angers
@@ -551,6 +556,7 @@ func dispatch(push: Vector3) -> void:
 	if _expelled:
 		return
 	_dispatched = true
+	_update_wounds()
 	var ship := _get_ship()
 	var from := ship.global_position if ship else global_position - push
 	if push.is_zero_approx():
@@ -646,6 +652,7 @@ func take_swat(swat_velocity: Vector3) -> void:
 		_stun(swat_velocity)
 		EventBus.zurd_stunned.emit(self)
 	_update_health_bar()
+	_update_wounds()
 
 
 ## A launched object [param obj] flew into the Zurd: food thrown to it (Zurd Core Design Doc §12.7).
@@ -1259,6 +1266,15 @@ func _make_tint(color: Color) -> StandardMaterial3D:
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return material
+
+
+## The head's detail for its wounds: [member wound_lod_bias] at the swats taken, at its last value once
+## dispatched.
+func _update_wounds() -> void:
+	if body_mesh == null or wound_lod_bias.is_empty():
+		return
+	var step := wound_lod_bias.size() - 1 if _dispatched else mini(swats, wound_lod_bias.size() - 1)
+	body_mesh.lod_bias = maxf(wound_lod_bias[step], 0.001)
 
 
 func _update_health_bar() -> void:

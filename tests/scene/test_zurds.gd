@@ -431,6 +431,29 @@ func test_every_zurd_takes_the_same_three_swats() -> void:
 	check(timid.is_dispatched() and bold.is_dispatched(), "the third dispatches both, at any Threat")
 
 
+func test_each_swat_costs_the_head_detail() -> void:
+	await _setup()
+	var zurd := _spawn_still_zurd(AREA)
+	var other := _spawn_still_zurd(AREA + Vector3(0.0, 0.0, 60.0))
+	var steps := zurd.wound_lod_bias
+	check_equal(zurd.body_mesh.lod_bias, 1.0, "a fresh Zurd's head is at full detail")
+	zurd.take_swat(Vector3.RIGHT * 10.0)
+	check_near(zurd.body_mesh.lod_bias, steps[1], 0.0001, "one swat forces it to a coarser level of detail")
+	await wait_seconds(zurd.hit_cooldown + 0.1)
+	zurd.take_swat(Vector3.RIGHT * 10.0)
+	check_near(zurd.body_mesh.lod_bias, steps[2], 0.0001, "the second coarser still")
+	check(steps[2] < steps[1] and steps[1] < steps[0], "each step is coarser than the last")
+	await wait_seconds(zurd.hit_cooldown + 0.1)
+	zurd.take_swat(Vector3.RIGHT * 10.0)
+	check(zurd.is_dispatched(), "set-up: the third dispatches it")
+	check_near(zurd.body_mesh.lod_bias, steps[steps.size() - 1], 0.0001, "and it drifts off at its crudest")
+	check_equal(other.body_mesh.lod_bias, 1.0, "another Zurd keeps its full detail: wounds are each Zurd's own")
+	var mesh := load("res://assets/meshes/Zurd_01.res") as ArrayMesh
+	var surfaces: Array = mesh.get(&"_surfaces") if mesh else []
+	check(surfaces.any(func(surface: Dictionary) -> bool: return not (surface.get("lods", []) as Array).is_empty()),
+			"the head mesh has coarser levels of detail to fall to")
+
+
 func test_one_swat_counts_once() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)

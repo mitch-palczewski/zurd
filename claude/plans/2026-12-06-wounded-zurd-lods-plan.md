@@ -1,0 +1,76 @@
+# Wounded Zurds lose detail with each swat (option 1: forced LODs)
+
+Branch `eben/tinker` (local only, never pushed).
+
+## Context
+
+The user asked whether a Zurd's head could lose fidelity (polygons) as it takes swats, and chose
+**option 1**: force the head's automatically generated lower-detail versions (LODs) with each swat.
+**Option 2**, hand-made decimated heads swapped per swat, comes later if the behaviour feels right.
+
+With the 3-swat dispatch (plan 2026-12-05-dispatch-and-respawn), a Zurd shows:
+- whole at 0 swats
+- coarser after 1
+- crude after 2
+- crudest while it drifts off, dispatched
+
+**Why this is cheap:**
+- The head mesh (`assets/models/characters/Zurd_01.glb`) is imported with
+  `meshes/generate_lods=true`.
+- The importer saves the mesh as-is to `assets/meshes/Zurd_01.res` (`glb_post_importer.gd`,
+  `_export_shared_meshes`), and the `.res` carries a `lods` entry per surface.
+- Godot picks a LOD by on-screen size times the node's `GeometryInstance3D.lod_bias` (default 1). A
+  lower bias forces coarser LODs even up close.
+- Setting `lod_bias` on each Zurd's own `body_mesh` (`ZurdMesh`) needs no new art and no mesh copies.
+  It also makes wounded Zurds cheaper to draw.
+
+## Changes
+
+1. **`scenes/characters/enemy/zurd.gd`:**
+   - **Setting:** a new export in the *Look* group, `wound_lod_bias: PackedFloat32Array =
+     [1.0, 0.2, 0.05, 0.01]`. It's the head's `lod_bias` by swats taken: 0, 1, 2, then dispatched.
+     Past the end the last value holds.
+   - **Applying it:** a new `_update_wounds()` sets `body_mesh.lod_bias` from `swats`. It's called in
+     `_ready` (whole) and in `take_swat`, alongside `_update_health_bar()`.
+   - **Dispatched:** `dispatch()` gets the last value too, so it drifts off at its crudest.
+   - **Cloud blast:** `expel()` from a blast doesn't change it; a Zurd keeps whatever wounds it has.
+   - **No healing:** wounds never heal. Swats only ever go up.
+2. **Docs:**
+   - Add a line to `.claude/zurd-spawning-and-dispatch.md` (private).
+   - The plan goes in `claude/plans/2026-12-06-wounded-zurd-lods-plan.md`, with a plan-log copy and index
+     row.
+
+## Tests
+
+In `tests/scene/test_zurds.gd`:
+- **Detail falls with swats:** a fresh Zurd's head has `lod_bias` 1. Each swat lowers it to the next
+  `wound_lod_bias` step. Dispatched, it's at the last step.
+- **Each Zurd its own:** another Zurd beside it stays at 1, because the bias is per Zurd, not on the
+  shared mesh.
+- **The head has LODs to fall to:** `assets/meshes/Zurd_01.res` loaded, with at least one surface's
+  `lods` not empty (read from the mesh's `_surfaces` property, which works headless).
+  - If this fails, the mesh has no LODs and the bias does nothing. See Risks.
+
+The full suite must pass.
+
+## Verification
+
+1. Run `git status`: the tree should be clean.
+2. Run the full suite.
+3. Commit, build `eben-tinker` and launch.
+4. In EK Test, fly close to a Zurd, swat it once, then again: the head should look visibly blockier
+   each time. The third swat sends it drifting off at its crudest.
+5. Tune `wound_lod_bias` if the steps are too subtle or too harsh. The values are guesses until seen.
+
+## Risks
+
+- **Steps not in our control:** the LODs are whatever Godot generated (each about half the triangles of
+  the last). The steps can't be shaped exactly. If they don't read well, that's the case for option 2
+  (hand-made heads).
+- **Distance still matters a little:** far away the head is already at a coarse LOD, so wounds show
+  most up close. That's where you'd be swatting anyway.
+- **If the saved mesh has no LODs** (the test above catches this): instead generate them once at
+  runtime with `ImporterMesh.generate_lods()` on a copy shared by all Zurds, or reimport the head. That
+  would be a small addition to this plan, and I'd check with you first.
+- **Shadows:** they use their own LOD choice, so a wounded head's shadow may stay detailed. That's
+  barely visible.
