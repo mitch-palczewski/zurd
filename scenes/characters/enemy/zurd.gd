@@ -113,7 +113,7 @@ const CRUISE_GROUND_CHECK := 0.5
 @export_group("Hits")
 ## Swats that dispatch a Zurd, the same for every Zurd (plan 2026-12-05-dispatch-and-respawn). Each
 ## before the last stuns it.
-@export_range(1, 20) var dispatch_swats: int = 3
+@export_range(1, 20) var dispatch_swats: int = 5
 @export var stun_time: float = 2.0
 ## Speed a hit throws the Zurd back at, easing to a stop over the stun.
 @export var knockback_speed: float = 120.0
@@ -180,7 +180,9 @@ const CRUISE_GROUND_CHECK := 0.5
 ## Wounds (plan 2026-12-06-wounded-zurd-lods): the head's [member GeometryInstance3D.lod_bias] by swats
 ## taken (0, 1, 2, ..., the last also once dispatched). Lower forces the mesh's coarser LODs even up
 ## close, so each swat costs the head detail. Past the end the last value holds; wounds never heal.
-@export var wound_lod_bias: PackedFloat32Array = PackedFloat32Array([1.0, 0.2, 0.05, 0.01])
+## One step per swat up to [member dispatch_swats], each about half the last, so the decline is even
+## (2026-12-06 playtest: a factor of 5 on the last step was too harsh).
+@export var wound_lod_bias: PackedFloat32Array = PackedFloat32Array([1.0, 0.5, 0.25, 0.12, 0.06, 0.03])
 
 ## Set by the [ZurdDirector] that directs this Zurd.
 var director: ZurdDirector

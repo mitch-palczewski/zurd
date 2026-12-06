@@ -2,7 +2,7 @@ extends "res://tests/test_case.gd"
 
 ## The Zurds in the game world (Zurd Core Design Doc §5, §6, §12): the starting cast, feeding and
 ## grazing, each Zurd's own anger and Hostility, the roles' homes and hunting (Grazer packs, Shadows
-## swooping back into view), three swats that dispatch, ramming, objects thrown to a Zurd, growth, and the
+## swooping back into view), five swats that dispatch, ramming, objects thrown to a Zurd, growth, and the
 ## space Zurds keep around each other and the ship. The world has no terrain unless a test needs it.
 ## The ship hovers at the origin's height of 100 m; Zurds are placed beside it. Many Zurds here are
 ## held still (wander speed 0), so they stay where a test puts them.
@@ -378,12 +378,12 @@ func test_zurds_share_a_sculpture_by_pieces() -> void:
 # SWATS AND HITS
 # ==============================================================================
 
-func test_two_swats_stun_and_anger_a_zurd_and_the_third_dispatches_it() -> void:
+func test_swats_stun_and_anger_a_zurd_and_the_last_dispatches_it() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
 	zurd.graze_delay = 0.0
 	zurd.blast_drift_time = Vector2(1.0, 1.0)
-	check_equal(zurd.dispatch_swats, 3, "every Zurd takes three swats")
+	check_equal(zurd.dispatch_swats, 5, "every Zurd takes five swats")
 	var stunned := watch(EventBus.zurd_stunned)
 	var dispatched := watch(EventBus.zurd_dispatched)
 	var food := spawn_object(SLAB, _in_mouth(zurd), SMALL)
@@ -401,7 +401,7 @@ func test_two_swats_stun_and_anger_a_zurd_and_the_third_dispatches_it() -> void:
 	check(is_instance_valid(food), "a bite cut short leaves the object whole")
 	check_equal(stunned.size(), zurd.dispatch_swats - 1, "zurd_stunned fires for each stun")
 	zurd.take_swat(Vector3.RIGHT * 10.0)
-	check(zurd.is_dispatched() and zurd.is_expelled(), "the third swat dispatches it, like a cloud's blast")
+	check(zurd.is_dispatched() and zurd.is_expelled(), "the last swat dispatches it, like a cloud's blast")
 	check_equal(dispatched.size(), 1, "zurd_dispatched fires")
 	check(not zurd.is_hostile and zurd.anger.value == 0.0, "it's calm on its way out")
 	check(not director.get_zurds().has(zurd), "and no longer directed")
@@ -412,7 +412,7 @@ func test_two_swats_stun_and_anger_a_zurd_and_the_third_dispatches_it() -> void:
 	check(gone, "it drifts off dazed, then shrinks away and despawns")
 
 
-func test_every_zurd_takes_the_same_three_swats() -> void:
+func test_every_zurd_takes_the_same_swats() -> void:
 	await _setup()
 	var timid := _spawn_still_zurd(AREA)
 	var bold := _spawn_still_zurd(AREA + Vector3(0.0, 0.0, 60.0), director.shadow_role)
@@ -420,32 +420,35 @@ func test_every_zurd_takes_the_same_three_swats() -> void:
 	bold.temperament.boldness = 1.0
 	bold.set_size(bold.size + 2.0)
 	for zurd in [timid, bold]:
-		for swat in 2:
+		for swat in zurd.dispatch_swats - 1:
 			zurd.take_swat(Vector3.RIGHT * 10.0)
 			await wait_seconds(zurd.hit_cooldown + 0.1)
-	check(not timid.is_driven_off() and not bold.is_driven_off(), "two swats dispatch neither a timid nor a bold, grown one")
+	check(not timid.is_driven_off() and not bold.is_driven_off(), "one swat short dispatches neither a timid nor a bold, grown one")
 	director.start_threat()
 	director.threat.add(1000.0)
 	timid.take_swat(Vector3.RIGHT * 10.0)
 	bold.take_swat(Vector3.RIGHT * 10.0)
-	check(timid.is_dispatched() and bold.is_dispatched(), "the third dispatches both, at any Threat")
+	check(timid.is_dispatched() and bold.is_dispatched(), "the last dispatches both, at any Threat")
 
 
-func test_each_swat_costs_the_head_detail() -> void:
+func test_each_swat_costs_the_head_detail_evenly() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
 	var other := _spawn_still_zurd(AREA + Vector3(0.0, 0.0, 60.0))
 	var steps := zurd.wound_lod_bias
+	check_equal(steps.size(), zurd.dispatch_swats + 1, "one detail step per swat, the last once dispatched")
 	check_equal(zurd.body_mesh.lod_bias, 1.0, "a fresh Zurd's head is at full detail")
+	var even := true
+	for i in range(1, steps.size()):
+		var ratio := steps[i - 1] / steps[i]
+		even = even and ratio > 1.0 and ratio <= 2.5
+	check(even, "each step is coarser than the last, and no step is much harsher than the others %s" % [steps])
+	for swat in zurd.dispatch_swats - 1:
+		zurd.take_swat(Vector3.RIGHT * 10.0)
+		check_near(zurd.body_mesh.lod_bias, steps[swat + 1], 0.0001, "swat %d forces it to its step" % (swat + 1))
+		await wait_seconds(zurd.hit_cooldown + 0.1)
 	zurd.take_swat(Vector3.RIGHT * 10.0)
-	check_near(zurd.body_mesh.lod_bias, steps[1], 0.0001, "one swat forces it to a coarser level of detail")
-	await wait_seconds(zurd.hit_cooldown + 0.1)
-	zurd.take_swat(Vector3.RIGHT * 10.0)
-	check_near(zurd.body_mesh.lod_bias, steps[2], 0.0001, "the second coarser still")
-	check(steps[2] < steps[1] and steps[1] < steps[0], "each step is coarser than the last")
-	await wait_seconds(zurd.hit_cooldown + 0.1)
-	zurd.take_swat(Vector3.RIGHT * 10.0)
-	check(zurd.is_dispatched(), "set-up: the third dispatches it")
+	check(zurd.is_dispatched(), "set-up: the last swat dispatches it")
 	check_near(zurd.body_mesh.lod_bias, steps[steps.size() - 1], 0.0001, "and it drifts off at its crudest")
 	check_equal(other.body_mesh.lod_bias, 1.0, "another Zurd keeps its full detail: wounds are each Zurd's own")
 	var mesh := load("res://assets/meshes/Zurd_01.res") as ArrayMesh
@@ -537,7 +540,7 @@ func test_bigger_zurds_are_slower() -> void:
 	var size := zurd.size
 	zurd.set_size(size + 2.0)
 	check_near(zurd.movement_component.hunting_speed, speed * pow(zurd.size / size, -zurd.size_slowdown), 0.001, "bigger is slower")
-	check_equal(zurd.dispatch_swats, 3, "but no tougher: three swats still dispatch it")
+	check_equal(zurd.dispatch_swats, 5, "but no tougher: five swats still dispatch it")
 
 
 # ==============================================================================

@@ -74,3 +74,11 @@ The full suite must pass.
   would be a small addition to this plan, and I'd check with you first.
 - **Shadows:** they use their own LOD choice, so a wounded head's shadow may stay detailed. That's
   barely visible.
+
+## Playtest change (2026-12-06)
+
+- The jump from swat 2 to the dispatched stage (0.05 to 0.01) was too harsh.
+- Dispatching now takes **5 swats** (`dispatch_swats`).
+- `wound_lod_bias` is now `[1.0, 0.5, 0.25, 0.12, 0.06, 0.03]`: one step per swat, each about half the
+  last, so the decline is even.
+- The test checks that no step is more than 2.5 times harsher than the one before.

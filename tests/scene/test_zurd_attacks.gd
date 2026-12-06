@@ -135,7 +135,7 @@ func test_stuns_get_shorter_as_the_threat_rises() -> void:
 	_set_threat(5)
 	await wait_physics(2)
 	check(zurd.get_stun_time() < zurd.stun_time, "at Threat 5 stuns are shorter")
-	check_equal(zurd.dispatch_swats, 3, "but three swats still dispatch it")
+	check_equal(zurd.dispatch_swats, 5, "but five swats still dispatch it")
 	check_equal(zurd.sight_component.sight_radius, zurd.role.sight_radius, "its sight doesn't widen (the Raiders blend was dropped)")
 
 

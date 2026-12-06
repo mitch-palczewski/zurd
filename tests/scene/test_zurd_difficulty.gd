@@ -33,7 +33,7 @@ func test_normal_changes_nothing() -> void:
 	check_equal(zurd.anger.temper, zurd.temperament.temper, "anger builds at the Zurd's own temper")
 	check_equal(zurd.get_hunting_speed(), zurd.movement_component.hunting_speed, "it hunts at its own speed (Threat 0)")
 	check_equal(zurd.get_hostile_eat_speed(), 1.0, "and bites at the mouth's own pace")
-	check_equal(zurd.dispatch_swats, 3, "three swats dispatch it")
+	check_equal(zurd.dispatch_swats, 5, "five swats dispatch it")
 	check_equal(director.get_cast_grazer_count(), director.grazer_count, "the cast has the director's Grazer count")
 	director.start_threat()
 	check(director.threat.gain == 1.0 and director.threat.max_level == ZurdThreat.MAX_LEVEL and director.threat.extra_pursuit == 0,
