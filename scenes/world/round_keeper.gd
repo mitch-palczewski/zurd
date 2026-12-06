@@ -11,8 +11,9 @@ extends Node
 ## - The Zurds' level: in Progression it starts Peaceful and steps up with the clouds made, each step
 ##   landing once that cloud's blast calm is over ([method ZurdDirector.set_difficulty_after_calm]);
 ##   fixed, it holds all round.
-## The clock, clouds, next size and level show on the cockpit's round gauge ([ShipInterior]); the
-## [RoundHud] holds the game-over panel.
+## The clock, clouds, next size and level show on the cockpit's round gauge ([ShipInterior]). Each
+## cloud's stats are taken as it forms ([SculptureStats]); when the round ends, the [RoundHud] shows
+## them in the fashion show (plan claude/plans/2026-12-05-sculpture-fashion-show-plan.md).
 ## Turned off ([member enabled]), it leaves the world alone: no clock, the MassManager's own cloud
 ## size and Normal Zurds. Tests turn it off unless they ask for a round.
 
@@ -20,6 +21,7 @@ extends Node
 const GROUP := &"round_keeper"
 const ProgressionTable := preload("res://scripts/difficulty/progression.gd")
 const RoundHudScript := preload("res://scenes/ui/hud/round_hud.gd")
+const StatsScript := preload("res://scripts/sculpture/sculpture_stats.gd")
 
 @export var enabled: bool = true
 @export var mass_manager: MassManager
@@ -33,6 +35,8 @@ var round_length: float = 600.0
 var time_left: float = 600.0
 ## Clouds made this round.
 var clouds_made: int = 0
+## Every cloud made this round, in order: its [SculptureStats], taken as it formed.
+var clouds: Array[StatsScript] = []
 ## Parts the next cloud takes.
 var cloud_size: int = 5
 ## True once the clock ran out.
@@ -122,10 +126,12 @@ func get_level_name() -> String:
 	return Difficulty.LEVELS.get(level, "Normal")
 
 
-func _on_cloud_formed(_mass: SculptureMass) -> void:
+func _on_cloud_formed(mass: SculptureMass) -> void:
 	if is_over:
 		return
 	clouds_made += 1
+	if mass:
+		clouds.append(StatsScript.new(mass, round_length - time_left))
 	_apply_cloud_size()
 	if not zurds_progress:
 		return

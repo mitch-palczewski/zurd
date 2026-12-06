@@ -118,6 +118,20 @@ lodge, which also suits the game's trophy room:
   finds the keeper through `round_keeper`.
 - **Not checked on the wall rig mock-up** (`sandbox/test_wall_rig.tscn`); only at 1280×720.
 
+## Revised 2026-12-06: placeholder look
+
+Kept the shape and the gauges, dropped the lodge style: it's placeholder geometry until a modelled
+interior replaces it.
+- **Grey everywhere:** the console, struts and gauge frames use `checkerboard.gdshader` in two greys
+  (0.1 m squares), with "TEMP" stamped along the console's front. The rail and the pedestal are plain
+  grey.
+- **Readings are white on near-black,** red for warnings as before.
+- **Gone:** the studs, the plaque, the antlers, the strut caps and the lamp.
+- **The stamina gauge is titled STAMINA** (was LAUNCH).
+- **The round gauge shows the clock, clouds made and the next size,** not the Zurds' level, which the
+  Threat gauge stands for. The interior writes this line itself; the keeper's `get_round_text` still
+  has the level, for whoever wants it.
+
 ## Risks
 
 - **The projected walls:** the dashboard covers the bottom of the view. It's kept low (about the

@@ -4,7 +4,25 @@ Branch `mitch/iteration-01`. Builds on the progression mode
 ([2026-12-05-progression-mode-plan.md](2026-12-05-progression-mode-plan.md)), whose game-over panel
 was a placeholder until this.
 
-Status: approved 2026-12-05; building.
+Status: approved and built 2026-12-05, not yet committed.
+
+## Built differently from the plan
+
+- **New scripts are made by path** (`preload`), and `SculptureStats` and `CarouselLayout` are built
+  with `new(...)` rather than static factory functions: until the editor rescans, a script can't name
+  its own new `class_name`.
+- **Stats are taken as each cloud forms,** with each object's place as built, so the puff-up and the
+  cloud's growth in the sky don't change them. An object `SculptureFx` is still resizing (a combine
+  or a bite just before the cloud formed) counts at the size it's heading for.
+- **A volume fallback:** a model whose triangles close in less than 1% of its box counts as its box
+  (the mesh's box rather than the collider's).
+- **Dimming is lighting:** a strong spotlight on the front spot, a weak sun and ambient elsewhere; in
+  the finale the spotlight fades and the sun comes up.
+- **The camera shifts sideways** with its distance (`stage_shift`), so the card never covers the
+  carousel, in the finale too.
+- **Clouds formed in the last moments** may lack ridges and puffs on stage: `CloudSky` works them out
+  in its `_process`, which the paused game stops.
+- **`restart()`** on the show, so tests can shorten the timings and start over.
 
 ## Goal
 

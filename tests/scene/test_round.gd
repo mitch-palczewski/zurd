@@ -3,7 +3,7 @@ extends "res://tests/test_case.gd"
 ## A round (plan 2026-12-05-progression-mode): in Progression the world starts with clouds of 5 and
 ## Peaceful Zurds; each cloud steps the size up at once and the Zurds once its blast's calm is over,
 ## reaching the Zurds already flying; fixed choices hold all round; the clock runs the round length
-## and ends the round, pausing the game behind the game-over panel. The world has no terrain; the
+## and ends the round, pausing the game behind the fashion show. The world has no terrain; the
 ## ship hovers at 100 m.
 
 const RoundKeeperScript := preload("res://scenes/world/round_keeper.gd")
@@ -30,7 +30,7 @@ func test_progression_starts_small_and_peaceful() -> void:
 	check_equal(manager.cloud_threshold_count, 5, "the first cloud takes 5 objects")
 	check(director.difficulty == Difficulty.settings_for(Difficulty.PEACEFUL), "the Zurds start Peaceful")
 	check_near(keeper.time_left, Difficulty.DEFAULT_ROUND_MINUTES * 60.0, 1.0, "the clock starts at the round length")
-	check(keeper.get_node_or_null(^"RoundHud") != null, "the round has its HUD (the game-over panel)")
+	check(keeper.get_node_or_null(^"RoundHud") != null, "the round has its HUD (the fashion show at the end)")
 	var text := keeper.get_round_text()
 	check(text.contains("clouds 0") and text.contains("next 5") and text.contains("Peaceful"), "its text shows the clouds, the next size and the Zurds (%s)" % text)
 	check(keeper.get_clock_text() == "%d:00" % Difficulty.DEFAULT_ROUND_MINUTES or keeper.get_clock_text() == "%d:59" % (Difficulty.DEFAULT_ROUND_MINUTES - 1), "and the clock (%s)" % keeper.get_clock_text())
@@ -98,13 +98,13 @@ func test_the_clock_ends_the_round() -> void:
 	check(over, "at 0 the round is over")
 	check(get_tree().paused, "the game pauses")
 	check(ended.size() == 1 and ended[0][0] == 1, "round_ended says how many clouds were made")
-	var panel := keeper.get_node(^"RoundHud").get(&"game_over_panel") as Control
-	check(panel.visible, "behind the game-over panel")
+	var fashion_show := keeper.get_node(^"RoundHud").get(&"fashion_show") as CanvasLayer
+	check(fashion_show != null and fashion_show.is_inside_tree(), "behind the fashion show")
 	var time_left := keeper.time_left
 	await wait_frames(3)
 	check_equal(keeper.time_left, time_left, "and the clock stops")
 	keeper.release_pause()
-	check(not get_tree().paused, "the panel's way out unpauses")
+	check(not get_tree().paused, "the show's way out unpauses")
 
 
 func test_turned_off_it_leaves_the_world_alone() -> void:

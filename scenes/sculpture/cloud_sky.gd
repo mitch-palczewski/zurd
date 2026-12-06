@@ -17,6 +17,7 @@ extends Node
 const Puffs := preload("res://scenes/sculpture/cloud_puffs.gd")
 const Wisps := preload("res://scenes/sculpture/cloud_wisps.gd")
 const Edges := preload("res://scripts/utils/edge_lines.gd")
+const Stats := preload("res://scripts/sculpture/sculpture_stats.gd")
 
 ## Meta on an object's mesh holding its ridge line mesh, so each model's ridges are found once.
 const RIDGES_META := &"cloud_ridges_mesh"
@@ -96,18 +97,21 @@ var _model_jobs: Dictionary = {}
 var _read_queue: Array[Mesh] = []
 
 
-## The once-per-model work a cloud's details need: its ridge lines and its puff surface table.
+## The once-per-model work a cloud's details need: its ridge lines and its puff surface table, plus
+## the model's volume for the end-of-round stats ([SculptureStats]).
 ## The triangles are read on the main thread (one model per frame); the rest runs on a worker
 ## thread, so a cloud of new models doesn't stall the game as it forms. Until it's done, the
 ## cloud's ridge and puff nodes wait (they appear during the cloud's white burst).
 class ModelJob:
 	const Lines := preload("res://scripts/utils/edge_lines.gd")
 	const PuffsScript := preload("res://scenes/sculpture/cloud_puffs.gd")
+	const StatsScript := preload("res://scripts/sculpture/sculpture_stats.gd")
 	var surfaces: Array = []
 	var angle: float = 35.0
 	## Results, once [method run] is done.
 	var ridge_arrays: Array = []
 	var puff_table: Dictionary = {}
+	var volume: float = 0.0
 	## -1 until the triangles have been read and the worker task started.
 	var task_id: int = -1
 	var waiting_ridges: Array[MeshInstance3D] = []
@@ -116,6 +120,7 @@ class ModelJob:
 	func run() -> void:
 		ridge_arrays = Lines.build_outline_arrays(Lines.find_feature_edges_in(surfaces, angle))
 		puff_table = PuffsScript.make_surface_table(surfaces)
+		volume = StatsScript.volume_from_surfaces(surfaces)
 
 
 ## One cloud's state.
@@ -175,6 +180,7 @@ func _process(_delta: float) -> void:
 		_model_jobs.erase(mesh)
 		mesh.set_meta(RIDGES_META, Edges.mesh_from_arrays(job.ridge_arrays))
 		mesh.set_meta(PUFF_TABLE_META, job.puff_table)
+		mesh.set_meta(Stats.VOLUME_META, job.volume)
 		for ridges in job.waiting_ridges:
 			if is_instance_valid(ridges):
 				ridges.mesh = mesh.get_meta(RIDGES_META)
@@ -342,7 +348,7 @@ func _dress(cloud: SkyCloud, body: Node3D) -> void:
 					_read_queue.append(mesh)
 			if puff_material and puffs_per_object > 0:
 				var puffs := Puffs.new()
-				puffs.name = "CloudPuffs"
+				puffs.name = Stats.PUFFS_NAME
 				mesh_instance.add_child(puffs)
 				if known:
 					_build_puffs(puffs, mesh.get_meta(PUFF_TABLE_META))
@@ -350,7 +356,7 @@ func _dress(cloud: SkyCloud, body: Node3D) -> void:
 					job.waiting_puffs.append(puffs)
 			if ridge_material:
 				var ridges := MeshInstance3D.new()
-				ridges.name = "CloudRidges"
+				ridges.name = Stats.RIDGES_NAME
 				ridges.material_override = ridge_material
 				ridges.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				# The lines are widened on screen, past the mesh's own box.

@@ -45,6 +45,9 @@ var target_misses: int = 0
 var target_hidden_joins: int = 0
 ## True once a long miss streak ended its targets for good.
 var targets_ended: bool = false
+## Bites Zurds have taken out of it, counting those taken out of sculptures that merged into it (for
+## the end-of-round stats, plan 2026-12-05-sculpture-fashion-show).
+var bites_taken: int = 0
 
 var _material: ShaderMaterial
 ## This mass's copy of [member cloud_material]; null until it becomes a cloud.

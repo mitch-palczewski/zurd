@@ -8,7 +8,7 @@ Guests steer the trophy room like a fish in water. An 8-way joystick drives and 
 
 One pilot can play the whole game alone: fly and launch objects. An optional launch station lets another guest join. Swatting Zurds stays with the physical flyswatters on the lidar walls and is not covered here.
 
-> **Update 2026-12-05 (plan `2026-12-05-ship-interior`):** the cockpit has a temporary interior, a spaceship's bridge dressed as a hunting lodge: a curved walnut-and-leather console across the bottom of the view with three gauges (launch stamina, the round, the Threat Level), the pedestal on a shelf at its right end, and the lockout glow on its brass rail. The round's clock moved from a 2D line onto the console.
+> **Update 2026-12-05 (plan `2026-12-05-ship-interior`):** the cockpit has a temporary interior, placeholder geometry (grey, stamped TEMP): a curved console across the bottom of the view with three gauges (launch stamina, the round, the Threat Level), the pedestal on a shelf at its right end, and the lockout glow on its rail. The round's clock moved from a 2D line onto the console.
 
 > **Update 2026-12-05 (plan `2026-12-05-random-cycle-selection`):** the station's selection is random by default again, with the pedestal flicking through the objects; Previous / Next choose and step, and a choice runs out 5 s after the last press or launch. The pedestal lock is gone.
 

@@ -1,0 +1,165 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/fashion_show/fashion_show.gd" id="1_show"]
+
+[sub_resource type="Environment" id="Environment_stage"]
+background_mode = 1
+background_color = Color(0.035, 0.03, 0.06, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.55, 0.55, 0.7, 1)
+ambient_light_energy = 0.1
+tonemap_mode = 2
+glow_enabled = true
+
+[sub_resource type="StandardMaterial3D" id="Material_platform"]
+albedo_color = Color(0.1, 0.09, 0.14, 1)
+metallic = 0.4
+roughness = 0.3
+
+[sub_resource type="CylinderMesh" id="Mesh_platform"]
+material = SubResource("Material_platform")
+top_radius = 1.0
+bottom_radius = 1.0
+height = 0.2
+radial_segments = 128
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="Material_rim"]
+shading_mode = 0
+albedo_color = Color(1, 0.82, 0.45, 1)
+
+[sub_resource type="TorusMesh" id="Mesh_rim"]
+material = SubResource("Material_rim")
+inner_radius = 0.99
+outer_radius = 1.01
+rings = 160
+ring_segments = 6
+
+[sub_resource type="StyleBoxFlat" id="Style_card"]
+bg_color = Color(0.05, 0.04, 0.08, 0.78)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.82, 0.45, 0.6)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="FashionShow" type="CanvasLayer"]
+process_mode = 3
+layer = 10
+script = ExtResource("1_show")
+
+[node name="Stage" type="SubViewportContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
+
+[node name="Viewport" type="SubViewport" parent="Stage"]
+unique_name_in_owner = true
+own_world_3d = true
+handle_input_locally = false
+size = Vector2i(1920, 1080)
+render_target_update_mode = 4
+
+[node name="Environment" type="WorldEnvironment" parent="Stage/Viewport"]
+environment = SubResource("Environment_stage")
+
+[node name="Sun" type="DirectionalLight3D" parent="Stage/Viewport"]
+unique_name_in_owner = true
+rotation = Vector3(-0.87, 0.52, 0)
+light_energy = 0.15
+
+[node name="Spot" type="SpotLight3D" parent="Stage/Viewport"]
+unique_name_in_owner = true
+light_energy = 7.0
+spot_range = 40.0
+spot_attenuation = 0.25
+spot_angle = 20.0
+
+[node name="Camera" type="Camera3D" parent="Stage/Viewport"]
+unique_name_in_owner = true
+current = true
+fov = 40.0
+far = 1000.0
+
+[node name="Carousel" type="Node3D" parent="Stage/Viewport"]
+unique_name_in_owner = true
+
+[node name="Platform" type="MeshInstance3D" parent="Stage/Viewport/Carousel"]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+mesh = SubResource("Mesh_platform")
+
+[node name="Rim" type="MeshInstance3D" parent="Stage/Viewport/Carousel"]
+unique_name_in_owner = true
+cast_shadow = 0
+mesh = SubResource("Mesh_rim")
+
+[node name="Clouds" type="Node3D" parent="Stage/Viewport/Carousel"]
+unique_name_in_owner = true
+
+[node name="Card" type="PanelContainer" parent="."]
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -520.0
+offset_top = -230.0
+offset_right = -70.0
+offset_bottom = 230.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_card")
+
+[node name="Margin" type="MarginContainer" parent="Card"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 28
+
+[node name="Column" type="VBoxContainer" parent="Card/Margin"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 18
+
+[node name="Title" type="Label" parent="Card/Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.55, 1)
+theme_override_font_sizes/font_size = 36
+text = "Cloud 1 of 1"
+
+[node name="Stats" type="Label" parent="Card/Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/line_spacing = 6
+theme_override_font_sizes/font_size = 24
+text = "5 objects"
+
+[node name="MenuButton" type="Button" parent="."]
+unique_name_in_owner = true
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -120.0
+offset_top = -100.0
+offset_right = 120.0
+offset_bottom = -44.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_font_sizes/font_size = 24
+text = "Main menu"

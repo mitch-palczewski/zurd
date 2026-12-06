@@ -2,23 +2,21 @@
 class_name ShipInterior
 extends Node3D
 
-## The cockpit's interior (plan claude/plans/2026-12-05-ship-interior-plan.md): a spaceship's bridge
-## dressed as a hunting lodge, temporary art until a modelled interior exists. Built in code from
-## primitives around the camera (which sits at the cockpit's origin, looking down -Z), so it can be
-## tuned here and shows in the editor too (the built parts aren't saved). It sits under the
+## The cockpit's interior (plan claude/plans/2026-12-05-ship-interior-plan.md): placeholder
+## geometry, grey with a checker and stamped TEMP, until a modelled interior replaces it. Built in
+## code from primitives around the camera (which sits at the cockpit's origin, looking down -Z), so
+## it can be tuned here and shows in the editor too (the built parts aren't saved). It sits under the
 ## cockpit's `Interior`, so it leans into turns.
-## - A curved dashboard across the bottom of the view: oxblood leather in front with brass studs,
-##   walnut on top, and a brass rail along its edge ([member rail], the ship's lockout glow). A
-##   lower shelf on the right holds the object pedestal.
-## - Three brass-rimmed gauges set into it, with amber glowing readings: launch stamina (left), the
-##   round (middle: the clock, clouds made, the next cloud's size and the Zurds' level) and the Threat
-##   Level (right, five pips).
-## - Slim walnut struts at the corners, a brass plaque, an antler trophy on the console, and a warm
-##   lamp over it.
+## - A curved dashboard across the bottom of the view, with a rail along its edge ([member rail], the
+##   ship's lockout glow). A lower shelf on the right holds the object pedestal.
+## - Three gauges set into it: launch stamina (left), the round (middle: the clock, clouds made and
+##   the next cloud's size) and the Threat Level (right, five pips; the Zurds' level shows in it).
+## - Slim struts at the corners.
 
-const AMBER := Color(1.0, 0.66, 0.22)
-const AMBER_DIM := Color(0.2, 0.11, 0.04)
+const LIT := Color(0.92, 0.92, 0.92)
+const UNLIT := Color(0.2, 0.2, 0.2)
 const WARNING := Color(1.0, 0.22, 0.15)
+const PlaceholderShader := preload("res://assets/shaders/checkerboard.gdshader")
 
 ## Where the dashboard runs, in degrees from straight ahead (positive to the right): the main
 ## console, with the pedestal's lower shelf between [member shelf_from] and [member shelf_to].
@@ -39,7 +37,7 @@ const WARNING := Color(1.0, 0.22, 0.15)
 ## The ship's launch stamina, shown on the left gauge.
 @export var stamina: LaunchStamina
 
-## The brass rail along the dashboard's front edge. The ship's [LaunchStamina] pulses it red while
+## The rail along the dashboard's front edge. The ship's [LaunchStamina] pulses it red while
 ## launching is locked out.
 @onready var rail: MeshInstance3D = $Rail
 
@@ -102,13 +100,13 @@ func _update_round() -> void:
 		_keeper = get_tree().get_first_node_in_group(&"round_keeper")
 	if _keeper == null:
 		clock_label.text = "--:--"
-		clock_label.modulate = AMBER
+		clock_label.modulate = LIT
 		round_label.text = "free flight"
 		return
 	clock_label.text = _keeper.call(&"get_clock_text")
-	round_label.text = _keeper.call(&"get_round_text")
+	round_label.text = "clouds %d  ·  next %d" % [_keeper.get(&"clouds_made"), _keeper.get(&"cloud_size")]
 	var ending: bool = _keeper.call(&"is_ending")
-	clock_label.modulate = AMBER.lerp(WARNING, 0.5 + 0.5 * sin(_time * TAU * 1.5)) if ending else AMBER
+	clock_label.modulate = LIT.lerp(WARNING, 0.5 + 0.5 * sin(_time * TAU * 1.5)) if ending else LIT
 
 
 func _update_threat() -> void:
@@ -135,7 +133,7 @@ func _build() -> void:
 	stamina_cells.clear()
 	threat_pips.clear()
 
-	# The console: leather front, walnut top sloping back, brass rail on the edge. The shelf is lower.
+	# The console: a front face and a top sloping back, with the rail on the edge. The shelf is lower.
 	var front := PackedVector2Array([Vector2(dash_radius, dash_bottom), Vector2(dash_radius, dash_front_height)])
 	var top := PackedVector2Array([Vector2(dash_radius, dash_front_height), Vector2(dash_radius + dash_depth, dash_back_height),
 			Vector2(dash_radius + dash_depth + 0.1, dash_back_height), Vector2(dash_radius + dash_depth + 0.1, dash_bottom)])
@@ -143,20 +141,19 @@ func _build() -> void:
 	var shelf_top := PackedVector2Array([Vector2(dash_radius, shelf_height), Vector2(dash_radius + dash_depth + 0.05, shelf_height),
 			Vector2(dash_radius + dash_depth + 0.05, dash_back_height), Vector2(dash_radius + dash_depth + 0.1, dash_back_height)])
 	for arc: Vector2 in [Vector2(dash_from, shelf_from), Vector2(shelf_to, dash_to)]:
-		_add_mesh("Leather", _sweep(front, arc.x, arc.y, _material(&"leather")))
-		_add_mesh("Walnut", _sweep(top, arc.x, arc.y, _material(&"walnut")))
-		_add_studs(arc.x, arc.y)
-	_add_mesh("ShelfLeather", _sweep(shelf_front, shelf_from, shelf_to, _material(&"leather")))
-	_add_mesh("ShelfWalnut", _sweep(shelf_top, shelf_from, shelf_to, _material(&"walnut")))
+		_add_mesh("Front", _sweep(front, arc.x, arc.y, _material(&"placeholder")))
+		_add_mesh("Top", _sweep(top, arc.x, arc.y, _material(&"placeholder")))
+	_add_mesh("ShelfFront", _sweep(shelf_front, shelf_from, shelf_to, _material(&"placeholder")))
+	_add_mesh("ShelfTop", _sweep(shelf_top, shelf_from, shelf_to, _material(&"placeholder")))
 	var cap := PackedVector2Array([Vector2(dash_radius, dash_bottom), Vector2(dash_radius, dash_front_height),
 			Vector2(dash_radius + dash_depth, dash_back_height), Vector2(dash_radius + dash_depth + 0.1, dash_back_height),
 			Vector2(dash_radius + dash_depth + 0.1, dash_bottom)])
-	_add_mesh("CapLeft", _cap(cap, shelf_from, _material(&"walnut")))
-	_add_mesh("CapRight", _cap(cap, shelf_to, _material(&"walnut")))
+	_add_mesh("CapLeft", _cap(cap, shelf_from, _material(&"placeholder")))
+	_add_mesh("CapRight", _cap(cap, shelf_to, _material(&"placeholder")))
 
-	var rail_mesh := _tube(Vector2(dash_radius - 0.005, dash_front_height + 0.005), 0.013, dash_from, shelf_from, _material(&"brass"))
-	_tube(Vector2(dash_radius - 0.005, dash_front_height + 0.005), 0.013, shelf_to, dash_to, _material(&"brass"), rail_mesh)
-	_tube(Vector2(dash_radius - 0.005, shelf_height + 0.005), 0.013, shelf_from, shelf_to, _material(&"brass"), rail_mesh)
+	var rail_mesh := _tube(Vector2(dash_radius - 0.005, dash_front_height + 0.005), 0.013, dash_from, shelf_from, _material(&"rail"))
+	_tube(Vector2(dash_radius - 0.005, dash_front_height + 0.005), 0.013, shelf_to, dash_to, _material(&"rail"), rail_mesh)
+	_tube(Vector2(dash_radius - 0.005, shelf_height + 0.005), 0.013, shelf_from, shelf_to, _material(&"rail"), rail_mesh)
 	if Engine.is_editor_hint():
 		# Not on the saved Rail node: the built mesh would be saved into the scene.
 		_add_mesh("RailPreview", rail_mesh)
@@ -167,32 +164,20 @@ func _build() -> void:
 	_build_stamina_gauge(_add_gauge("StaminaGauge", -27.0, Vector2(0.34, 0.12)))
 	_build_round_gauge(_add_gauge("RoundGauge", 0.0, Vector2(0.46, 0.14)))
 	_build_threat_gauge(_add_gauge("ThreatGauge", 22.0, Vector2(0.27, 0.12)))
-	_build_plaque()
 	_build_strut(-1.0)
 	_build_strut(1.0)
-	_build_antlers()
-
-	# A warm lamp over the console, as in a lodge, so it reads against a dark sky.
-	var light := OmniLight3D.new()
-	light.name = "Lamp"
-	light.light_color = Color(1.0, 0.78, 0.5)
-	light.light_energy = 1.5
-	light.omni_range = 2.2
-	light.omni_attenuation = 0.8
-	light.shadow_enabled = false
-	light.position = Vector3(0.0, -0.15, -0.45)
-	_built.add_child(light)
+	_stamp_temp()
 
 
-## A brass-rimmed gauge set into the dashboard at [param angle] degrees, facing the camera, with a
-## dark green face [param size] across. Its contents go on the returned node, at z 0 on the face.
+## A framed gauge set into the dashboard at [param angle] degrees, facing the camera, with a dark
+## face [param size] across. Its contents go on the returned node, at z 0 on the face.
 func _add_gauge(gauge_name: String, angle: float, size: Vector2) -> Node3D:
 	var at := _polar(deg_to_rad(angle), Vector2(dash_radius + dash_depth * 0.45, lerpf(dash_front_height, dash_back_height, 0.45) + 0.075))
 	var gauge := Node3D.new()
 	gauge.name = gauge_name
 	gauge.transform = Transform3D(Basis.looking_at(at, Vector3.UP), at)
 	_built.add_child(gauge)
-	_add_box(gauge, "Bezel", Vector3(size.x + 0.025, size.y + 0.025, 0.03), Vector3(0.0, 0.0, -0.016), _material(&"brass"))
+	_add_box(gauge, "Bezel", Vector3(size.x + 0.025, size.y + 0.025, 0.03), Vector3(0.0, 0.0, -0.016), _material(&"placeholder"))
 	_add_box(gauge, "Face", Vector3(size.x, size.y, 0.004), Vector3(0.0, 0.0, -0.002), _material(&"face"))
 	var contents := Node3D.new()
 	contents.name = "Contents"
@@ -202,7 +187,7 @@ func _add_gauge(gauge_name: String, angle: float, size: Vector2) -> Node3D:
 
 
 func _build_stamina_gauge(gauge: Node3D) -> void:
-	gauge.add_child(_label("Title", "LAUNCH", 28, Vector3(0.0, 0.035, 0.0)))
+	gauge.add_child(_label("Title", "STAMINA", 28, Vector3(0.0, 0.035, 0.0)))
 	var width := 0.3
 	var gap := 0.006
 	var cell := (width - gap * (stamina_segments - 1)) / stamina_segments
@@ -238,75 +223,26 @@ func _build_threat_gauge(gauge: Node3D) -> void:
 		threat_pips.append(pip)
 
 
-## A brass plate on the leather under the round gauge.
-func _build_plaque() -> void:
-	var at := _polar(0.0, Vector2(dash_radius - 0.006, dash_front_height - 0.075))
-	var plaque := Node3D.new()
-	plaque.name = "Plaque"
-	plaque.transform = Transform3D(Basis.looking_at(Vector3(at.x, 0.0, at.z), Vector3.UP), at)
-	_built.add_child(plaque)
-	_add_box(plaque, "Plate", Vector3(0.24, 0.045, 0.006), Vector3.ZERO, _material(&"brass"))
-	var text := _label("Text", "ZURD EXPEDITION", 26, Vector3(0.0, 0.0, 0.004))
-	text.modulate = Color(0.22, 0.13, 0.05)
-	plaque.add_child(text)
-
-
-## A walnut strut rising from the dashboard's back at one corner ([param side]: -1 left, 1 right),
-## leaning in a little, capped in brass.
+## A slim strut rising from the dashboard's back at one corner ([param side]: -1 left, 1 right),
+## leaning in a little.
 func _build_strut(side: float) -> void:
 	var bottom := _polar(deg_to_rad(64.0 * side), Vector2(dash_radius + dash_depth + 0.04, dash_back_height))
 	var top := _polar(deg_to_rad(59.0 * side), Vector2(dash_radius + dash_depth, 0.0))
-	var strut := _add_beam("Strut" + ("Right" if side > 0.0 else "Left"), bottom, top, 0.035, _material(&"walnut"))
-	_add_box(strut, "Cap", Vector3(0.045, 0.02, 0.045), Vector3(0.0, bottom.distance_to(top) * 0.5, 0.0), _material(&"brass"))
+	_add_beam("Strut" + ("Right" if side > 0.0 else "Left"), bottom, top, 0.035, _material(&"placeholder"))
 
 
-## A pair of antlers on a walnut shield, standing on the console's left end like a trophy.
-func _build_antlers() -> void:
-	var at := _polar(deg_to_rad(-46.0), Vector2(dash_radius + dash_depth * 0.8, lerpf(dash_front_height, dash_back_height, 0.8) + 0.06))
-	var mount := Node3D.new()
-	mount.name = "Antlers"
-	mount.transform = Transform3D(Basis.looking_at(Vector3(at.x, 0.0, at.z), Vector3.UP), at)
-	_built.add_child(mount)
-	_add_box(mount, "Shield", Vector3(0.08, 0.1, 0.02), Vector3.ZERO, _material(&"walnut"))
-	_add_box(mount, "Rim", Vector3(0.09, 0.11, 0.012), Vector3(0.0, 0.0, -0.008), _material(&"brass"))
-	for side: float in [-1.0, 1.0]:
-		var base := Vector3(0.018 * side, 0.03, 0.015)
-		var bend := base + Vector3(0.05 * side, 0.05, 0.01)
-		var tip := bend + Vector3(0.01 * side, 0.07, -0.005)
-		_add_beam("Beam", base, bend, 0.01, _material(&"antler"), mount)
-		_add_beam("Beam", bend, tip, 0.009, _material(&"antler"), mount)
-		for from: Vector3 in [base.lerp(bend, 0.6), bend.lerp(tip, 0.5)]:
-			_add_beam("Tine", from, from + Vector3(-0.018 * side, 0.04, 0.01), 0.007, _material(&"antler"), mount)
-
-
-## Brass studs in two rows on the leather, every few degrees from [param from_deg] to [param to_deg].
-func _add_studs(from_deg: float, to_deg: float) -> void:
-	var stud := SphereMesh.new()
-	stud.radius = 0.008
-	stud.height = 0.016
-	stud.radial_segments = 8
-	stud.rings = 4
-	stud.material = _material(&"brass")
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.mesh = stud
-	var spots: Array[Transform3D] = []
-	var step := 5.0
-	var angle := from_deg + step * 0.5
-	while angle < to_deg:
-		for height: float in [dash_front_height - 0.07, dash_front_height - 0.2]:
-			if absf(angle) < 8.0 and height > dash_front_height - 0.1:
-				continue # the plaque
-			spots.append(Transform3D(Basis.IDENTITY, _polar(deg_to_rad(angle), Vector2(dash_radius - 0.002, height))))
-		angle += step
-	multimesh.instance_count = spots.size()
-	for i in spots.size():
-		multimesh.set_instance_transform(i, spots[i])
-	var instance := MultiMeshInstance3D.new()
-	instance.name = "Studs"
-	instance.multimesh = multimesh
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_built.add_child(instance)
+## "TEMP" stamped along the console's front, to mark it as placeholder art.
+func _stamp_temp() -> void:
+	var stamps := Node3D.new()
+	stamps.name = "TempStamps"
+	_built.add_child(stamps)
+	for angle: float in [-80.0, -50.0, -15.0, 15.0, 48.0, 75.0]:
+		var height := shelf_height if angle > shelf_from and angle < shelf_to else dash_front_height
+		var at := _polar(deg_to_rad(angle), Vector2(dash_radius - 0.003, height - 0.07))
+		var stamp := _label("Temp", "TEMP", 64, Vector3.ZERO)
+		stamp.modulate = Color(0.08, 0.08, 0.08, 0.8)
+		stamp.transform = Transform3D(Basis.looking_at(Vector3(at.x, 0.0, at.z), Vector3.UP), at)
+		stamps.add_child(stamp)
 
 
 func _label(label_name: String, text: String, font_size: int, at: Vector3) -> Label3D:
@@ -316,7 +252,7 @@ func _label(label_name: String, text: String, font_size: int, at: Vector3) -> La
 	label.font_size = font_size
 	label.pixel_size = 0.0009
 	label.outline_size = 0
-	label.modulate = AMBER
+	label.modulate = LIT
 	label.position = at
 	label.double_sided = false
 	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -403,7 +339,7 @@ func _cap(profile: PackedVector2Array, angle_deg: float, material: Material) -> 
 	return surface.commit()
 
 
-## A brass tube of [param radius] around the profile point [param centre], swept from
+## A tube of [param radius] around the profile point [param centre], swept from
 ## [param from_deg] to [param to_deg], added to [param into] (a new mesh by default) as a surface.
 func _tube(centre: Vector2, radius: float, from_deg: float, to_deg: float, material: Material, into: ArrayMesh = null) -> ArrayMesh:
 	var surface := SurfaceTool.new()
@@ -451,32 +387,35 @@ func _triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, normals
 		surface.add_vertex(points[i])
 
 
-func _material(material_name: StringName) -> StandardMaterial3D:
+func _material(material_name: StringName) -> Material:
 	if _materials.has(material_name):
 		return _materials[material_name]
-	var material := StandardMaterial3D.new()
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var material: Material
 	match material_name:
-		&"walnut":
-			material.albedo_color = Color(0.42, 0.24, 0.12)
-			material.roughness = 0.5
-		&"leather":
-			material.albedo_color = Color(0.36, 0.08, 0.06)
-			material.roughness = 0.7
-		&"brass":
-			material.albedo_color = Color(0.8, 0.6, 0.27)
-			material.metallic = 0.6
-			material.roughness = 0.35
+		&"placeholder":
+			# A grey checker, the usual look of placeholder geometry.
+			var checker := ShaderMaterial.new()
+			checker.shader = PlaceholderShader
+			checker.set_shader_parameter(&"color_a", Color(0.34, 0.34, 0.36))
+			checker.set_shader_parameter(&"color_b", Color(0.42, 0.42, 0.44))
+			checker.set_shader_parameter(&"square_size", 0.1)
+			checker.set_shader_parameter(&"roughness", 0.8)
+			material = checker
+		&"rail":
+			# Plain, so the ship's lockout glow can copy it.
+			var plain := StandardMaterial3D.new()
+			plain.albedo_color = Color(0.55, 0.55, 0.57)
+			material = plain
 		&"face":
-			# Unlit, so the lamp doesn't wash out the readings.
-			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			material.albedo_color = Color(0.02, 0.07, 0.04)
-		&"antler":
-			material.albedo_color = Color(0.86, 0.8, 0.68)
-			material.roughness = 0.8
+			var face := StandardMaterial3D.new()
+			face.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			face.albedo_color = Color(0.06, 0.06, 0.06)
+			material = face
 		&"cell_on", &"cell_warning", &"cell_off":
-			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			var colors := {&"cell_on": AMBER, &"cell_warning": WARNING, &"cell_off": AMBER_DIM}
-			material.albedo_color = colors[material_name]
+			var cell := StandardMaterial3D.new()
+			cell.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			var colors := {&"cell_on": LIT, &"cell_warning": WARNING, &"cell_off": UNLIT}
+			cell.albedo_color = colors[material_name]
+			material = cell
 	_materials[material_name] = material
 	return material

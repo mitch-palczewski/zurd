@@ -95,6 +95,8 @@ func test_masses_merge_and_matching_objects_combine() -> void:
 	var second := await _make_mass(AREA + Vector3(0.0, 0.0, 20.0), SLAB, THIRD)
 	var first_slab := _piece_of(first, SLAB)
 	var second_slab := _piece_of(second, SLAB)
+	first.bites_taken = 1
+	second.bites_taken = 2
 	var merged := watch(EventBus.masses_merged)
 	var combined := watch(EventBus.objects_combined)
 	first.body_shape_entered.emit(second.get_rid(), second, _shape_index(second, second_slab), _shape_index(first, first_slab))
@@ -106,6 +108,7 @@ func test_masses_merge_and_matching_objects_combine() -> void:
 	check_equal(first.pieces.size(), 3, "so there's one slab piece")
 	check_equal(first_slab.parts.count(), 2, "holding both slabs")
 	check(first_slab.neighbors.has(_piece_of(first, THIRD)), "it takes over the absorbed slab's links")
+	check_equal(first.bites_taken, 3, "and adds the absorbed mass's Zurd bites to its own")
 
 
 func test_growth_breaks_off_only_newly_overlapped_neighbours() -> void:
@@ -187,6 +190,7 @@ func test_bites_on_a_fused_object() -> void:
 		check_equal(mass.get_part_count(), left + 1, "the mass count drops with it")
 		check_equal(slab.neighbors.keys(), links, "the fused object keeps its links")
 	check(eaten.size() == 2 and eaten[0][1] == slab and eaten[0][2] == mass, "object_eaten names the fused object and its mass")
+	check_equal(mass.bites_taken, 2, "the mass counts the bites taken out of it")
 
 	EventBus.eat_requested.emit(eater, slab)
 	await wait_physics(2)

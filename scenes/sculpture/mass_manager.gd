@@ -496,6 +496,7 @@ func _merge(keep: SculptureMass, absorb: SculptureMass, a: MassPiece, b: MassPie
 
 	var absorbed_count := absorb.get_part_count()
 	keep.has_launched_object = keep.has_launched_object or absorb.has_launched_object
+	keep.bites_taken += absorb.bites_taken
 	for piece in absorb.pieces.duplicate():
 		keep.adopt_piece(piece)
 		# Reparenting takes the piece out of the tree, which drops it from the tracker.
@@ -664,6 +665,7 @@ func _get_scene_path(obj: Node) -> String:
 ## step and keeps its links, or the whole object, which may drop its dependents.
 func _bite_piece(piece: MassPiece, eater: Node3D) -> void:
 	var mass := piece.mass
+	mass.bites_taken += 1
 	EventBus.object_eaten.emit(eater, piece, mass)
 	if piece.parts.count() > 1:
 		var old_size := piece.parts.get_size()

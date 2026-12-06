@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
 
 ## The cockpit's interior (plan 2026-12-05-ship-interior): it's under the cockpit's leaning
-## `Interior`, its brass rail shows the lockout, and its gauges follow the game: the stamina bar the
+## `Interior`, its rail shows the lockout, and its gauges follow the game: the stamina bar the
 ## launch stamina meter (all red while locked out), the round gauge the round (or "free flight"
 ## without one), and the Threat pips the Threat Level. The world has no terrain; the ship hovers at
 ## 100 m.
@@ -20,7 +20,7 @@ func after_each() -> void:
 func test_it_sits_in_the_leaning_cockpit_and_holds_the_lockout_rail() -> void:
 	await _setup()
 	check(interior != null and interior.get_parent().name == &"Interior", "the interior is under the cockpit's leaning Interior")
-	check(ship.stamina.lockout_mesh == interior.rail and interior.rail.mesh != null, "its brass rail, built, shows the lockout")
+	check(ship.stamina.lockout_mesh == interior.rail and interior.rail.mesh != null, "its rail, built, shows the lockout")
 	check(not ship.has_node(^"Cockpit/Interior/ShipBottom"), "the old beige ring is gone")
 	check_equal(interior.stamina_cells.size(), interior.stamina_segments, "the stamina gauge has its cells")
 	check_equal(interior.threat_pips.size(), 5, "and the Threat gauge five pips")
@@ -59,7 +59,10 @@ func test_the_round_gauge_shows_the_round() -> void:
 	await wait_frames(2)
 	var keeper := world.find_child("RoundKeeper", true, false)
 	check_equal(interior.clock_label.text, keeper.call(&"get_clock_text"), "a round shows its clock")
-	check_equal(interior.round_label.text, keeper.call(&"get_round_text"), "and its clouds, next size and Zurds")
+	check_equal(interior.round_label.text, "clouds 0  ·  next 5", "and its clouds and next size")
+	check(not interior.round_label.text.contains("Zurds"), "but not the Zurds' level (the Threat gauge shows it)")
+	var title := interior.find_child("StaminaGauge", true, false).find_child("Title", true, false) as Label3D
+	check_equal(title.text, "STAMINA", "the stamina gauge is titled STAMINA")
 
 
 func test_the_threat_pips_follow_the_threat_level() -> void:
