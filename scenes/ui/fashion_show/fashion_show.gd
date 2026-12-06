@@ -26,15 +26,15 @@ const CLOUD_MATERIAL := preload("res://assets/materials/sculpture_cloud.tres")
 
 @export_group("Timing")
 ## Seconds the carousel takes to bring the next cloud to the front.
-@export var carousel_time: float = 1.5
+@export var carousel_time: float = 1.0
 ## Seconds each cloud poses at the front, its burst included.
-@export var pose_time: float = 8.0
+@export var pose_time: float = 4.0
 ## Seconds of the pose its burst into the cloud look takes, at the end of its first pose.
-@export var burst_time: float = 2.0
+@export var burst_time: float = 1.5
 ## Seconds of the finale, the camera's pull back included.
-@export var finale_time: float = 12.0
+@export var finale_time: float = 8.0
 ## Seconds the camera takes to pull back for the finale.
-@export var finale_pull_time: float = 3.0
+@export var finale_pull_time: float = 2.0
 ## With no input for this long, the show asks to leave for the menu. 0 never does.
 @export var idle_return_time: float = 180.0
 

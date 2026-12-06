@@ -120,7 +120,7 @@ func test_round_choices_sit_above_the_world_buttons() -> void:
 	check_equal(sizes.get_item_text(sizes.selected), "Progression", "so does the cloud size")
 	check_equal(lengths.get_item_text(lengths.selected), "10 min", "and a round lasts 10 minutes")
 	check_equal(zurds.item_count, 5, "Progression and the four levels are offered")
-	check_equal(lengths.item_count, 3, "5, 10 and 15 minutes are offered")
+	check_equal(lengths.item_count, 4, "2, 5, 10 and 15 minutes are offered")
 	var first_world := _find_button(menu, (menu.get(&"scenes") as Array)[0].label)
 	if check(first_world != null, "set-up: the first world's button"):
 		var rows := [zurds.get_parent(), sizes.get_parent(), lengths.get_parent()]

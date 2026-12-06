@@ -32,7 +32,7 @@ const ZURD_CHOICES := {PROGRESSION: "Progression", PEACEFUL: "Peaceful", EASY: "
 ## The fixed cloud sizes offered, in parts. 0 (Progression) is offered too.
 const CLOUD_SIZES: Array[int] = [5, 10, 15, 25, 40, 60, 80, 100]
 ## The round lengths offered, in minutes.
-const ROUND_MINUTES: Array[int] = [5, 10, 15]
+const ROUND_MINUTES: Array[int] = [2, 5, 10, 15]
 const DEFAULT_ROUND_MINUTES := 10
 
 const _SETTINGS := {

@@ -23,6 +23,9 @@ Status: approved and built 2026-12-05, not yet committed.
 - **Clouds formed in the last moments** may lack ridges and puffs on stage: `CloudSky` works them out
   in its `_process`, which the paused game stops.
 - **`restart()`** on the show, so tests can shorten the timings and start over.
+- **Faster after the first look (2026-12-06, asked by the user):** each cloud now poses 4 s (its
+  burst in the last 1.5 s) and the carousel turns in 1 s, about 5 s a cloud instead of 9.5; the
+  finale is 8 s (pull back 2 s). A 2-minute round length was added to the menu to test it quickly.
 
 ## Goal
 
