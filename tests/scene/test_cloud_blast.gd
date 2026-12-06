@@ -3,7 +3,7 @@ extends "res://tests/test_case.gd"
 ## A new cloud's blast (plans 2026-11-23-cloud-blast, 2026-11-24-gentle-cloud-blast): every Zurd near
 ## the ship is knocked away like a swat, drifts off dazed for a while, then shrinks away (plan
 ## 2026-11-25-knockback-flash-and-space-trash), the
-## Threat Level drops to 0, nothing else is cleared, and no Zurds come during the calm that follows;
+## Threat Level drops to 0, nothing else is cleared, and no new threats come during the calm that follows, though missing Grazers and Shadows return;
 ## then the cast is topped up out of view. The world has no terrain. The ship hovers at 100 m.
 
 const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
@@ -179,7 +179,7 @@ func test_a_hostile_grazer_is_thrown_out() -> void:
 	check(grazer.is_expelled(), "a Hostile Grazer leaves like the others")
 
 
-func test_missing_grazers_return_during_the_calm_out_of_view() -> void:
+func test_missing_grazers_and_shadows_return_during_the_calm_out_of_view() -> void:
 	director.spawn_at_start = true
 	director.grazer_count = 4
 	director.pack_count = 2
@@ -196,6 +196,7 @@ func test_missing_grazers_return_during_the_calm_out_of_view() -> void:
 	director.blast_calm_time = 5.0
 	director.grazer_return_delay = 0.5
 	director.grazer_return_interval = 0.5
+	director.shadow_return_delay = 2.5
 	var before := director.get_zurds()
 	director.cloud_blast()
 	await wait_seconds(0.3)
@@ -211,8 +212,18 @@ func test_missing_grazers_return_during_the_calm_out_of_view() -> void:
 		if not before.has(zurd):
 			hidden = hidden and zurd.pack_index >= 0 and not camera.is_position_in_frustum(zurd.global_position)
 	check(hidden, "each returns out of view, in a pack")
-	check(director.is_post_blast_calm() and director.get_zurds_with_role(director.shadow_role).is_empty(),
-			"the Shadow still waits for the calm to end")
+	check(director.is_post_blast_calm() and director.get_zurds_with_role(director.shadow_role).size() == director.shadow_count - 1,
+			"the Shadow waits for its own delay")
+	var returned := await wait_until(func() -> bool:
+		return director.get_zurds_with_role(director.shadow_role).size() == director.shadow_count, 1.5)
+	check(returned and director.is_post_blast_calm(), "then the missing Shadow returns, while the calm is still on")
+	var shadow_hidden := true
+	for zurd in director.get_zurds_with_role(director.shadow_role):
+		if not before.has(zurd):
+			shadow_hidden = shadow_hidden and not camera.is_position_in_frustum(zurd.global_position)
+	check(shadow_hidden, "out of view")
+	await wait_seconds(1.5)
+	check_equal(director.get_zurds_with_role(director.shadow_role).size(), director.shadow_count, "and no more than the cast")
 
 
 func test_the_blast_resets_the_threat_and_nothing_else() -> void:

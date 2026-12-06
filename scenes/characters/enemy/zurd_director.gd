@@ -136,15 +136,19 @@ class GrazerPack:
 ## 2026-11-23-cloud-blast, 2026-11-24-gentle-cloud-blast). Zurds within this distance of the ship are
 ## blasted; those farther away are left alone.
 @export var blast_radius: float = 300.0
-## Seconds with no new threats after a blast. A world that spawns its cast at start then tops it up.
-@export var blast_calm_time: float = 30.0
+## Seconds with no new threats after a blast (30 until the 2026-12-06 playtest: the world went quiet too long).
+## A world that spawns its cast at start then tops it up.
+@export var blast_calm_time: float = 10.0
 ## Seconds after a blast before missing Grazers start to return during the calm (plan
 ## 2026-11-24-never-alone-grazers), near the ship ([member pursuit_spawn_distance]) and out of view,
 ## joining the neighbour pack (plan 2026-12-05-dispatch-and-respawn). Calm Grazers ride out the blast;
 ## the others leave.
 @export var grazer_return_delay: float = 5.0
-## Seconds between returning Grazers.
+## Seconds between returning Grazers, and between returning Shadows.
 @export var grazer_return_interval: float = 2.0
+## Seconds after a blast before missing Shadows start to return during the calm, near the ship and out
+## of view, each flying to its spot (plan 2026-12-06-shorter-blast-calm).
+@export var shadow_return_delay: float = 5.0
 ## How far from the ship (min, max) the neighbour pack appears when it catches up.
 @export var grazer_return_distance: Vector2 = Vector2(200.0, 350.0)
 
@@ -191,6 +195,7 @@ var _spawn_check_shape: SphereShape3D
 ## Seconds left of the calm after a cloud's blast, and until the next Grazer returns during it.
 var _calm_left: float = 0.0
 var _grazer_return_left: float = 0.0
+var _shadow_return_left: float = 0.0
 ## Replacements on their way for dispatched Zurds: each {"role": ZurdRole, "left": seconds}.
 var _respawns: Array[Dictionary] = []
 
@@ -217,7 +222,7 @@ func _physics_process(delta: float) -> void:
 	_update_respawns(delta)
 	if _calm_left > 0.0:
 		_calm_left -= delta
-		_return_grazers(delta)
+		_return_missing(delta)
 		if _calm_left <= 0.0:
 			_end_calm()
 		return
@@ -230,7 +235,8 @@ func _physics_process(delta: float) -> void:
 ## to grazing; the rest drift off and despawn gradually out of view. The Threat Level drops to 0, which
 ## calms every Hostile Zurd left, and no new threats come for [member blast_calm_time], though missing
 ## Grazers start to return after [member grazer_return_delay]. Distant Zurds, loose objects and
-## sculptures are left alone. A blast during the calm restarts it.
+## sculptures are left alone. Missing Shadows return after [member shadow_return_delay]. A blast during
+## the calm restarts it.
 func cloud_blast() -> void:
 	var ship := _get_ship()
 	var from := ship.global_position if ship else Vector3.ZERO
@@ -243,6 +249,7 @@ func cloud_blast() -> void:
 			zurd.expel(from)
 	_drop_stale_claims()
 	_grazer_return_left = grazer_return_delay
+	_shadow_return_left = shadow_return_delay
 	if threat:
 		threat.reset()
 		_wave_left = pursuit_first_wave_delay
@@ -257,8 +264,12 @@ func cloud_blast() -> void:
 ## During the calm, from [member grazer_return_delay] after the blast, one missing Grazer every
 ## [member grazer_return_interval] returns near the ship, out of view, and joins the neighbour pack
 ## (or the nearest pack once that's full). Grazers already waiting to respawn count as on their way.
-func _return_grazers(delta: float) -> void:
-	if not spawn_at_start or _packs.is_empty():
+## Missing Shadows return the same way from [member shadow_return_delay] after it.
+func _return_missing(delta: float) -> void:
+	if not spawn_at_start:
+		return
+	_return_shadows(delta)
+	if _packs.is_empty():
 		return
 	_grazer_return_left -= delta
 	if _grazer_return_left > 0.0:
@@ -273,6 +284,20 @@ func _return_grazers(delta: float) -> void:
 	var grazer := spawn_zurd(at, grazer_role)
 	if grazer:
 		_join_pack_near_ship(grazer, at)
+
+
+## During the calm, one missing Shadow every [member grazer_return_interval], from
+## [member shadow_return_delay] after the blast: near the ship, out of view, flying to its spot.
+func _return_shadows(delta: float) -> void:
+	_shadow_return_left -= delta
+	if _shadow_return_left > 0.0:
+		return
+	_shadow_return_left = grazer_return_interval
+	if get_zurds_with_role(shadow_role).size() + get_respawns_due(shadow_role) >= shadow_count:
+		return
+	var at := find_pursuit_spawn()
+	if at.is_finite():
+		spawn_zurd(at, shadow_role)
 
 
 ## Calms every Hostile Zurd (plan 2026-12-05-dispatch-and-respawn): the Threat Level is back at 0.
