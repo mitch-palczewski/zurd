@@ -21,6 +21,7 @@ const ACTIONS: Array[StringName] = [
 	&"launch_station_prev",
 	&"launch_station_fire",
 	&"launch_station_next",
+	&"progress_screen",
 ]
 
 const STANDARD_GAMEPAD := &"standard_gamepad"
@@ -59,6 +60,8 @@ static func create_built_in() -> Array[ControllerProfile]:
 		# X launches: the launch station is the one launch (plan 2026-12-01-pre-merge-prune).
 		&"launch_station_fire": [button(JOY_BUTTON_X)],
 		&"launch_station_next": [button(JOY_BUTTON_RIGHT_SHOULDER)],
+		# Select opens the progress overlay (plan 2026-12-06-progress-screen).
+		&"progress_screen": [button(JOY_BUTTON_BACK)],
 	}
 	return [
 		ControllerProfile.new(STANDARD_GAMEPAD, "Standard gamepad", standard_bindings),

@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" uid="uid://rcmqxnrsmabn" path="res://scenes/world/game_systems.tscn" id="3_gsyst"]
 [ext_resource type="PackedScene" uid="uid://cn1wrcmxj2k1a" path="res://scenes/input/input.tscn" id="4_input"]
 [ext_resource type="PackedScene" uid="uid://catisab22bqfg" path="res://scenes/characters/player/player_ship.tscn" id="5_oh0aj"]
+[ext_resource type="PackedScene" path="res://scenes/ui/progress_overlay/progress_overlay.tscn" id="6_povl"]
 
 [node name="BaseWorld" type="Node3D" unique_id=1406931788]
 script = ExtResource("1_simjs")
@@ -28,3 +29,6 @@ script = ExtResource("1_simjs")
 [node name="Masses" type="Node3D" parent="Actors" unique_id=51092563]
 
 [node name="Projectiles" type="Node3D" parent="Actors" unique_id=589341416]
+
+[node name="ProgressOverlay" parent="." node_paths=PackedStringArray("cloud_sky") instance=ExtResource("6_povl")]
+cloud_sky = NodePath("../GameSystems/CloudSky")

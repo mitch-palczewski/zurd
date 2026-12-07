@@ -27,6 +27,7 @@ func test_the_8bitdo_arcade_stick_layout() -> void:
 	check_equal(bindings[&"launch_station_prev"], [button.call(JOY_BUTTON_LEFT_SHOULDER)], "LB steps down")
 	check_equal(bindings[&"ship_strafe_left"], [trigger.call(JOY_AXIS_TRIGGER_RIGHT)], "RT strafes left")
 	check_equal(bindings[&"ship_strafe_right"], [trigger.call(JOY_AXIS_TRIGGER_LEFT)], "LT strafes right")
+	check_equal(bindings[&"progress_screen"], [button.call(JOY_BUTTON_BACK)], "Select opens the progress overlay")
 
 
 func test_saved_profile_loads_back_the_same() -> void:

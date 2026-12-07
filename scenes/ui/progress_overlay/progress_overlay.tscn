@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/progress_overlay/progress_overlay.gd" id="1_povl"]
+
+[node name="ProgressOverlay" type="CanvasLayer"]
+script = ExtResource("1_povl")

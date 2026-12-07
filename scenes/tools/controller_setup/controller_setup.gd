@@ -26,6 +26,7 @@ const STEPS := [
 	[&"launch_station_prev", "Station previous", "Press the launch station's PREVIOUS button (small, left)."],
 	[&"launch_station_fire", "Station launch", "Press the launch station's big LAUNCH button."],
 	[&"launch_station_next", "Station next", "Press the launch station's NEXT button (small, right)."],
+	[&"progress_screen", "Progress", "Press the button that should open the PROGRESS overlay (Select)."],
 ]
 
 enum State {

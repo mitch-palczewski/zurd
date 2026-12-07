@@ -151,6 +151,8 @@ func form_cloud_near(point: Vector3, ahead: Vector3) -> SculptureMass:
 	if nearest == null:
 		nearest = _make_cheat_sculpture(ahead)
 	if nearest:
+		# A cheat cloud isn't an accomplishment: the progress overlay's log skips it.
+		nearest.set_meta(CloudLog.DEV_CLOUD_META, true)
 		nearest.force_cloud()
 	return nearest
 
