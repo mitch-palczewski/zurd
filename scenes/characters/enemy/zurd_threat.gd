@@ -13,9 +13,9 @@ var level_scores: Array[float] = [0.0, 15.0, 35.0, 60.0, 90.0, 125.0]
 ## The most Pursuit Zurds at each level.
 var pursuit_caps: Array[int] = [0, 1, 1, 2, 3, 4]
 ## Seconds between waves at each level.
-var wave_intervals: Array[float] = [0.0, 30.0, 25.0, 20.0, 16.0, 13.0]
+var wave_intervals: Array[float] = [0.0, 30.0, 25.0, 21.0, 18.0, 16.0]
 ## Pursuit Zurds per wave at each level.
-var wave_sizes: Array[int] = [0, 1, 1, 1, 2, 2]
+var wave_sizes: Array[int] = [0, 1, 1, 1, 1, 1]
 
 var max_score: float = 150.0
 ## Added when a Zurd sees the ship launch (once per launch).

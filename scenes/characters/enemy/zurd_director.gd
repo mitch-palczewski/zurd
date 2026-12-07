@@ -128,6 +128,9 @@ class GrazerPack:
 @export var pursuit_first_wave_delay: float = 2.0
 ## Seconds before trying again when a wave found no safe spot.
 @export var pursuit_retry_time: float = 1.0
+## Seconds after a Pursuit Zurd is dispatched before the next wave may come, whatever the wave clock
+## or a rising level says (plan 2026-12-07-slower-pursuit-refills). Each dispatch restarts it.
+@export var pursuit_dispatch_wait: float = 18.0
 ## How far from the ship a leaving Pursuit Zurd must be, out of view, before it despawns.
 @export var pursuit_leave_distance: float = 400.0
 
@@ -191,6 +194,8 @@ var clouds_made: int = 0
 var threat: ZurdThreat
 var _reported_threat: int = 0
 var _wave_left: float = 0.0
+## Seconds until a wave may come after a Pursuit Zurd was dispatched ([member pursuit_dispatch_wait]).
+var _dispatch_wait_left: float = 0.0
 var _spawn_check_shape: SphereShape3D
 ## Seconds left of the calm after a cloud's blast, and until the next Grazer returns during it.
 var _calm_left: float = 0.0
@@ -253,6 +258,7 @@ func cloud_blast() -> void:
 	if threat:
 		threat.reset()
 		_wave_left = pursuit_first_wave_delay
+		_dispatch_wait_left = 0.0
 		if _reported_threat != 0:
 			_reported_threat = 0
 			EventBus.threat_level_changed.emit(0)
@@ -309,12 +315,16 @@ func calm_hostiles() -> void:
 
 
 ## A Grazer or Shadow was dispatched (its last swat): it adds to the Threat, and a replacement is
-## due after [member respawn_delay]. Pursuit Zurds aren't replaced: the Threat's waves send them.
+## due after [member respawn_delay]. Pursuit Zurds aren't replaced: the Threat's waves send them, and
+## none comes for [member pursuit_dispatch_wait].
 func _on_zurd_dispatched(zurd: Node3D) -> void:
 	if threat:
 		_provoke(threat.dispatch_score)
 	var dispatched := zurd as Zurd
-	if dispatched == null or dispatched.is_pursuit() or dispatched.role == null:
+	if dispatched and dispatched.is_pursuit():
+		_dispatch_wait_left = pursuit_dispatch_wait
+		return
+	if dispatched == null or dispatched.role == null:
 		return
 	if dispatched.role.home == ZurdRole.Home.SHIP or dispatched.role.home == ZurdRole.Home.PACK:
 		_respawns.append({"role": dispatched.role, "left": respawn_delay})
@@ -505,7 +515,7 @@ func spawn_pursuit() -> Zurd:
 
 
 ## Advances the Threat Level, sends away the Pursuit Zurds beyond its cap (the farthest first) and
-## sends the next wave when it's due. When the level drains to 0, every Hostile Zurd calms.
+## sends the next wave when it's due and no dispatch wait holds it back. When the level drains to 0, every Hostile Zurd calms.
 func _update_threat(delta: float) -> void:
 	threat.update(delta)
 	if threat.level != _reported_threat:
@@ -522,9 +532,11 @@ func _update_threat(delta: float) -> void:
 		return
 	if threat.level == 0:
 		_wave_left = pursuit_first_wave_delay
+		_dispatch_wait_left = 0.0
 		return
 	_wave_left -= delta
-	if _wave_left > 0.0:
+	_dispatch_wait_left = maxf(_dispatch_wait_left - delta, 0.0)
+	if _wave_left > 0.0 or _dispatch_wait_left > 0.0:
 		return
 	var wanted := mini(threat.get_wave_size(), cap - pursuers.size())
 	var spawned := 0

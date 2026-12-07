@@ -131,6 +131,30 @@ func test_a_dispatched_pursuit_zurd_is_gone_for_good() -> void:
 	check(await wait_until_freed(pursuer, 15.0), "it despawns")
 
 
+func test_dispatching_a_pursuit_zurd_holds_back_the_next_wave() -> void:
+	# Plan 2026-12-07-slower-pursuit-refills: a dispatch buys a breather, whatever the wave clock says.
+	await _setup()
+	var threat := director.threat
+	threat.quiet_time = 1000.0
+	threat.wave_intervals[1] = 0.1
+	director.pursuit_first_wave_delay = 0.0
+	director.pursuit_dispatch_wait = 1.5
+	threat.add(threat.level_scores[1])
+	var pursuer := director.spawn_zurd(ship.global_position + Vector3(100.0, 0.0, 0.0), director.pursuit_role)
+	await wait_physics(2)
+	check_equal(director.get_pursuit_zurds().size(), 1, "set-up: one pursuer fills the cap")
+	pursuer.dispatch_swats = 1
+	pursuer.take_swat(Vector3.RIGHT)
+	check(pursuer.is_dispatched(), "set-up: it is dispatched")
+	var most := 0
+	for frame in 72:
+		await get_tree().physics_frame
+		most = maxi(most, director.get_pursuit_zurds().size())
+	check_equal(most, 0, "no wave comes during the wait, though the wave clock is due")
+	var refilled := await wait_until(func() -> bool: return director.get_pursuit_zurds().size() == 1, 5.0)
+	check(refilled, "after the wait the next wave comes")
+
+
 func test_extra_pursuit_zurds_leave_when_the_level_falls() -> void:
 	await _setup()
 	var threat := director.threat
