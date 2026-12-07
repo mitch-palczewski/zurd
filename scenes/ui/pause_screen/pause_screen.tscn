@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/pause_screen/pause_screen.gd" id="1_paus"]
+
+[node name="PauseScreen" type="CanvasLayer"]
+script = ExtResource("1_paus")

@@ -18,6 +18,8 @@ const DEFAULT_CLOUD_MATERIAL := preload("res://assets/materials/sculpture_cloud.
 
 ## Puffs, ridges and their materials come from here, as in the sky (the world's CloudSky).
 @export var cloud_sky: CloudSky
+## The pause screen; the progress button does nothing while it's open (plan 2026-12-07-pause-screen).
+@export var pause_screen: PauseScreen
 ## Clouds in view at once.
 @export_range(1, 9) var visible_count: int = 5
 ## How fast the selected cloud turns (radians per second).
@@ -68,7 +70,7 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed(OPEN_ACTION):
 		if _open:
 			close()
-		else:
+		elif not (pause_screen and pause_screen.is_open()):
 			open()
 		return
 	if not _open:

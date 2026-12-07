@@ -258,10 +258,12 @@ func _update_float(delta: float) -> void:
 ## Every control that counts as someone playing: each action a controller can drive
 ## ([constant ControllerProfile.ACTIONS], from keys and buttons alike) and the mouse swat. Any of them
 ## ends the idle float. Built from the controller actions, so a new control can't be missed. The
-## progress overlay's button isn't one: it pauses the game instead (plan 2026-12-06-progress-screen).
+## progress overlay's and the pause screen's buttons aren't: they pause the game instead (plans
+## 2026-12-06-progress-screen, 2026-12-07-pause-screen).
 static func get_controls() -> Array[StringName]:
 	var controls: Array[StringName] = ControllerProfile.ACTIONS.duplicate()
 	controls.erase(ProgressOverlay.OPEN_ACTION)
+	controls.erase(PauseScreen.PAUSE_ACTION)
 	controls.append(MOUSE_SWAT)
 	return controls
 

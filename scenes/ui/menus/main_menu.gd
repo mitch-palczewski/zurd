@@ -11,6 +11,7 @@ const CONTROL_LINES := [
 	["choose object (hold to lock it)", &"launch_station_prev", &"launch_station_next"],
 	["swat zurd (at cursor / straight ahead)", &"ship_swat", &"ship_swat_ahead"],
 	["show clouds made (pauses)", &"progress_screen"],
+	["pause", &"pause"],
 	["show frame rate", &"toggle_fps"],
 ]
 
