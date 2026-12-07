@@ -32,6 +32,43 @@ func test_progression_by_default_and_normal_neutral() -> void:
 			check_equal(normal.get(property["name"]), neutral.get(property["name"]), "Normal's %s is neutral" % property["name"])
 
 
+func test_part_way_between_two_levels() -> void:
+	var peaceful := Difficulty.settings_for(Difficulty.PEACEFUL)
+	var easy := Difficulty.settings_for(Difficulty.EASY)
+	var names: Array[String] = []
+	for property in DifficultyLevel.new().get_property_list():
+		if property["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			names.append(property["name"])
+	var start := DifficultyLevel.blend(peaceful, easy, 0.0)
+	var end := DifficultyLevel.blend(peaceful, easy, 1.0)
+	for property_name in names:
+		check_equal(start.get(property_name), peaceful.get(property_name), "at 0 a blend has the first level's %s" % property_name)
+		check_equal(end.get(property_name), easy.get(property_name), "at 1 the second's %s" % property_name)
+	var half := DifficultyLevel.blend(peaceful, easy, 0.5)
+	check_near(half.anger_gain, 0.3, 0.0001, "halfway, multipliers are halfway (anger gain)")
+	check_near(half.grazer_count_scale, 0.875, 0.0001, "(the Grazer count)")
+	check_equal(half.max_threat_level, 1, "whole numbers step only once covered: halfway from Threat 0 to 3 is 1")
+	check_equal(DifficultyLevel.blend(peaceful, easy, 2.0 / 3.0).max_threat_level, 2, "two thirds of the way, 2")
+	var normal := Difficulty.settings_for(Difficulty.NORMAL)
+	var hard := Difficulty.settings_for(Difficulty.HARD)
+	var nearly := DifficultyLevel.blend(normal, hard, 0.9)
+	check(nearly.extra_pursuit_zurds == normal.extra_pursuit_zurds and nearly.bold_swats_bonus == normal.bold_swats_bonus, "a step of one arrives with the level itself, not part-way")
+	check(DifficultyLevel.blend(easy, normal, 0.5).bold_swats_bonus == easy.bold_swats_bonus, "going up from a minus too")
+	check(half.zurds_turn_hostile and DifficultyLevel.blend(peaceful, easy, 0.01).zurds_turn_hostile, "Zurds may turn Hostile as soon as it's past Peaceful")
+	check_equal(half.level_name, "Peaceful+", "named after the first level, with a plus")
+
+
+func test_numbers_at_an_intensity() -> void:
+	var order := [Difficulty.PEACEFUL, Difficulty.EASY, Difficulty.NORMAL, Difficulty.HARD]
+	for i in order.size():
+		check(Difficulty.settings_at(i) == Difficulty.settings_for(order[i]), "intensity %d is %s itself" % [i, order[i]])
+	check(Difficulty.settings_at(-1.0) == Difficulty.settings_for(Difficulty.PEACEFUL), "below 0 is Peaceful")
+	check(Difficulty.settings_at(7.0) == Difficulty.settings_for(Difficulty.HARD), "past 3 is Hard")
+	var between := Difficulty.settings_at(1.5)
+	check_near(between.anger_gain, 0.8, 0.0001, "1.5 is halfway from Easy to Normal")
+	check_equal(between.level_name, "Easy+", "and named so")
+
+
 func test_a_choice_holds_until_it_is_changed() -> void:
 	var changes := watch(Difficulty.level_changed)
 	Difficulty.set_level(Difficulty.HARD)

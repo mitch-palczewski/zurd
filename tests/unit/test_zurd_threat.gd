@@ -17,6 +17,17 @@ func test_the_score_sets_the_level_at_once() -> void:
 	check_equal(threat.level, ZurdThreat.MAX_LEVEL, "at the top level")
 
 
+func test_a_cut_keeps_part_of_the_score() -> void:
+	var threat := ZurdThreat.new()
+	threat.add(threat.level_scores[3] + 10.0)
+	check_equal(threat.level, 3, "set-up: level 3")
+	threat.cut(0.5)
+	check_near(threat.score, (threat.level_scores[3] + 10.0) * 0.5, 0.0001, "a cut keeps its share of the score")
+	check_equal(threat.level, threat.get_level_for(threat.score), "and the level drops to match at once")
+	threat.cut(0.0)
+	check(threat.score == 0.0 and threat.level == 0, "keeping nothing clears it")
+
+
 func test_the_score_drains_only_after_a_quiet_spell() -> void:
 	var threat := ZurdThreat.new()
 	threat.add(50.0)

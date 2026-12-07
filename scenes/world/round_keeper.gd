@@ -8,9 +8,11 @@ extends Node
 ##   game-over panel and [signal EventBus.round_ended] fires.
 ## - The cloud size: in Progression it starts at 5 and steps up as each cloud forms ([Progression]);
 ##   fixed, it holds all round. It's the [MassManager]'s cloud threshold.
-## - The Zurds' level: in Progression it starts Peaceful and steps up with the clouds made, each step
-##   landing once that cloud's blast calm is over ([method ZurdDirector.set_difficulty_after_calm]);
-##   fixed, it holds all round.
+## - The Zurds' level: in Progression it starts Peaceful and gets harder with the clouds made (plan
+##   claude/plans/2026-12-06-fluid-zurd-progression-plan.md): each cloud raises the Zurd
+##   [member intensity] a step at once ([method Progression.get_intensity]: Easy after the first,
+##   then 0.75 of a level per cloud to Hard at the fourth), the director taking that step's numbers
+##   ([method Difficulty.settings_at]). Fixed, it holds all round.
 ## The clock, clouds, next size and level show on the cockpit's round gauge ([ShipInterior]). Each
 ## cloud's stats are taken as it forms ([SculptureStats]); when the round ends, the [RoundHud] shows
 ## them in the fashion show (plan claude/plans/2026-12-05-sculpture-fashion-show-plan.md).
@@ -44,9 +46,12 @@ var is_over: bool = false
 ## True when the Zurds and the cloud size follow [Progression].
 var zurds_progress: bool = true
 var sizes_progress: bool = true
-## The Zurd level the round has reached (a `Difficulty` level name). In Progression, the director
-## may still be waiting for the blast's calm to take it.
+## The Zurd level the round has reached (a `Difficulty` level name). In Progression, the level the
+## clouds made have reached; the Zurds may still be gliding toward it, or part-way to the next.
 var level: StringName = &"normal"
+## In Progression, the Zurd intensity (0 Peaceful, 1 Easy, 2 Normal, 3 Hard, part-way in between;
+## see [method Progression.get_intensity]).
+var intensity: float = 0.0
 
 var _paused_by_round: bool = false
 
@@ -61,8 +66,10 @@ func _ready() -> void:
 	zurds_progress = Difficulty.is_progression()
 	sizes_progress = Difficulty.get_cloud_size() == 0
 	level = ProgressionTable.get_level(0) if zurds_progress else Difficulty.get_level()
+	if zurds_progress:
+		intensity = ProgressionTable.get_intensity(0)
 	if director:
-		director.set_difficulty(Difficulty.settings_for(level))
+		director.set_difficulty(Difficulty.settings_at(intensity) if zurds_progress else Difficulty.settings_for(level))
 	_apply_cloud_size()
 	EventBus.cloud_formed.connect(_on_cloud_formed)
 	if show_hud:
@@ -135,12 +142,26 @@ func _on_cloud_formed(mass: SculptureMass) -> void:
 	_apply_cloud_size()
 	if not zurds_progress:
 		return
-	var next := ProgressionTable.get_level(clouds_made)
-	if next == level:
+	level = ProgressionTable.get_level(clouds_made)
+	var next := ProgressionTable.get_intensity(clouds_made)
+	if is_equal_approx(next, intensity):
 		return
-	level = next
+	intensity = next
 	if director:
-		director.set_difficulty_after_calm(Difficulty.settings_for(level))
+		director.set_difficulty(Difficulty.settings_at(intensity))
+
+
+## The Zurds' difficulty for the testing HUD. In Progression, the intensity and where it is:
+## "1.50 (Easy → Normal)", "2.00 (Normal)". Fixed, the level's name.
+func get_intensity_text() -> String:
+	if not zurds_progress:
+		return get_level_name()
+	var steps: Array[StringName] = ProgressionTable.LEVELS
+	var low := mini(floori(intensity + 0.0001), steps.size() - 1)
+	var low_name: String = Difficulty.LEVELS.get(steps[low], "")
+	if intensity - low < 0.0001 or low == steps.size() - 1:
+		return "%.2f (%s)" % [intensity, low_name]
+	return "%.2f (%s → %s)" % [intensity, low_name, Difficulty.LEVELS.get(steps[low + 1], "")]
 
 
 func _apply_cloud_size() -> void:

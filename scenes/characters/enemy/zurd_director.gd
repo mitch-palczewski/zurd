@@ -119,8 +119,17 @@ class GrazerPack:
 ## 2026-11-23-cloud-blast, 2026-11-24-gentle-cloud-blast). Zurds within this distance of the ship are
 ## blasted; those farther away are left alone.
 @export var blast_radius: float = 300.0
-## Seconds with no new threats after a blast. A world that spawns its cast at start then tops it up.
+## Seconds with no new threats after a blast, at the most. A world that spawns its cast at start then
+## tops it up. A new cloud's calm grows with its size ([member blast_calm_sizes]); a blast called
+## directly ([method cloud_blast]) gets all of it.
 @export var blast_calm_time: float = 30.0
+## The cloud sizes (parts) between which a new cloud's calm grows from none to [member blast_calm_time]
+## (plan 2026-12-06-fluid-zurd-progression): small clouds come quickly and the Zurds carry on almost
+## at once; a big one earns the players a grace period.
+@export var blast_calm_sizes: Vector2i = Vector2i(5, 100)
+## How much of the Threat score a blast keeps (plan 2026-12-06-fluid-zurd-progression): half, so
+## pressure builds across clouds that come quickly. 0 clears it.
+@export_range(0.0, 1.0, 0.05) var blast_threat_keep: float = 0.5
 ## Seconds after a blast before missing Grazers start to return, out of view, during the calm (plan
 ## 2026-11-24-never-alone-grazers). Calm Grazers ride out the blast; the others leave.
 @export var grazer_return_delay: float = 5.0
@@ -209,11 +218,12 @@ func _physics_process(delta: float) -> void:
 
 ## A new cloud's blast (plans 2026-11-24-gentle-cloud-blast, 2026-11-24-never-alone-grazers): every
 ## Zurd within [member blast_radius] of the ship is knocked away, tumbling. Calm Grazers then go back
-## to grazing; the rest drift off and despawn gradually out of view. The Threat Level drops to 0, and
-## no new threats come for [member blast_calm_time], though missing Grazers start to return after
+## to grazing; the rest drift off and despawn gradually out of view. The Threat score is cut to
+## [member blast_threat_keep] of itself (half), the level following, and no new threats come for [member blast_calm_time], though missing Grazers start to return after
 ## [member grazer_return_delay]. Distant Zurds, loose objects and sculptures are left alone. A blast
-## during the calm restarts it.
-func cloud_blast() -> void:
+## during the calm restarts it. The calm lasts [param calm_time] seconds, or [member blast_calm_time]
+## when it's negative.
+func cloud_blast(calm_time: float = -1.0) -> void:
 	var ship := _get_ship()
 	var from := ship.global_position if ship else Vector3.ZERO
 	for zurd in get_zurds():
@@ -226,13 +236,23 @@ func cloud_blast() -> void:
 	_drop_stale_claims()
 	_grazer_return_left = grazer_return_delay
 	if threat:
-		threat.reset()
+		threat.cut(blast_threat_keep)
 		_wave_left = pursuit_first_wave_delay
-		if _reported_threat != 0:
-			_reported_threat = 0
-			EventBus.threat_level_changed.emit(0)
-	_calm_left = maxf(blast_calm_time, 0.001)
+		if _reported_threat != threat.level:
+			_reported_threat = threat.level
+			EventBus.threat_level_changed.emit(threat.level)
+	_calm_left = maxf(blast_calm_time if calm_time < 0.0 else calm_time, 0.001)
 	EventBus.cloud_blast.emit(from)
+
+
+## The calm after a new cloud of [param parts] objects: none up to the smaller of
+## [member blast_calm_sizes], growing evenly to [member blast_calm_time] at the larger and beyond.
+func get_blast_calm_time(parts: int) -> float:
+	var smallest := float(blast_calm_sizes.x)
+	var biggest := float(blast_calm_sizes.y)
+	if biggest <= smallest:
+		return blast_calm_time if parts >= blast_calm_sizes.x else 0.0
+	return blast_calm_time * clampf(inverse_lerp(smallest, biggest, float(parts)), 0.0, 1.0)
 
 
 ## During the calm, from [member grazer_return_delay] after the blast, one missing Grazer every
@@ -716,10 +736,11 @@ func _try_steal(obj: RigidBody3D, ship: Node3D) -> void:
 		thief.steal_object(obj)
 
 
-## A new cloud: its blast knocks the Zurds near the ship away ([method cloud_blast]).
-func _on_cloud_formed(_mass: SculptureMass) -> void:
+## A new cloud: its blast knocks the Zurds near the ship away ([method cloud_blast]), with a calm
+## that grows with the cloud's size ([method get_blast_calm_time]).
+func _on_cloud_formed(mass: SculptureMass) -> void:
 	clouds_made += 1
-	cloud_blast()
+	cloud_blast(get_blast_calm_time(mass.get_part_count()) if mass else -1.0)
 
 
 ## A claim counts while its Zurd is alive and still going after that target.

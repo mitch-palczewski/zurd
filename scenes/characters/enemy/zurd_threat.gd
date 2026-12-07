@@ -56,7 +56,16 @@ func add(amount: float) -> void:
 		_below = 0.0
 
 
-## Back to no threat at all, at once (a cloud's blast).
+## Keeps [param keep] of the score (a cloud's blast keeps half, plan
+## 2026-12-06-fluid-zurd-progression), and the level drops to match at once, with no hold.
+func cut(keep: float) -> void:
+	score = clampf(score * keep, 0.0, max_score)
+	level = get_level_for(score)
+	_quiet = 0.0
+	_below = 0.0
+
+
+## Back to no threat at all, at once.
 func reset() -> void:
 	score = 0.0
 	level = 0

@@ -91,6 +91,22 @@ static func settings_for(level: StringName) -> DifficultyLevel:
 	return _SETTINGS.get(level, _SETTINGS[NORMAL])
 
 
+## The numbers at Zurd intensity [param intensity] (plan 2026-12-06-fluid-zurd-progression; see
+## [method Progression.get_intensity]): a level's own resource at a whole number (0 Peaceful, 1 Easy,
+## 2 Normal, 3 Hard), else a blend of the two around it ([method DifficultyLevel.blend]).
+static func settings_at(intensity: float) -> DifficultyLevel:
+	var steps: Array[StringName] = preload("res://scripts/difficulty/progression.gd").LEVELS
+	var top := steps.size() - 1
+	var clamped := clampf(intensity, 0.0, float(top))
+	var low := mini(floori(clamped + 0.0001), top)
+	var share := clamped - low
+	if share <= 0.0001 or low == top:
+		return settings_for(steps[low])
+	if share >= 0.9999:
+		return settings_for(steps[low + 1])
+	return DifficultyLevel.blend(settings_for(steps[low]), settings_for(steps[low + 1]), share)
+
+
 ## The cloud size choice: 0 for Progression, or a fixed number of parts.
 func get_cloud_size() -> int:
 	return _cloud_size

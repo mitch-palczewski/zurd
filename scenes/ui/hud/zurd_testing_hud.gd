@@ -42,7 +42,7 @@ func _process(_delta: float) -> void:
 		role_counts.append("%s %d" % [role_name.to_lower(), roles[role_name]])
 
 	var lines := PackedStringArray([
-		"ZURDS (testing)   difficulty %s" % (_director.difficulty.level_name if _director.difficulty else "Normal"),
+		"ZURDS (testing)   difficulty %s" % _get_difficulty_text(),
 		"threat  %s %d/%d   score %d   pursuit %d/%d" % [
 			_bar(_director.get_threat_level() / float(ZurdThreat.MAX_LEVEL)),
 			_director.get_threat_level(), ZurdThreat.MAX_LEVEL, roundi(_director.get_threat_score()),
@@ -84,3 +84,12 @@ func _state(zurd: Zurd) -> String:
 	if zurd.is_calming:
 		return "calming"
 	return "HOSTILE" if zurd.is_hostile else "passive"
+
+
+## The world's Zurd difficulty: a running round's intensity in Progression ("1.50 (Easy → Normal)",
+## plan 2026-12-06-fluid-zurd-progression), else the director's level name.
+func _get_difficulty_text() -> String:
+	var keeper := get_tree().get_first_node_in_group(&"round_keeper")
+	if keeper:
+		return keeper.call(&"get_intensity_text")
+	return _director.difficulty.level_name if _director.difficulty else "Normal"

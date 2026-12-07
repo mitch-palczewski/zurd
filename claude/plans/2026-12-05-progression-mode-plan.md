@@ -16,6 +16,8 @@ Status: approved and built 2026-12-05, not yet committed.
   keeper off to keep its cloud size of 5.
 - **New scripts are referenced by path** (`preload`) where other code uses them, because the editor
   registers new class names only when it rescans.
+- **Later (2026-12-06):** the Zurds glide between levels instead of stepping
+  ([2026-12-06-fluid-zurd-progression-plan.md](2026-12-06-fluid-zurd-progression-plan.md)).
 - **Later (2026-12-05):** the placeholder game-over panel was replaced by the end-of-round fashion
   show ([2026-12-05-sculpture-fashion-show-plan.md](2026-12-05-sculpture-fashion-show-plan.md)).
 

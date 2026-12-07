@@ -5,9 +5,9 @@
 [resource]
 script = ExtResource("1_level")
 level_name = "Hard"
-anger_gain = 1.4
-threat_gain = 1.5
+anger_gain = 1.5
+threat_gain = 1.6
 extra_pursuit_zurds = 1
-grazer_count_scale = 1.25
-hostile_speed_scale = 1.15
+grazer_count_scale = 1.3
+hostile_speed_scale = 1.2
 bold_swats_bonus = 1

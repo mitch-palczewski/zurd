@@ -1,8 +1,9 @@
 extends "res://tests/test_case.gd"
 
 ## A round (plan 2026-12-05-progression-mode): in Progression the world starts with clouds of 5 and
-## Peaceful Zurds; each cloud steps the size up at once and the Zurds once its blast's calm is over,
-## reaching the Zurds already flying; fixed choices hold all round; the clock runs the round length
+## Peaceful Zurds; each cloud steps the size and the Zurds up at once (plan
+## 2026-12-06-fluid-zurd-progression: Easy after the first cloud, Hard after the fourth), the
+## Zurds already flying taking each step; fixed choices hold all round; the clock runs the round length
 ## and ends the round, pausing the game behind the fashion show. The world has no terrain; the
 ## ship hovers at 100 m.
 
@@ -36,9 +37,8 @@ func test_progression_starts_small_and_peaceful() -> void:
 	check(keeper.get_clock_text() == "%d:00" % Difficulty.DEFAULT_ROUND_MINUTES or keeper.get_clock_text() == "%d:59" % (Difficulty.DEFAULT_ROUND_MINUTES - 1), "and the clock (%s)" % keeper.get_clock_text())
 
 
-func test_a_cloud_steps_the_size_now_and_the_zurds_after_the_calm() -> void:
+func test_a_cloud_steps_the_size_and_the_zurds_up_at_once() -> void:
 	await _setup()
-	director.blast_calm_time = 0.5
 	# Far beyond the blast's reach, so it stays to take the new level.
 	var zurd := director.spawn_zurd(ship.global_position + Vector3(director.blast_radius + 300.0, 0.0, 0.0))
 	check(zurd.difficulty == Difficulty.settings_for(Difficulty.PEACEFUL), "set-up: a Peaceful Zurd")
@@ -46,13 +46,28 @@ func test_a_cloud_steps_the_size_now_and_the_zurds_after_the_calm() -> void:
 	await wait_frames(2)
 	check_equal(keeper.clouds_made, 1, "the cloud counts")
 	check_equal(manager.cloud_threshold_count, 10, "the next cloud takes 10 at once")
-	check(director.is_post_blast_calm(), "set-up: its blast's calm")
-	check(director.difficulty == Difficulty.settings_for(Difficulty.PEACEFUL), "the Zurds stay Peaceful during the calm")
-	check(director.get_pending_difficulty() == Difficulty.settings_for(Difficulty.EASY), "with Easy waiting")
-	var stepped := await wait_until(func() -> bool: return director.difficulty == Difficulty.settings_for(Difficulty.EASY), 3.0)
-	check(stepped, "once the calm is over the Zurds are Easy")
-	check(zurd.difficulty == Difficulty.settings_for(Difficulty.EASY), "the Zurd already flying too")
-	check_near(zurd.anger.temper, zurd.temperament.temper * Difficulty.settings_for(Difficulty.EASY).anger_gain, 0.0001, "its temper takes Easy's anger gain")
+	var easy := Difficulty.settings_for(Difficulty.EASY)
+	check(director.difficulty == easy, "and the Zurds are Easy at once")
+	check(zurd.difficulty == easy, "the Zurd already flying too")
+	check_near(zurd.anger.temper, zurd.temperament.temper * easy.anger_gain, 0.0001, "its temper takes Easy's anger gain")
+	check_equal(keeper.get_intensity_text(), "1.00 (Easy)", "the testing HUD's text")
+
+
+func test_each_cloud_is_a_step_part_way_between_levels() -> void:
+	await _setup()
+	var zurd := director.spawn_zurd(ship.global_position + Vector3(0.0, 0.0, -500.0))
+	check_equal(keeper.get_intensity_text(), "0.00 (Peaceful)", "set-up: Peaceful before any cloud")
+	keeper._on_cloud_formed(null)
+	keeper._on_cloud_formed(null)
+	check_near(keeper.intensity, 1.75, 0.0001, "a second cloud is three quarters of the way from Easy to Normal")
+	var part_way := director.difficulty
+	check_near(part_way.anger_gain, 0.9, 0.0001, "with the numbers three quarters of the way")
+	check(zurd.difficulty == part_way, "taken at once by the Zurd flying")
+	check_equal(keeper.get_intensity_text(), "1.75 (Easy → Normal)", "the testing HUD's text")
+	keeper._on_cloud_formed(null)
+	check_equal(keeper.get_intensity_text(), "2.50 (Normal → Hard)", "a third is halfway from Normal to Hard")
+	keeper._on_cloud_formed(null)
+	check(director.difficulty == Difficulty.settings_for(Difficulty.HARD), "and a fourth is exactly Hard")
 
 
 func test_the_steps_follow_the_table_to_hard() -> void:
@@ -64,10 +79,10 @@ func test_the_steps_follow_the_table_to_hard() -> void:
 		levels.append(keeper.level)
 		sizes.append(manager.cloud_threshold_count)
 	check_equal(sizes, [10, 15, 25, 40, 60, 80, 100, 120] as Array[int], "each cloud steps the size")
-	var expected: Array[StringName] = [&"easy", &"easy", &"easy", &"normal", &"normal", &"normal", &"hard", &"hard"]
+	var expected: Array[StringName] = [&"easy", &"easy", &"normal", &"hard", &"hard", &"hard", &"hard", &"hard"]
 	check_equal(levels, expected, "and the Zurds by the table")
 	await wait_frames(2)
-	check(director.difficulty == Difficulty.settings_for(Difficulty.HARD), "with no calm, the last step lands at once: Hard")
+	check(director.difficulty == Difficulty.settings_for(Difficulty.HARD), "the last step: Hard")
 
 
 func test_fixed_choices_hold_all_round() -> void:
@@ -80,7 +95,7 @@ func test_fixed_choices_hold_all_round() -> void:
 		keeper._on_cloud_formed(null)
 	await wait_frames(2)
 	check_equal(manager.cloud_threshold_count, 25, "the size holds through clouds")
-	check(director.difficulty == Difficulty.settings_for(Difficulty.HARD) and director.get_pending_difficulty() == null, "so do the Zurds")
+	check(director.difficulty == Difficulty.settings_for(Difficulty.HARD), "so do the Zurds")
 	Difficulty.set_level(Difficulty.EASY)
 	check(director.difficulty == Difficulty.settings_for(Difficulty.HARD), "and a running world keeps its level when the choice changes")
 

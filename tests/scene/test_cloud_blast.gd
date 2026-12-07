@@ -3,7 +3,8 @@ extends "res://tests/test_case.gd"
 ## A new cloud's blast (plans 2026-11-23-cloud-blast, 2026-11-24-gentle-cloud-blast): every Zurd near
 ## the ship is knocked away like a swat, drifts off dazed for a while, then shrinks away (plan
 ## 2026-11-25-knockback-flash-and-space-trash), the
-## Threat Level drops to 0, nothing else is cleared, and no Zurds come during the calm that follows;
+## Threat score is halved (plan 2026-12-06-fluid-zurd-progression), nothing else is cleared, and no
+## Zurds come during the calm that follows;
 ## then the cast is topped up out of view. The world has no terrain. The ship hovers at 100 m.
 
 const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
@@ -28,6 +29,8 @@ func before_each() -> void:
 func test_a_new_cloud_throws_every_zurd_away_from_the_ship() -> void:
 	var manager := get_mass_manager(world)
 	manager.cloud_threshold_count = 3
+	# A full calm, even for a cloud this small.
+	director.blast_calm_sizes = Vector2i(1, 3)
 	var blasts := watch(EventBus.cloud_blast)
 	var zurds: Array[Zurd] = []
 	for role in [director.grazer_role, director.shadow_role, director.pursuit_role]:
@@ -50,6 +53,25 @@ func test_a_new_cloud_throws_every_zurd_away_from_the_ship() -> void:
 	check(away, "every Zurd, of every role, is thrown away from the ship")
 	check(calm, "calm, with no target")
 	check(director.is_post_blast_calm(), "the calm begins")
+
+
+func test_the_calm_grows_with_the_cloud() -> void:
+	director.blast_calm_time = 30.0
+	director.blast_calm_sizes = Vector2i(5, 100)
+	check_near(director.get_blast_calm_time(3), 0.0, 0.0001, "a cloud smaller than the range gets no calm")
+	check_near(director.get_blast_calm_time(5), 0.0, 0.0001, "nor does one at its small end")
+	check_near(director.get_blast_calm_time(52), 30.0 * 47.0 / 95.0, 0.0001, "in between it grows evenly")
+	check_near(director.get_blast_calm_time(100), 30.0, 0.0001, "the big end gets the whole calm")
+	check_near(director.get_blast_calm_time(250), 30.0, 0.0001, "and so does anything bigger")
+	var manager := get_mass_manager(world)
+	manager.cloud_threshold_count = 3
+	var mass := await _make_sculpture(_ahead(40.0) + Vector3(0.0, -30.0, 0.0))
+	_add_to(mass, THIRD)
+	await wait_physics(2)
+	check(mass.is_cloud, "set-up: a small sculpture became a cloud")
+	check(not director.is_post_blast_calm(), "a small new cloud leaves the Zurds no calm to speak of")
+	director.cloud_blast()
+	check_near(director.get_post_blast_calm_left(), 30.0, 0.05, "a blast called directly gets the whole calm")
 
 
 func test_a_thrown_zurd_out_of_view_drifts_for_its_time_then_shrinks_away() -> void:
@@ -215,7 +237,7 @@ func test_missing_grazers_return_during_the_calm_out_of_view() -> void:
 			"the Shadow still waits for the calm to end")
 
 
-func test_the_blast_resets_the_threat_and_nothing_else() -> void:
+func test_the_blast_halves_the_threat_and_nothing_else() -> void:
 	director.start_threat()
 	director.threat.add(70.0)
 	await wait_physics(2)
@@ -225,9 +247,10 @@ func test_the_blast_resets_the_threat_and_nothing_else() -> void:
 	var stamina_before := ship.stamina.value
 	director.cloud_blast()
 	await wait_physics(2)
-	check_equal(director.get_threat_level(), 0, "the Threat Level drops to 0")
-	check_equal(director.get_threat_score(), 0.0, "and its score")
-	check(levels.size() >= 1 and levels[-1][0] == 0, "threat_level_changed reports it")
+	check_near(director.get_threat_score(), 70.0 * director.blast_threat_keep, 0.001, "the Threat score keeps half")
+	var level := director.threat.get_level_for(70.0 * director.blast_threat_keep)
+	check_equal(director.get_threat_level(), level, "and the level drops to match at once")
+	check(levels.size() >= 1 and levels[-1][0] == level, "threat_level_changed reports it")
 	check(is_instance_valid(loose) and is_instance_valid(mass) and not mass.pieces.is_empty(), "loose objects and sculptures stay")
 	check_near(ship.stamina.value, stamina_before, 1.0, "and stamina is left alone")
 

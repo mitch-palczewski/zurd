@@ -32,3 +32,36 @@ extends Resource
 ## Added to the swats that drive off a Zurd that isn't timid (at least one). A timid Zurd still flees
 ## at the first.
 @export var bold_swats_bonus: int = 0
+
+
+## A level part-way from [param from] to [param to] (plan 2026-12-06-fluid-zurd-progression): at
+## [param t] 0 it has [param from]'s numbers, at 1 [param to]'s. Multipliers blend; whole numbers
+## step only once the way there is fully covered (a step of 1 arrives with [param to] itself, one of 2
+## halfway), so they don't pile onto the multipliers' rise; Zurds may turn Hostile part-way if either
+## level lets them. It's named after [param from] with a "+" while part-way.
+static func blend(from: DifficultyLevel, to: DifficultyLevel, t: float) -> DifficultyLevel:
+	var share := clampf(t, 0.0, 1.0)
+	var mix := DifficultyLevel.new()
+	if share <= 0.0:
+		mix.level_name = from.level_name
+		mix.zurds_turn_hostile = from.zurds_turn_hostile
+	elif share >= 1.0:
+		mix.level_name = to.level_name
+		mix.zurds_turn_hostile = to.zurds_turn_hostile
+	else:
+		mix.level_name = from.level_name + "+"
+		mix.zurds_turn_hostile = from.zurds_turn_hostile or to.zurds_turn_hostile
+	mix.anger_gain = lerpf(from.anger_gain, to.anger_gain, share)
+	mix.threat_gain = lerpf(from.threat_gain, to.threat_gain, share)
+	mix.max_threat_level = _step(from.max_threat_level, to.max_threat_level, share)
+	mix.extra_pursuit_zurds = _step(from.extra_pursuit_zurds, to.extra_pursuit_zurds, share)
+	mix.grazer_count_scale = lerpf(from.grazer_count_scale, to.grazer_count_scale, share)
+	mix.hostile_speed_scale = lerpf(from.hostile_speed_scale, to.hostile_speed_scale, share)
+	mix.bold_swats_bonus = _step(from.bold_swats_bonus, to.bold_swats_bonus, share)
+	return mix
+
+
+## Whole steps from [param from] toward [param to] that [param share] of the way fully covers.
+static func _step(from: int, to: int, share: float) -> int:
+	var moved := (to - from) * share
+	return from + (floori(moved + 0.0001) if moved >= 0.0 else ceili(moved - 0.0001))
