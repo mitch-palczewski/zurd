@@ -213,6 +213,38 @@ func test_hostile_zurds_eat_fresh_objects_too() -> void:
 	check(hunted, "once Hostile, it goes after it anyway")
 
 
+func test_a_grown_object_is_tougher_to_chew() -> void:
+	# Plan 2026-12-07-tough-big-objects: a bite of an object grown from copies of one asset takes its
+	# parts ^ big_bite_exponent times as long, and still takes one part.
+	await _setup()
+	var zurd := _spawn_still_zurd(AREA)
+	zurd.anger.decay_rate = 0.0
+	zurd.anger.value = 1.0
+	var single := spawn_object(SLAB, AREA + Vector3(20.0, 0.0, 0.0), SMALL)
+	var aimed := await wait_until(func() -> bool: return zurd.is_hostile and zurd.get_target() == single, 2.0)
+	check(aimed, "set-up: the Hostile Zurd goes for a single object")
+	var single_speed := zurd.mouth_component.get_eat_speed()
+	single.queue_free()
+	await wait_physics(2)
+	var grown := spawn_object(SLAB, AREA + Vector3(20.0, 0.0, 0.0), SMALL)
+	var parts := ObjectParts.of(grown)
+	for i in 3:
+		parts.absorb(ObjectParts.new(SMALL), ObjectParts.SizeMode.ADD_VOLUMES)
+	aimed = await wait_until(func() -> bool: return zurd.get_target() == grown, 2.0)
+	check(aimed, "set-up: then for an object grown to 4 parts")
+	check_near(zurd.mouth_component.get_eat_speed(), single_speed / 4.0, 0.001,
+			"it chews the 4-part object 4 times slower (exponent 1)")
+	check_equal(zurd.get_toughness(single if is_instance_valid(single) else null), 1.0, "anything else is as tough as a single object")
+	zurd.big_bite_exponent = 0.0
+	check_equal(zurd.get_toughness(grown), 1.0, "exponent 0 turns it off")
+	zurd.big_bite_exponent = 1.0
+	zurd.mouth_component.eat_duration = 0.05
+	var eaten := watch(EventBus.object_eaten)
+	var bitten := await wait_until(func() -> bool: return eaten.size() > 0, 10.0)
+	check(bitten, "it takes a bite")
+	check(is_instance_valid(grown) and parts.count() == 3, "of one part, the object still there (%d parts)" % parts.count())
+
+
 # ==============================================================================
 # EACH ZURD'S OWN ANGER
 # ==============================================================================

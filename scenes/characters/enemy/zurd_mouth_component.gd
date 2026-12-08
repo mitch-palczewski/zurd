@@ -48,6 +48,11 @@ func set_target(obj: Node3D, eat_speed: float = 1.0) -> void:
 	_update_collision_exception()
 
 
+## How fast the target is eaten: 1 is normal, lower is slower.
+func get_eat_speed() -> float:
+	return _eat_speed
+
+
 ## True while the target is in the mouth and being eaten.
 func is_eating() -> bool:
 	return _is_eating

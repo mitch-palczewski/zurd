@@ -61,6 +61,10 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var object_hit_speed: float = 8.0
 ## How much faster than a Hostile bite it eats an object thrown to it.
 @export var catch_eat_speed: float = 4.0
+## How much longer each bite of a combined object takes (grown from copies of one asset; plan
+## 2026-12-07-tough-big-objects): bite time × its parts ^ this. 1 makes a bite as long as the object
+## has parts; 0 makes every bite the same. Applies to grazing, Hostile bites and caught food alike.
+@export_range(0.0, 3.0, 0.01) var big_bite_exponent: float = 1.0
 
 @export_group("Threat")
 ## Seconds a Hostile bite takes at Threat 5; at Threat 0 it takes the mouth's eat_duration (plan
@@ -409,6 +413,20 @@ func get_hostile_eat_speed() -> float:
 	return own / maxf(bite, 0.01) * _get_hostile_speed_scale()
 
 
+## How many times longer a bite of [param target] takes than a bite of a single object: its parts ^
+## [member big_bite_exponent], so an object grown from copies of one asset is tougher to chew (plan
+## 2026-12-07-tough-big-objects). 1 for a single object, or anything that isn't a launched object.
+func get_toughness(target: Node3D) -> float:
+	var parts: ObjectParts = null
+	if target is MassPiece:
+		parts = (target as MassPiece).parts
+	elif target is RigidBody3D and target.has_meta(ObjectParts.META):
+		parts = target.get_meta(ObjectParts.META) as ObjectParts
+	if parts == null or parts.count() <= 1:
+		return 1.0
+	return pow(float(parts.count()), big_bite_exponent)
+
+
 ## The difficulty's scale on a Hostile Zurd's hunting and bites: 1 at Normal.
 func _get_hostile_speed_scale() -> float:
 	return difficulty.hostile_speed_scale if difficulty else 1.0
@@ -478,6 +496,7 @@ func _physics_process(delta: float) -> void:
 		eat_speed = catch_eat_speed
 	elif is_hostile:
 		eat_speed = get_hostile_eat_speed()
+	eat_speed /= get_toughness(_target)
 	mouth_component.set_target(_target, eat_speed)
 	if _stealing and (not caught or mouth_component.is_eating()):
 		_stealing = false
