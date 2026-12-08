@@ -9,9 +9,9 @@ extends RefCounted
 var number: int = 0
 ## The sculpture's size in metres when it became a cloud (before it grew in the sky).
 var size: Vector3 = Vector3.ZERO
-## Objects that formed it (a combined object counts as one).
+## Objects that formed it, counting every copy in an object grown from one asset (its parts).
 var object_count: int = 0
-## How many of each object, by its file name ([method get_object_name]).
+## How many of each object, by its file name ([method get_object_name]), every copy counted.
 var inventory: Dictionary[String, int] = {}
 ## Every object mesh, with its transform relative to the cloud's middle: { "mesh", "transform" }.
 var meshes: Array[Dictionary] = []
@@ -31,9 +31,11 @@ static func from_mass(mass: SculptureMass) -> CloudRecord:
 	var bounds := AABB()
 	var has_bounds := false
 	for piece in mass.pieces:
-		record.object_count += 1
+		# A grown object counts every copy in it (plan 2026-12-07-grown-object-clouds).
+		var copies := piece.parts.count()
+		record.object_count += copies
 		var object_name := get_object_name(piece.source_scene_path)
-		record.inventory[object_name] = record.inventory.get(object_name, 0) + 1
+		record.inventory[object_name] = record.inventory.get(object_name, 0) + copies
 		for mesh_instance in piece.get_meshes():
 			if mesh_instance.mesh == null:
 				continue

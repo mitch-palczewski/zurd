@@ -132,7 +132,7 @@ When an object is shot into the same kind of object, the two become one bigger o
   - Loose + an object in a mass: the object in the mass grows in place and the loose one is absorbed.
   - Masses merging: only the pair that touches combines (4.2).
 - **Size:** set by *Combine size mode*: add the volumes (default) or add the scales. There is no maximum size.
-- **Counting:** a combined object counts as all its parts, for cloud progress and for weight, whether it is loose or in a mass.
+- **Counting:** a combined object counts as all its parts, for cloud progress and for weight, whether it is loose or in a mass. A loose combined object that reaches the cloud threshold becomes a cloud by itself (2026-12-07; until then it was never checked, so only a sculpture could become a cloud).
 - **Momentum:** conserved like fusion (4.1), weighted by parts.
 - **Look and sound:** the collision shape grows at once; the object visibly scales up in a short, snappy animation with a **yellow flash** on the combined object only, and a **combine sound** plays (placeholders; the animation is not designed yet).
 - **Breaking off:** when an object in a mass grows, the fused objects it now pushes into by more than *Growth break depth* (and didn't before it grew) break off as loose objects, pushed outward, and anything left disconnected falls off (4.8). Neighbours that were only touching stay. A loose object that grows simply shoves its neighbours away.

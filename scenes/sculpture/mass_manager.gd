@@ -554,6 +554,18 @@ func _combine_loose(a: RigidBody3D, b: RigidBody3D) -> void:
 
 	_apply_size(keep, old_size)
 	EventBus.objects_combined.emit(keep, absorb_parts.count())
+	if keep_parts.count() >= get_cloud_threshold():
+		_cloud_from_loose(keep)
+
+
+## Turns loose [param body], an object grown from copies of one asset to the cloud threshold, into a
+## cloud by itself (Design Doc §4.10: a combined object counts for cloud progress loose or in a mass;
+## plan 2026-12-07-grown-object-clouds): a sculpture of just this object, which becomes a cloud as it
+## refreshes.
+func _cloud_from_loose(body: RigidBody3D) -> void:
+	var mass := _create_mass(body.global_position)
+	if mass:
+		_fuse(body, mass, null)
 
 
 ## Combines loose [param body] into the matching fused [param piece]: the piece takes the body's

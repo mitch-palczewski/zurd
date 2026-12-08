@@ -41,7 +41,7 @@ func test_a_cloud_is_recorded_with_its_size_and_objects() -> void:
 	check_equal(CloudLog.records.size(), 1, "the log records it")
 	var record := CloudLog.records[0]
 	check_equal(record.number, 1, "as the first cloud")
-	check_equal(record.object_count, mass.pieces.size(), "with every object in it")
+	check_equal(record.object_count, mass.get_part_count(), "with every object in it")
 	check_equal(record.inventory, {"GEO_Stock_07": 1, "GEO_Stock_06": 1, "GEO_Stock_05": 1} as Dictionary[String, int],
 			"and how many of each, by file name")
 	var total := 0
@@ -53,6 +53,28 @@ func test_a_cloud_is_recorded_with_its_size_and_objects() -> void:
 	world.queue_free()
 	await wait_frames(2)
 	check_equal(CloudLog.records.size(), 1, "the record outlives the world")
+
+
+func test_a_grown_object_is_recorded_with_every_copy() -> void:
+	# Plan 2026-12-07-grown-object-clouds: an object grown from copies of one asset counts each copy.
+	manager.cloud_threshold_count = 4
+	var mass := await _make_mass(AREA)
+	var slab: MassPiece = null
+	for piece in mass.pieces:
+		if CloudRecord.get_object_name(piece.source_scene_path) == "GEO_Stock_07":
+			slab = piece
+	if not check(slab != null, "set-up: the sculpture holds the slab"):
+		return
+	slab.parts.absorb(ObjectParts.new(1.0), manager.combine_size_mode)
+	slab.parts.absorb(ObjectParts.new(1.0), manager.combine_size_mode)
+	mass.refresh()
+	await wait_physics(2)
+	if not check(mass.is_cloud, "set-up: a slab grown to 3 copies plus one other object make a cloud"):
+		return
+	var record := CloudLog.records[0]
+	check_equal(record.inventory, {"GEO_Stock_07": 3, "GEO_Stock_06": 1} as Dictionary[String, int],
+			"every copy of the grown slab is counted")
+	check_equal(record.object_count, 4, "and in the total")
 
 
 func test_a_cheat_cloud_is_not_recorded() -> void:

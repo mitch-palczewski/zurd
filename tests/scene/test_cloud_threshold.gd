@@ -54,6 +54,33 @@ func test_a_step_of_zero_keeps_the_threshold_fixed() -> void:
 	check_equal(manager.get_cloud_threshold(), 3, "the threshold doesn't move")
 
 
+func test_an_object_grown_from_one_asset_becomes_a_cloud_by_itself() -> void:
+	# Plan 2026-12-07-grown-object-clouds: copies of one asset combine into one loose object, which
+	# counts all its parts (Design Doc §4.10) and becomes a cloud at the threshold without a sculpture.
+	manager.cloud_threshold_count = 3
+	manager.cloud_threshold_step = 0
+	var clouds := watch(EventBus.cloud_formed)
+	var grown := spawn_object(SLAB, AREA)
+	var second := spawn_beside(SLAB, grown, Vector3.DOWN, CLEAR_GAP)
+	for i in manager.hits_to_fuse:
+		grown.body_entered.emit(second)
+	await wait_physics(2)
+	var kept := grown if is_instance_valid(grown) and not grown.is_queued_for_deletion() else second
+	check(is_instance_valid(kept) and ObjectParts.of(kept).count() == 2, "set-up: two copies combine into one loose object")
+	check(clouds.is_empty() and fused.is_empty(), "one part short, it stays loose: no sculpture, no cloud")
+	var third := spawn_beside(SLAB, kept, Vector3.UP, CLEAR_GAP)
+	for i in manager.hits_to_fuse:
+		third.body_entered.emit(kept)
+	await wait_physics(2)
+	check_equal(clouds.size(), 1, "the third copy makes it a cloud by itself")
+	if clouds.is_empty():
+		return
+	var cloud := clouds[0][0] as SculptureMass
+	check(cloud.is_cloud and cloud.pieces.size() == 1, "a cloud of the one grown object")
+	check_equal(cloud.get_part_count(), 3, "holding all three copies")
+	check_equal(manager.clouds_formed, 1, "and it counts as a cloud")
+
+
 ## A mass of two different objects at [param at], apart enough not to touch.
 func _make_mass(at: Vector3) -> SculptureMass:
 	var a := spawn_object(SLAB, at)
