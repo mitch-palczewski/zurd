@@ -79,8 +79,8 @@ func test_a_two_object_sculpture_breaks_up() -> void:
 
 func test_a_cloud_keeps_its_objects() -> void:
 	var mass := await _make_sculpture(AREA, 3)
-	var cloud := manager.form_cloud_near(mass.global_position, AREA)
-	if not check(cloud == mass and mass.is_cloud, "set-up: it became a cloud"):
+	mass.force_cloud()
+	if not check(mass.is_cloud, "set-up: it became a cloud"):
 		return
 	var count := mass.get_part_count()
 	await wait_seconds(3.5)

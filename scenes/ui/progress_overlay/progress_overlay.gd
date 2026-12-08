@@ -1,39 +1,71 @@
 class_name ProgressOverlay
 extends CanvasLayer
 
-## The progress overlay (plan 2026-12-06-progress-screen): Select (or Tab), action `progress_screen`,
-## pauses the game and shows every cloud made since the game started ([code]CloudLog[/code]) as
-## puffy white models in one row, laid out symmetrically, [member visible_count] at a time. Left and
-## right (the turn actions: the stick, the d-pad, A / D) move the selection, which stops at the ends;
-## only the selected cloud turns. A data card on the right shows its size and the objects that made
-## it. The game behind is frozen as a still and desaturated; the world's HUDs are hidden. Proof of
-## concept: no UI design yet.
+## The progress overlay (plans 2026-12-06-progress-screen, 2026-12-08-progress-grid): Select (or Tab),
+## action `progress_screen`, pauses the game and shows every cloud made since the game started
+## ([code]CloudLog[/code]) as puffy white models in a grid [member columns] across, reading left to
+## right, at the top right of the space beside the data card. The turn actions step one cloud (running
+## on into the next row), forward / reverse step a row; the selection stops at the ends. The grid stays
+## still and shifts a row only when the selection moves past its [member visible_rows] rows. The
+## selected cloud turns, grows to [member selected_scale] and sits in a glowing frame (the halo) that
+## swells at the pause screen's pulse and cycles through [member halo_colors]. A data card on the right
+## shows its size and the objects that made it. The game behind is frozen as a still and out of focus,
+## exactly as on the pause screen; the world's HUDs are hidden. No UI design yet.
 
 const OPEN_ACTION := &"progress_screen"
 const LEFT_ACTION := &"ship_turn_left"
 const RIGHT_ACTION := &"ship_turn_right"
+const UP_ACTION := &"ship_forward"
+const DOWN_ACTION := &"ship_reverse"
 const PuffsScript := preload("res://scenes/sculpture/cloud_puffs.gd")
 const Edges := preload("res://scripts/utils/edge_lines.gd")
 const DEFAULT_CLOUD_MATERIAL := preload("res://assets/materials/sculpture_cloud.tres")
+## The pulse period when there's no pause screen to take it from.
+const DEFAULT_PULSE_PERIOD := 2.5
 
 ## Puffs, ridges and their materials come from here, as in the sky (the world's CloudSky).
 @export var cloud_sky: CloudSky
-## The pause screen; the progress button does nothing while it's open (plan 2026-12-07-pause-screen).
+## The pause screen: the progress button does nothing while it's open (plan 2026-12-07-pause-screen),
+## and the backdrop's blur and the halo's pulse come from it.
 @export var pause_screen: PauseScreen
-## Clouds in view at once.
-@export_range(1, 9) var visible_count: int = 5
+## Clouds across each row.
+@export_range(1, 8) var columns: int = 4
+## Rows on screen at once.
+@export_range(1, 6) var visible_rows: int = 3
 ## How fast the selected cloud turns (radians per second).
 @export var turn_speed: float = 0.6
+## How big an unselected cloud is in its slot (1 fills it), leaving room for the selected one to grow.
+@export_range(0.3, 1.0) var model_fit: float = 0.8
+## The selected cloud's size, times an unselected one's.
+@export_range(1.0, 2.0) var selected_scale: float = 1.2
+## Seconds to grow to [member selected_scale] or shrink back.
+@export var grow_time: float = 0.15
 ## The data card's width, as a share of the screen's.
 @export_range(0.1, 0.5) var card_width: float = 0.26
-## Gap around the card and between it and the row, in pixels.
+## Gap around the card and between it and the grid, in pixels.
 @export var margin: float = 32.0
-@export var backdrop_shader: Shader = preload("res://assets/shaders/desaturate.gdshader")
+## Gap between slots, in pixels, so the halo shows between them.
+@export var slot_gap: float = 18.0
+
+@export_group("Halo")
+## The halo's colours, blended from one to the next over each pulse: vivid colours of the cloud payoff
+## (pool purple, canopy gold, sky blue, the burst's white).
+@export var halo_colors: PackedColorArray = [
+	Color(0.62, 0.2, 1.0), Color(1.0, 0.78, 0.15), Color(0.25, 0.65, 1.0), Color(1.0, 1.0, 1.0),
+]
+## The halo's rect beyond the slot on each side, as a share of the slot's side.
+@export_range(0.0, 0.5) var halo_padding: float = 0.12
+## How much bigger the halo gets at the top of its pulse.
+@export_range(0.0, 0.3) var halo_swell: float = 0.05
+@export var halo_shader: Shader = preload("res://assets/shaders/halo.gdshader")
+@export_group("")
 
 var _open: bool = false
 var _was_paused: bool = false
 var _selected: int = 0
-var _first_visible: int = 0
+var _first_row: int = 0
+## Seconds since it opened, counted while paused, for the halo's pulse and colours.
+var _open_time: float = 0.0
 ## Each cloud's model, built the first time it's shown: { CloudRecord: Node3D }.
 var _models: Dictionary = {}
 var _hidden_layers: Array[CanvasLayer] = []
@@ -42,12 +74,17 @@ var _rng := RandomNumberGenerator.new()
 var _sphere: SphereMesh
 
 var _backdrop: TextureRect
-var _row_area: Control
-var _row: HBoxContainer
+var _blur: ColorRect
+var _grid_area: Control
+var _grid: Control
+var _halo: ColorRect
 var _empty_label: Label
 var _card: PanelContainer
 var _card_label: Label
 var _slots: Array[SubViewportContainer] = []
+## Whether each slot's view is drawn every frame (its cloud turns or changes size).
+var _slot_live: Array[bool] = []
+var _slot_side: float = 0.0
 
 
 func _ready() -> void:
@@ -75,13 +112,20 @@ func _process(delta: float) -> void:
 		return
 	if not _open:
 		return
+	_open_time += delta
 	if Input.is_action_just_pressed(LEFT_ACTION):
 		move_selection(-1)
 	elif Input.is_action_just_pressed(RIGHT_ACTION):
 		move_selection(1)
+	elif Input.is_action_just_pressed(UP_ACTION):
+		move_row(-1)
+	elif Input.is_action_just_pressed(DOWN_ACTION):
+		move_row(1)
 	var model := _get_model_node(get_selected_record())
 	if model:
 		model.rotate_y(turn_speed * delta)
+	_update_sizes(delta)
+	_update_halo()
 
 
 func is_open() -> bool:
@@ -98,13 +142,31 @@ func get_selected_record() -> CloudRecord:
 	return records[_selected] if _selected >= 0 and _selected < records.size() else null
 
 
-## The first cloud in view.
+## The first cloud in view (the top-left slot's).
 func get_first_visible() -> int:
-	return _first_visible
+	return _first_row * columns
 
 
-## Pauses the game, hides the world's HUDs, freezes the view as a grey still and shows the clouds,
-## the last one made selected.
+## The slot showing the cloud at [param index], or null when it isn't in view.
+func get_slot_for(index: int) -> Control:
+	var slot := index - get_first_visible()
+	if index < 0 or index >= CloudLog.records.size() or slot < 0 or slot >= _slots.size():
+		return null
+	return _slots[slot]
+
+
+## The halo around the selected cloud (tests).
+func get_halo() -> Control:
+	return _halo
+
+
+## The halo's colour now.
+func get_halo_color() -> Color:
+	return (_halo.material as ShaderMaterial).get_shader_parameter(&"color")
+
+
+## Pauses the game, hides the world's HUDs, freezes the view as a still out of focus and shows the
+## clouds, the last one made selected.
 func open() -> void:
 	if _open:
 		return
@@ -113,12 +175,16 @@ func open() -> void:
 	get_tree().paused = true
 	_hide_huds()
 	_selected = maxi(CloudLog.records.size() - 1, 0)
+	_open_time = 0.0
 	await _freeze_backdrop()
 	if not _open:
 		return
 	visible = true
 	_layout()
 	_refresh()
+	for model: Node3D in _models.values():
+		model.scale = Vector3.ONE * _get_target_scale(model)
+	_update_halo()
 
 
 ## Hides the overlay, shows the HUDs again and lets the game carry on.
@@ -140,9 +206,26 @@ func close() -> void:
 	get_tree().paused = _was_paused
 
 
-## Moves the selection by [param step] clouds, stopping at the first and last.
+## Moves the selection by [param step] clouds, running on across rows and stopping at the first and
+## last.
 func move_selection(step: int) -> void:
 	select(_selected + step)
+
+
+## Moves the selection [param step] rows down (up when negative). A move past the last cloud lands on
+## it when it's in a lower row; past the first or last row it does nothing.
+func move_row(step: int) -> void:
+	var count := CloudLog.records.size()
+	if count == 0:
+		return
+	var target := _selected + step * columns
+	if target < 0:
+		return
+	if target >= count:
+		if _row_of(count - 1) <= _row_of(_selected):
+			return
+		target = count - 1
+	select(target)
 
 
 func select(index: int) -> void:
@@ -170,27 +253,30 @@ func _get_model_node(record: CloudRecord) -> Node3D:
 	return _models.get(record) if record and _models.has(record) else null
 
 
-## Which slot shows which cloud: the row scrolls so the selection stays in view, and holds fewer
-## slots, centred, when there are fewer clouds.
+## Which slot shows which cloud: the slots stay put, and the grid shifts a row only when the selection
+## moves past its rows. Slots past the last cloud are left empty.
 func _refresh() -> void:
 	var count := CloudLog.records.size()
-	var shown := mini(count, visible_count)
-	if _selected < _first_visible:
-		_first_visible = _selected
-	elif _selected >= _first_visible + shown:
-		_first_visible = _selected - shown + 1
-	_first_visible = clampi(_first_visible, 0, maxi(count - shown, 0))
+	var row := _row_of(_selected)
+	if row < _first_row:
+		_first_row = row
+	elif row >= _first_row + visible_rows:
+		_first_row = row - visible_rows + 1
+	_first_row = clampi(_first_row, 0, maxi(_row_of(count - 1) - visible_rows + 1, 0))
 	_empty_label.visible = count == 0
 	_card.visible = count > 0
+	var first := get_first_visible()
 	for i in _slots.size():
 		var slot := _slots[i]
-		slot.visible = i < shown
-		var record: CloudRecord = CloudLog.records[_first_visible + i] if i < shown else null
-		_show_in_slot(slot, record, record != null and _first_visible + i == _selected)
+		var index := first + i
+		var record: CloudRecord = CloudLog.records[index] if index < count else null
+		slot.visible = record != null
+		_show_in_slot(i, record)
 	_update_card()
 
 
-func _show_in_slot(slot: SubViewportContainer, record: CloudRecord, selected: bool) -> void:
+func _show_in_slot(slot_index: int, record: CloudRecord) -> void:
+	var slot := _slots[slot_index]
 	var viewport := slot.get_child(0) as SubViewport
 	var holder := viewport.get_node(^"Holder") as Node3D
 	var model := get_model(record)
@@ -201,8 +287,63 @@ func _show_in_slot(slot: SubViewportContainer, record: CloudRecord, selected: bo
 		if model.get_parent():
 			model.get_parent().remove_child(model)
 		holder.add_child(model)
-	# Only the selected cloud turns, so only its view is drawn every frame; the rest are drawn once.
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if selected else SubViewport.UPDATE_ONCE
+	# Drawn once now; _update_sizes keeps the turning or resizing ones drawing every frame.
+	_slot_live[slot_index] = false
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+## Eases each cloud in view toward its size (the selected one bigger), and draws a slot's view every
+## frame only while its cloud turns or changes size; once it settles it's drawn one last time.
+func _update_sizes(delta: float) -> void:
+	var rate := (selected_scale - 1.0) / maxf(grow_time, 0.001) * delta
+	var first := get_first_visible()
+	for i in _slots.size():
+		var model := _get_model_node(CloudLog.records[first + i]) if first + i < CloudLog.records.size() else null
+		if model == null:
+			continue
+		var target := _get_target_scale(model)
+		var size := move_toward(model.scale.x, target, rate)
+		model.scale = Vector3.ONE * size
+		var live := first + i == _selected or not is_equal_approx(size, target)
+		if live != _slot_live[i]:
+			_slot_live[i] = live
+			var viewport := _slots[i].get_child(0) as SubViewport
+			viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if live else SubViewport.UPDATE_ONCE
+
+
+## The grid row of the cloud or slot at [param index].
+func _row_of(index: int) -> int:
+	return floori(float(index) / columns)
+
+
+func _get_target_scale(model: Node3D) -> float:
+	return selected_scale if model == _get_model_node(get_selected_record()) else 1.0
+
+
+## Puts the halo around the selected slot, swollen by the pause screen's pulse, in the colour of the
+## moment. Its opacity never changes.
+func _update_halo() -> void:
+	var slot := get_slot_for(_selected)
+	_halo.visible = _open and slot != null and slot.visible
+	if not _halo.visible:
+		return
+	var period := pause_screen.pulse_period if pause_screen else DEFAULT_PULSE_PERIOD
+	var swell := 1.0 + halo_swell * PauseScreen.get_pulse(_open_time, period)
+	var side := _slot_side * (1.0 + halo_padding * 2.0) * swell
+	_halo.size = Vector2(side, side)
+	_halo.position = slot.position + Vector2(_slot_side, _slot_side) * 0.5 - _halo.size * 0.5
+	(_halo.material as ShaderMaterial).set_shader_parameter(&"color", _get_halo_color_at(_open_time / maxf(period, 0.01)))
+
+
+## The halo's colour [param pulses] pulses in: each pulse blends from one colour to the next.
+func _get_halo_color_at(pulses: float) -> Color:
+	if halo_colors.is_empty():
+		return Color.WHITE
+	var count := halo_colors.size()
+	var step := int(floorf(pulses))
+	var from := halo_colors[posmod(step, count)]
+	var to := halo_colors[posmod(step + 1, count)]
+	return from.lerp(to, smoothstep(0.0, 1.0, pulses - floorf(pulses)))
 
 
 func _clear_slot(slot: SubViewportContainer) -> void:
@@ -245,14 +386,11 @@ func _hide_huds() -> void:
 			_hidden_layers.append(hud)
 
 
-## A still of the game (without its HUDs) behind the overlay, desaturated. Once the still is taken the
-## world isn't drawn any more until the overlay closes. Without a still (a headless run), the live
-## screen is desaturated instead.
+## A still of the game (without its HUDs) behind the overlay; the blur on top puts it out of focus.
+## Once the still is taken the world isn't drawn any more until the overlay closes. Without a still (a
+## headless run), the blur works on the live screen.
 func _freeze_backdrop() -> void:
-	var material := _backdrop.material as ShaderMaterial
-	material.set_shader_parameter(&"use_screen", true)
-	# A TextureRect draws nothing without a texture: a blank one, while it shows the screen.
-	_backdrop.texture = _get_blank_texture()
+	_backdrop.texture = null
 	if DisplayServer.get_name() == "headless":
 		return
 	# One more frame, drawn without the HUDs, to take the still from.
@@ -263,9 +401,13 @@ func _freeze_backdrop() -> void:
 	if image == null or image.is_empty():
 		return
 	_backdrop.texture = ImageTexture.create_from_image(image)
-	material.set_shader_parameter(&"use_screen", false)
 	get_viewport().disable_3d = true
 	_disabled_3d = true
+
+
+## The backdrop's blur, the pause screen's own shader so both look the same (tests).
+func get_blur() -> ColorRect:
+	return _blur
 
 
 # ==============================================================================
@@ -284,26 +426,41 @@ func _build() -> void:
 	_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_backdrop.stretch_mode = TextureRect.STRETCH_SCALE
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var material := ShaderMaterial.new()
-	material.shader = backdrop_shader
-	_backdrop.material = material
 	root.add_child(_backdrop)
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	_row_area = Control.new()
-	_row_area.name = "RowArea"
-	_row_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(_row_area)
+	_blur = ColorRect.new()
+	_blur.name = "Blur"
+	_blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var blur_material := ShaderMaterial.new()
+	blur_material.shader = pause_screen.blur_shader if pause_screen and pause_screen.blur_shader else preload("res://assets/shaders/blur.gdshader")
+	_blur.material = blur_material
+	root.add_child(_blur)
+	_blur.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	_row = HBoxContainer.new()
-	_row.name = "Row"
-	_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_row.add_theme_constant_override(&"separation", 0)
-	_row_area.add_child(_row)
-	_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for i in visible_count:
+	_grid_area = Control.new()
+	_grid_area.name = "GridArea"
+	_grid_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_grid_area)
+
+	_grid = Control.new()
+	_grid.name = "Grid"
+	_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_grid_area.add_child(_grid)
+
+	# Behind the slots, so it frames the selected cloud without covering it.
+	_halo = ColorRect.new()
+	_halo.name = "Halo"
+	_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var halo_material := ShaderMaterial.new()
+	halo_material.shader = halo_shader
+	_halo.material = halo_material
+	_halo.visible = false
+	_grid.add_child(_halo)
+
+	for i in columns * visible_rows:
 		_slots.append(_make_slot(i))
+		_slot_live.append(false)
 
 	_empty_label = Label.new()
 	_empty_label.name = "Empty"
@@ -311,7 +468,7 @@ func _build() -> void:
 	_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_empty_label.add_theme_font_size_override(&"font_size", 28)
-	_row_area.add_child(_empty_label)
+	_grid_area.add_child(_empty_label)
 	_empty_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_card = PanelContainer.new()
@@ -334,9 +491,10 @@ func _make_slot(index: int) -> SubViewportContainer:
 	slot.name = "Slot%d" % index
 	slot.stretch = true
 	slot.mouse_filter = Control.MOUSE_FILTER_PASS
-	slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	slot.mouse_entered.connect(func() -> void: select(_first_visible + index))
-	_row.add_child(slot)
+	slot.mouse_entered.connect(func() -> void:
+		if get_first_visible() + index < CloudLog.records.size():
+			select(get_first_visible() + index))
+	_grid.add_child(slot)
 
 	var viewport := SubViewport.new()
 	viewport.name = "View"
@@ -376,21 +534,31 @@ func _make_slot(index: int) -> SubViewportContainer:
 	return slot
 
 
-## Sizes the row (left of the card, centred, square slots) and the card (right, full height).
+## Sizes the card (right, full height, as before) and the grid: square slots [member columns] across
+## and [member visible_rows] down, as big as fit, at the top right of the space left of the card.
 func _layout() -> void:
 	var screen := get_viewport().get_visible_rect().size
 	var card_left := screen.x * (1.0 - card_width)
 	_card.position = Vector2(card_left, margin)
 	_card.size = Vector2(screen.x * card_width - margin, screen.y - margin * 2.0)
-	_row_area.position = Vector2(margin, margin)
-	_row_area.size = Vector2(card_left - margin * 2.0, screen.y - margin * 2.0)
-	var side := minf(_row_area.size.x / visible_count, _row_area.size.y * 0.6)
-	for slot in _slots:
-		slot.custom_minimum_size = Vector2(side, side)
+	_grid_area.position = Vector2(margin, margin)
+	_grid_area.size = Vector2(card_left - margin * 2.0, screen.y - margin * 2.0)
+	var across := (_grid_area.size.x - slot_gap * (columns - 1)) / columns
+	var down := (_grid_area.size.y - slot_gap * (visible_rows - 1)) / visible_rows
+	_slot_side = maxf(minf(across, down), 1.0)
+	var pitch := _slot_side + slot_gap
+	var grid_size := Vector2(pitch * columns - slot_gap, pitch * visible_rows - slot_gap)
+	_grid.size = grid_size
+	_grid.position = Vector2(_grid_area.size.x - grid_size.x, 0.0)
+	for i in _slots.size():
+		var slot := _slots[i]
+		slot.position = Vector2(i % columns, _row_of(i)) * pitch
+		slot.size = Vector2(_slot_side, _slot_side)
 
 
 ## A cloud's model: its objects in the cloud look with their puffs and ridges as in the sky, centred,
-## scaled so its longest side is 1 (every cloud fills its slot; the card gives the real size).
+## scaled so its longest side is [member model_fit] (every cloud fills its slot alike, with room for the
+## selected one to grow; the card gives the real size).
 func _build_model(record: CloudRecord) -> Node3D:
 	var model := Node3D.new()
 	model.name = "Cloud%d" % record.number
@@ -399,7 +567,7 @@ func _build_model(record: CloudRecord) -> Node3D:
 	model.add_child(pivot)
 	var bounds := record.get_bounds()
 	var longest := bounds.get_longest_axis_size()
-	var fit := 1.0 / longest if longest > 0.0 else 1.0
+	var fit := model_fit / longest if longest > 0.0 else model_fit
 	pivot.scale = Vector3.ONE * fit
 	pivot.position = -bounds.get_center() * fit
 

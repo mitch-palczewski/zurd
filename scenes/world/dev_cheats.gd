@@ -1,21 +1,24 @@
 class_name DevCheats
 extends Node
 
-## Keyboard cheats for playtesting (plan 2026-11-25-cloud-payoff). Private tinker build only.
-## F9 (dev_form_cloud): the sculpture nearest the ship becomes a cloud now, or, with none, a few objects
-## ahead of the ship do, so the whole cloud payoff plays.
+## Keyboard cheats for playtesting. Private tinker build only.
+## F10 (dev_record_cloud, plan 2026-12-08-progress-grid): a cloud of a few random objects forms ahead of
+## the ship at once, with the whole cloud payoff. It's recorded like any cloud, so it shows in the
+## progress overlay. (F9, which turned the nearest sculpture into an unrecorded cloud, was removed.)
 
-## How far ahead of the camera the cheat makes a sculpture when there's none.
+const RECORD_CLOUD_ACTION := &"dev_record_cloud"
+
+## How far ahead of the camera the cheat makes its cloud.
 @export var ahead_distance: float = 120.0
 @export var mass_manager: MassManager
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"dev_form_cloud"):
+	if event.is_action_pressed(RECORD_CLOUD_ACTION):
 		form_cloud()
 
 
-## Forms a cloud as F9 does. Returns it, or null.
+## Forms a cloud as F10 does. Returns it, or null.
 func form_cloud() -> SculptureMass:
 	if mass_manager == null:
 		push_warning("DevCheats: No mass_manager assigned.")
@@ -26,5 +29,4 @@ func form_cloud() -> SculptureMass:
 		return null
 	var camera := get_viewport().get_camera_3d()
 	var view := camera.global_transform if camera else ship.global_transform
-	var ahead := view.origin - view.basis.z.normalized() * ahead_distance
-	return mass_manager.form_cloud_near(ship.global_position, ahead)
+	return mass_manager.form_random_cloud(view.origin - view.basis.z.normalized() * ahead_distance)

@@ -12,8 +12,12 @@ const HITS_META := &"mass_hits"
 const TOUCHED_META := &"mass_touched_piece"
 const FUSE_BLOCKED_UNTIL_META := &"mass_fuse_blocked_until"
 const LOOSE_CONTACTS_REPORTED := 4
-## The dev cheat's sculpture when there's none to turn into a cloud: this many catalog objects.
-const CHEAT_OBJECTS := 3
+## The F10 dev cheat's cloud: between these many catalog objects, each grown from 2 to
+## CHEAT_MAX_COPIES copies by this chance.
+const CHEAT_MIN_OBJECTS := 3
+const CHEAT_MAX_OBJECTS := 12
+const CHEAT_GROW_CHANCE := 0.3
+const CHEAT_MAX_COPIES := 5
 const CHEAT_CATALOG := "res://data/object_catalog.tres"
 
 @export_group("Mass")
@@ -137,29 +141,21 @@ func _physics_process(delta: float) -> void:
 	_became_this_batch.clear()
 
 
-## Dev cheat (plan 2026-11-25-cloud-payoff): turns the sculpture nearest [param point] into a cloud
-## now. With none, it fuses a few catalog objects at [param ahead] into a new sculpture and turns that
-## into a cloud. Returns the cloud, or null when it couldn't make one.
-func form_cloud_near(point: Vector3, ahead: Vector3) -> SculptureMass:
-	var nearest: SculptureMass = null
-	for node in get_tree().get_nodes_in_group(SculptureMass.GROUP):
-		var mass := node as SculptureMass
-		if mass == null or mass.is_cloud or mass.pieces.is_empty() or mass.is_queued_for_deletion():
-			continue
-		if nearest == null or mass.global_position.distance_squared_to(point) < nearest.global_position.distance_squared_to(point):
-			nearest = mass
-	if nearest == null:
-		nearest = _make_cheat_sculpture(ahead)
-	if nearest:
-		# A cheat cloud isn't an accomplishment: the progress overlay's log skips it.
-		nearest.set_meta(CloudLog.DEV_CLOUD_META, true)
-		nearest.force_cloud()
-	return nearest
+## Dev cheat F10 (plan 2026-12-08-progress-grid): fuses a random [constant CHEAT_MIN_OBJECTS]–
+## [constant CHEAT_MAX_OBJECTS] catalog objects at [param at] into a new sculpture, some of them grown
+## from a few copies, and turns it into a cloud now. It's recorded in the CloudLog like any cloud, so the
+## progress overlay can be looked at quickly. Returns the cloud, or null when it couldn't make one.
+func form_random_cloud(at: Vector3) -> SculptureMass:
+	var mass := _make_cheat_sculpture(at, randi_range(CHEAT_MIN_OBJECTS, CHEAT_MAX_OBJECTS))
+	if mass:
+		mass.force_cloud()
+	return mass
 
 
-## Spawns [constant CHEAT_OBJECTS] random catalog objects in a row at [param at] and fuses them into a
+## Spawns [param count] random catalog objects in a row at [param at], grows some of them
+## ([constant CHEAT_GROW_CHANCE]) from up to [constant CHEAT_MAX_COPIES] copies, and fuses them into a
 ## new sculpture.
-func _make_cheat_sculpture(at: Vector3) -> SculptureMass:
+func _make_cheat_sculpture(at: Vector3, count: int) -> SculptureMass:
 	var catalog := load(CHEAT_CATALOG) as ObjectCatalog
 	if catalog == null:
 		return null
@@ -167,7 +163,7 @@ func _make_cheat_sculpture(at: Vector3) -> SculptureMass:
 	if mass == null:
 		return null
 	var previous: MassPiece = null
-	for i in CHEAT_OBJECTS:
+	for i in count:
 		var entry := catalog.pick_random()
 		if entry == null or entry.scene == null:
 			continue
@@ -176,8 +172,14 @@ func _make_cheat_sculpture(at: Vector3) -> SculptureMass:
 			continue
 		body.gravity_scale = 0.0
 		EventBus.spawn_requested.emit(body)
-		body.global_position = at + Vector3((i - (CHEAT_OBJECTS - 1) * 0.5) * 3.0, 0.0, 0.0)
+		body.global_position = at + Vector3((i - (count - 1) * 0.5) * 3.0, 0.0, 0.0)
 		ObjectTracker.register_object(body)
+		if randf() < CHEAT_GROW_CHANCE:
+			var parts := ObjectParts.of(body)
+			var old_size := parts.get_size()
+			for copy in randi_range(1, CHEAT_MAX_COPIES - 1):
+				parts.absorb(ObjectParts.new(old_size, parts.part_mass), combine_size_mode)
+			_apply_size(body, old_size)
 		previous = _fuse(body, mass, previous)
 	if mass.pieces.is_empty():
 		mass.queue_free()

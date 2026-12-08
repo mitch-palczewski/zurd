@@ -61,9 +61,13 @@ func is_open() -> bool:
 ## The text's opacity now: 1 when it opens, easing down to [member pulse_min_alpha] and back each
 ## [member pulse_period]. It runs while the game is paused.
 func get_pulse_alpha() -> float:
-	var seconds := _open_time
-	var bright := 0.5 + 0.5 * cos(TAU * seconds / maxf(pulse_period, 0.01))
-	return lerpf(pulse_min_alpha, 1.0, bright)
+	return lerpf(pulse_min_alpha, 1.0, get_pulse(_open_time, pulse_period))
+
+
+## The pulse's strength [param seconds] in: 1 at the start, easing to 0 and back each [param period].
+## The progress overlay's halo swells by the same one (plan 2026-12-08-progress-grid).
+static func get_pulse(seconds: float, period: float) -> float:
+	return 0.5 + 0.5 * cos(TAU * seconds / maxf(period, 0.01))
 
 
 ## The PAUSED label (tests).

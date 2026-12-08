@@ -40,9 +40,9 @@ func test_each_cloud_raises_the_next_threshold_by_the_step() -> void:
 	await _add_third(waiting)
 	check(not waiting.is_cloud, "three parts, the old threshold, no longer make a cloud")
 	check_near(waiting.cloud_progress, 0.5, 0.0001, "it is half way to the new one")
-	manager.form_cloud_near(waiting.global_position, AREA)
+	waiting.force_cloud()
 	await wait_physics(2)
-	check_equal(manager.get_cloud_threshold(), 9, "a cheat cloud raises it too, with no cap in sight")
+	check_equal(manager.get_cloud_threshold(), 9, "a forced cloud raises it too, with no cap in sight")
 
 
 func test_a_step_of_zero_keeps_the_threshold_fixed() -> void:

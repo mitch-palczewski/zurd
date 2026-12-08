@@ -235,7 +235,7 @@ The game reads **actions**, never keys or buttons directly. Each controller is b
 | `ship_swat_ahead` | Swat straight ahead | E | Bottom face button (A) |
 | `ship_swat` | Swat at the cursor | Left mouse button | (mouse only) |
 | `toggle_fps` | Frame-rate counter | F3 | |
-| `dev_form_cloud` | Dev cheat: the sculpture nearest the ship becomes a cloud | F9 | |
+| `dev_record_cloud` | Dev cheat: a cloud of a few random objects forms ahead of the ship, recorded for the progress overlay | F10 | |
 
 Face buttons are named by position, because 8BitDo and Nintendo-style pads print different
 letters on them. The Controller Setup screen shows Godot's numbers ("Button 3", "Axis 5 +").

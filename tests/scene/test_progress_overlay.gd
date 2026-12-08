@@ -1,8 +1,9 @@
 extends "res://tests/test_case.gd"
 
 ## The progress overlay and its cloud log (plan 2026-12-06-progress-screen): every cloud made since the
-## game started is recorded (not the F9 cheat's), and Select / Tab pauses the game and shows them in a
-## row with ends; only the selected cloud turns. Contacts are emitted as in test_cloud_threshold.gd.
+## game started is recorded, and Select / Tab pauses the game and shows them in a grid 4 across
+## (plan 2026-12-08-progress-grid): the selected cloud turns, grows and has a pulsing halo.
+## Contacts are emitted as in test_cloud_threshold.gd.
 
 const AREA := Vector3(0.0, 100.0, 300.0)
 const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
@@ -77,13 +78,6 @@ func test_a_grown_object_is_recorded_with_every_copy() -> void:
 	check_equal(record.object_count, 4, "and in the total")
 
 
-func test_a_cheat_cloud_is_not_recorded() -> void:
-	manager.form_cloud_near(AREA, AREA)
-	await wait_physics(2)
-	check(manager.clouds_formed == 1, "set-up: F9 made a cloud")
-	check(CloudLog.records.is_empty(), "the log skips it")
-
-
 func test_opening_pauses_the_game_and_hides_the_huds() -> void:
 	var ship_hud := world.find_child("ShipHud", true, false) as CanvasLayer
 	check(ship_hud != null and ship_hud.visible, "set-up: the ship HUD shows")
@@ -112,37 +106,121 @@ func test_the_open_button_opens_and_closes_it() -> void:
 	check(not overlay.is_open() and not get_tree().paused, "and again closes it")
 
 
-func test_the_row_has_ends_and_only_the_selected_cloud_turns() -> void:
+func test_the_backdrop_is_out_of_focus_like_the_pause_screen() -> void:
+	await overlay.open()
+	var blur := overlay.get_blur()
+	var pause := world.get_node(^"PauseScreen") as PauseScreen
+	check(blur != null and blur.visible, "a blur covers the game")
+	var shader := (blur.material as ShaderMaterial).shader
+	check(shader == pause.blur_shader, "with the pause screen's own blur")
+	check(not ResourceLoader.exists("res://assets/shaders/desaturate.gdshader"), "and nothing desaturates any more")
+
+
+func test_the_grid_runs_left_to_right_and_only_the_selection_moves() -> void:
 	for i in 7:
 		CloudLog.records.append(_fake_record(i + 1))
 	await overlay.open()
 	check_equal(overlay.get_selected(), 6, "the last cloud made is selected")
-	check_equal(overlay.get_first_visible(), 2, "and the row shows the last five")
+	var slots: Array[Vector2] = []
+	for i in 7:
+		slots.append(overlay.get_slot_for(i).position)
+	check(slots[1].x > slots[0].x and is_equal_approx(slots[1].y, slots[0].y), "clouds run left to right")
+	check(is_equal_approx(slots[4].x, slots[0].x) and slots[4].y > slots[0].y, "four across, then a new row below")
 	overlay.move_selection(1)
-	check_equal(overlay.get_selected(), 6, "the row stops at its last cloud")
-	await tap(ProgressOverlay.LEFT_ACTION)
+	check_equal(overlay.get_selected(), 6, "it stops at the last cloud")
+	await tap(ProgressOverlay.UP_ACTION)
 	await wait_frames(1)
-	check_equal(overlay.get_selected(), 5, "left moves the selection")
-	for i in 10:
-		overlay.move_selection(-1)
-	check_equal(overlay.get_selected(), 0, "it stops at the first cloud")
-	check_equal(overlay.get_first_visible(), 0, "and the row scrolls to keep it in view")
+	check_equal(overlay.get_selected(), 2, "up moves a row")
+	overlay.move_row(-1)
+	check_equal(overlay.get_selected(), 2, "and stops at the top row")
 	await tap(ProgressOverlay.RIGHT_ACTION)
 	await wait_frames(1)
-	check_equal(overlay.get_selected(), 1, "right moves it back")
+	check_equal(overlay.get_selected(), 3, "right moves one")
+	overlay.move_selection(1)
+	check_equal(overlay.get_selected(), 4, "and runs on into the next row")
+	await tap(ProgressOverlay.LEFT_ACTION)
+	await wait_frames(1)
+	check_equal(overlay.get_selected(), 3, "left runs back")
+	overlay.move_row(1)
+	check_equal(overlay.get_selected(), 6, "down past the last cloud lands on it")
+	overlay.move_row(1)
+	check_equal(overlay.get_selected(), 6, "and stops at the bottom row")
+	var still := true
+	for i in 7:
+		still = still and overlay.get_slot_for(i).position.is_equal_approx(slots[i])
+	check(still, "every cloud kept its slot while the selection moved")
+	overlay.select(1)
 	var selected := overlay.get_model(CloudLog.records[1])
 	var other := overlay.get_model(CloudLog.records[2])
 	var turned := selected.rotation.y
-	var still := other.rotation.y
+	var other_turn := other.rotation.y
 	await wait_frames(5)
 	check(not is_equal_approx(selected.rotation.y, turned), "the selected cloud turns")
-	check(is_equal_approx(other.rotation.y, still), "the others stand still")
-	check(other.is_inside_tree() and selected.is_inside_tree(), "both are in the row")
+	check(is_equal_approx(other.rotation.y, other_turn), "the others stand still")
+
+
+func test_past_its_rows_the_grid_shifts_a_row() -> void:
+	for i in 14:
+		CloudLog.records.append(_fake_record(i + 1))
+	await overlay.open()
+	check_equal(overlay.get_first_visible(), 4, "with 4 rows of clouds, the last three show")
+	check(overlay.get_slot_for(13) != null, "the last cloud is in view")
+	overlay.move_row(-1)
+	overlay.move_row(-1)
+	check_equal(overlay.get_first_visible(), 4, "moving within the rows on screen doesn't shift them")
+	overlay.move_row(-1)
+	check_equal(overlay.get_selected(), 1, "set-up: the selection reached the first row")
+	check_equal(overlay.get_first_visible(), 0, "the grid shifts down one row to show it")
+	check(overlay.get_slot_for(13) == null, "the last row is out of view")
+
+
+func test_the_selected_cloud_grows() -> void:
+	for i in 3:
+		CloudLog.records.append(_fake_record(i + 1))
+	await overlay.open()
+	await wait_frames(30)
+	var selected := overlay.get_model(CloudLog.records[2])
+	var other := overlay.get_model(CloudLog.records[1])
+	check(selected.scale.x > other.scale.x * 1.05, "the selected cloud is bigger than the others")
+	var normal := other.scale.x
+	overlay.select(1)
+	await wait_frames(30)
+	check(other.scale.x > selected.scale.x * 1.05, "the new selection grows")
+	check_near(selected.scale.x, normal, 0.001, "and the old one is back to the others' size")
+
+
+func test_the_halo_frames_the_selection_and_swells_with_the_pause_pulse() -> void:
+	for i in 3:
+		CloudLog.records.append(_fake_record(i + 1))
+	await overlay.open()
+	await wait_frames(1)
+	var halo := overlay.get_halo()
+	check(halo.visible, "a halo shows")
+	var slot := overlay.get_slot_for(2)
+	var centre := slot.position + slot.size * 0.5
+	check(halo.get_rect().get_center().distance_to(centre) < 1.0, "around the selected cloud")
+	check(halo.size.x > slot.size.x, "and a little bigger than its slot")
+	overlay.select(0)
+	await wait_frames(1)
+	slot = overlay.get_slot_for(0)
+	check(halo.get_rect().get_center().distance_to(slot.position + slot.size * 0.5) < 1.0, "it follows the selection")
+	var pause := world.get_node(^"PauseScreen") as PauseScreen
+	var frames := int(pause.pulse_period * 0.5 * Engine.physics_ticks_per_second)
+	var big := halo.size.x
+	var colour := overlay.get_halo_color()
+	var alpha := halo.modulate.a
+	await wait_frames(frames)
+	check(halo.size.x < big * 0.98, "half a pause pulse later it has shrunk (%.2f from %.2f)" % [halo.size.x, big])
+	await wait_frames(frames)
+	check_near(halo.size.x, big, big * 0.01, "and a whole pulse later it has swollen back")
+	check(not overlay.get_halo_color().is_equal_approx(colour), "its colour has moved on")
+	check_equal(halo.modulate.a, alpha, "its opacity never changes")
 
 
 func test_with_no_clouds_it_still_opens() -> void:
 	await overlay.open()
 	check(overlay.is_open() and overlay.get_selected_record() == null, "it opens with nothing selected")
+	check(not overlay.get_halo().visible, "and no halo")
 	overlay.move_selection(1)
 	check_equal(overlay.get_selected(), 0, "and moving does nothing")
 
