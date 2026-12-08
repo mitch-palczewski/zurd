@@ -81,6 +81,39 @@ func test_an_object_grown_from_one_asset_becomes_a_cloud_by_itself() -> void:
 	check_equal(manager.clouds_formed, 1, "and it counts as a cloud")
 
 
+func test_a_grown_object_drains_of_colour_toward_a_cloud() -> void:
+	# Plan 2026-12-08-colour-drain: a loose object grown from copies wears the sculpture look at its
+	# parts over the threshold, and follows a rising threshold.
+	manager.cloud_threshold_count = 10
+	manager.cloud_threshold_step = 5
+	var single := spawn_object(OTHER, FAR)
+	var grown := spawn_object(SLAB, AREA)
+	for i in 2:
+		var copy := spawn_beside(SLAB, grown, Vector3.DOWN if i == 0 else Vector3.UP, CLEAR_GAP)
+		for hit in manager.hits_to_fuse:
+			copy.body_entered.emit(grown)
+		await wait_physics(2)
+		if not is_instance_valid(grown) or grown.is_queued_for_deletion():
+			grown = copy
+	if not check_equal(ObjectParts.of(grown).count(), 3, "set-up: three copies grew into one"):
+		return
+	check_near(manager.get_grown_progress(grown), 0.3, 0.001, "it wears the drain at its parts over the threshold")
+	var meshes := grown.find_children("*", "MeshInstance3D", true, false)
+	check(not meshes.is_empty() and (meshes[0] as MeshInstance3D).material_override is ShaderMaterial, "on its own meshes")
+	check_equal(manager.get_grown_progress(single), -1.0, "a single object keeps its own look")
+	var copy := spawn_beside(SLAB, grown, Vector3.LEFT, CLEAR_GAP)
+	for hit in manager.hits_to_fuse:
+		copy.body_entered.emit(grown)
+	await wait_physics(2)
+	if not is_instance_valid(grown) or grown.is_queued_for_deletion():
+		grown = copy
+	check_near(manager.get_grown_progress(grown), 0.4, 0.001, "another copy drains it further")
+	var other := await _make_mass(FAR + Vector3(0.0, 0.0, 60.0))
+	other.force_cloud()
+	await wait_physics(3)
+	check_near(manager.get_grown_progress(grown), 4.0 / 15.0, 0.001, "a rising threshold gives it back some colour")
+
+
 ## A mass of two different objects at [param at], apart enough not to touch.
 func _make_mass(at: Vector3) -> SculptureMass:
 	var a := spawn_object(SLAB, at)

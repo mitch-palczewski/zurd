@@ -19,6 +19,10 @@ const CHEAT_MAX_OBJECTS := 12
 const CHEAT_GROW_CHANCE := 0.3
 const CHEAT_MAX_COPIES := 5
 const CHEAT_CATALOG := "res://data/object_catalog.tres"
+## Meta on a grown loose object: its own copy of the sculpture blend material (plan
+## 2026-12-08-colour-drain).
+const GROWN_LOOK_META := &"grown_look"
+const BLEND_MATERIAL := preload("res://assets/materials/sculpture_mass.tres")
 
 @export_group("Mass")
 ## Objects a mass needs to turn into a cloud. A combined object counts as all its parts.
@@ -84,6 +88,8 @@ const CHEAT_CATALOG := "res://data/object_catalog.tres"
 
 ## Clouds formed in this world so far (the dev cheat's too). Raises [method get_cloud_threshold].
 var clouds_formed: int = 0
+## Loose objects wearing the grown look, so a rising threshold can update them.
+var _grown_bodies: Array[RigidBody3D] = []
 
 var _requests: Array[Callable] = []
 ## What objects became earlier in the batch being processed: a loose body -> the piece it fused or
@@ -126,6 +132,8 @@ func _refresh_masses() -> void:
 		var mass := node as SculptureMass
 		if mass and not mass.is_cloud and not mass.is_queued_for_deletion():
 			mass.refresh()
+	for body in _grown_bodies.duplicate():
+		_update_grown_look(body)
 
 
 func _physics_process(delta: float) -> void:
@@ -556,6 +564,7 @@ func _combine_loose(a: RigidBody3D, b: RigidBody3D) -> void:
 
 	_apply_size(keep, old_size)
 	EventBus.objects_combined.emit(keep, absorb_parts.count())
+	_update_grown_look(keep)
 	if keep_parts.count() >= get_cloud_threshold():
 		_cloud_from_loose(keep)
 
@@ -619,6 +628,34 @@ func _combine_pieces(a: MassPiece, b: MassPiece) -> void:
 
 
 ## Puts [param obj] (a loose body or a fused piece) at its parts' size after it was [param old_size].
+## A loose object grown from copies of one asset drains of colour toward a cloud like a sculpture
+## (plan 2026-12-08-colour-drain): its own copy of the blend material, at its parts over the cloud
+## threshold. A single object keeps its own look until it first grows; one eaten back to a single part
+## keeps the material at its small progress.
+func _update_grown_look(body: RigidBody3D) -> void:
+	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_inside_tree():
+		_grown_bodies.erase(body)
+		return
+	var parts := ObjectParts.of(body)
+	var material := body.get_meta(GROWN_LOOK_META) as ShaderMaterial if body.has_meta(GROWN_LOOK_META) else null
+	if material == null:
+		if parts.count() <= 1:
+			return
+		material = BLEND_MATERIAL.duplicate() as ShaderMaterial
+		body.set_meta(GROWN_LOOK_META, material)
+		for node in body.find_children("*", "MeshInstance3D", true, false):
+			SculptureMass.apply_blend_look(node as MeshInstance3D, material, true)
+		_grown_bodies.append(body)
+	material.set_shader_parameter(&"cloud_amount", minf(float(parts.count()) / get_cloud_threshold(), 1.0))
+
+
+## The grown look's progress on loose [param body], or -1 when it has none (tests).
+func get_grown_progress(body: RigidBody3D) -> float:
+	if not body.has_meta(GROWN_LOOK_META):
+		return -1.0
+	return (body.get_meta(GROWN_LOOK_META) as ShaderMaterial).get_shader_parameter(&"cloud_amount")
+
+
 ## Collision shapes and visuals change at once; SculptureFx animates the visuals.
 func _apply_size(obj: Node3D, old_size: float) -> void:
 	var new_size: float
@@ -706,6 +743,7 @@ func _bite_loose(body: RigidBody3D, eater: Node3D) -> void:
 		var old_size := parts.get_size()
 		parts.remove_last()
 		_apply_size(body, old_size)
+		_update_grown_look(body)
 	else:
 		body.queue_free()
 
@@ -757,6 +795,7 @@ func _spawn_loose(piece: MassPiece, xform: Transform3D, velocity: Vector3, spin:
 	body.global_transform = xform
 	body.linear_velocity = velocity
 	body.angular_velocity = spin
+	_update_grown_look(body)
 	if refuse_delay > 0.0:
 		body.set_meta(FUSE_BLOCKED_UNTIL_META, Time.get_ticks_msec() + int(refuse_delay * 1000.0))
 	ObjectTracker.register_object(body)
