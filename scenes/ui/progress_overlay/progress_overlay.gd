@@ -80,8 +80,6 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 @export var inspect_turn_speed: float = 1.8
 ## Seconds for the turn and tilt to ease up to speed or to a stop.
 @export var inspect_turn_ease: float = 0.15
-## How far the cloud tilts toward or away from you, in degrees.
-@export_range(0.0, 90.0) var inspect_max_tilt: float = 80.0
 ## Zoom limits (Y in, B out, held), how fast it zooms (doublings per second) and the seconds it takes
 ## to ease up to that speed or to a stop.
 @export var zoom_min: float = 0.6
@@ -302,6 +300,8 @@ func get_inspect_center() -> Vector2:
 ## Sends the inspected cloud back: the same drift in reverse, then it's back in its slot.
 func stop_inspecting() -> void:
 	_inspecting = false
+	# The tilt eases back the short way, however many times it went round.
+	_tilt = wrapf(_tilt, -PI, PI)
 
 
 func _update_inspect(delta: float) -> void:
@@ -318,8 +318,8 @@ func _update_inspect(delta: float) -> void:
 		_yaw_speed = move_toward(_yaw_speed, turn * inspect_turn_speed, ease_rate)
 		_tilt_speed = move_toward(_tilt_speed, lean * inspect_turn_speed, ease_rate)
 		_yaw += _yaw_speed * delta
-		var max_tilt := deg_to_rad(inspect_max_tilt)
-		_tilt = clampf(_tilt + _tilt_speed * delta, -max_tilt, max_tilt)
+		# Up and down tilt it all the way round, as far as the stick is held.
+		_tilt += _tilt_speed * delta
 		var zoom := Input.get_axis(ZOOM_OUT_ACTION, ZOOM_IN_ACTION)
 		_zoom_speed = move_toward(_zoom_speed, zoom * zoom_speed, zoom_speed / maxf(zoom_ease, 0.001) * delta)
 		_zoom = clampf(_zoom * pow(2.0, _zoom_speed * delta), zoom_min, zoom_max)
@@ -722,6 +722,7 @@ func _build() -> void:
 	_empty_label.text = "No clouds yet"
 	_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_empty_label.add_theme_font_override(&"font", pause_screen.font if pause_screen and pause_screen.font else CARD_FONT)
 	_empty_label.add_theme_font_size_override(&"font_size", 28)
 	_grid_area.add_child(_empty_label)
 	_empty_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

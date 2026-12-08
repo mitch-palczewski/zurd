@@ -188,6 +188,13 @@ func test_it_always_opens_at_the_top_left_cloud() -> void:
 	check_equal(overlay.get_first_visible(), 0, "with the grid back at its top row")
 
 
+func test_no_clouds_yet_is_in_the_pause_screen_typeface() -> void:
+	await overlay.open()
+	var pause := world.get_node(^"PauseScreen") as PauseScreen
+	var label := overlay.find_child("Empty", true, false) as Label
+	check(label.visible and label.get_theme_font(&"font") == pause.font, "the empty message is in the pause screen's face")
+
+
 func test_the_card_uses_the_pause_screen_typeface() -> void:
 	CloudLog.records.append(_fake_record(1))
 	await overlay.open()
@@ -324,8 +331,7 @@ func test_the_stick_turns_and_tilts_and_y_b_zoom() -> void:
 	await wait_frames(300)
 	release(ProgressOverlay.UP_ACTION)
 	await wait_frames(20)
-	check(overlay.get_inspect_tilt() < 0.0, "up tilts it the other way")
-	check(overlay.get_inspect_tilt() >= -deg_to_rad(overlay.inspect_max_tilt) - 0.001, "but no further than the limit")
+	check(overlay.get_inspect_tilt() < -TAU, "up tilts it the other way, on past a full turn without stopping")
 	hold(ProgressOverlay.ZOOM_IN_ACTION)
 	await wait_frames(20)
 	release(ProgressOverlay.ZOOM_IN_ACTION)

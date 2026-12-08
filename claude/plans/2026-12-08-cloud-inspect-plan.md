@@ -143,3 +143,6 @@ while inspecting.
   - `zoom_max` drops from 1.8 to 1.5, so the size at rest is bigger too.
   - Checked with screenshots at 1920×1080: full zoom ran from the left margin to just short of the
     card.
+- **Tilt goes all the way round** (asked 2026-12-08): up / down tilt the cloud full circle for as
+  long as they're held. `inspect_max_tilt` is removed. When A puts the cloud back, the tilt eases back
+  the short way (wrapped to ±180°).
