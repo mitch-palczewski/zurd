@@ -29,6 +29,8 @@ const ZOOM_IN_ACTION := &"ship_rise"
 const ZOOM_OUT_ACTION := &"ship_sink"
 ## The pulse period when there's no pause screen to take it from.
 const DEFAULT_PULSE_PERIOD := 2.5
+## The data card's face when there's no pause screen to take it from.
+const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf")
 
 ## Puffs, ridges and their materials come from here, as in the sky (the world's CloudSky).
 @export var cloud_sky: CloudSky
@@ -204,6 +206,11 @@ func is_inspecting() -> bool:
 ## How far the inspected cloud has drifted: 0 in its slot, 1 in the middle of the screen.
 func get_inspect_amount() -> float:
 	return _inspect_amount
+
+
+## The data card's text (tests).
+func get_card_label() -> Label:
+	return _card_label
 
 
 ## The view the inspected cloud is drawn in, the blur over the grid and the darkening (tests).
@@ -412,7 +419,7 @@ func get_halo_color() -> Color:
 
 
 ## Pauses the game, hides the world's HUDs, freezes the view as a still out of focus and shows the
-## clouds, the last one made selected.
+## clouds, the top-left one always selected.
 func open() -> void:
 	if _open:
 		return
@@ -420,7 +427,9 @@ func open() -> void:
 	_was_paused = get_tree().paused
 	get_tree().paused = true
 	_hide_huds()
-	_selected = maxi(CloudLog.records.size() - 1, 0)
+	# Always the top-left cloud, however many there are (2026-12-08).
+	_selected = 0
+	_first_row = 0
 	_open_time = 0.0
 	await _freeze_backdrop()
 	if not _open:
@@ -757,6 +766,8 @@ func _build() -> void:
 	_card_label.name = "Text"
 	_card_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_card_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	# The pause screen's CRT face (VCR OSD Mono), so the two screens match.
+	_card_label.add_theme_font_override(&"font", pause_screen.font if pause_screen and pause_screen.font else CARD_FONT)
 	_card_label.add_theme_font_size_override(&"font_size", 22)
 	_card.add_child(_card_label)
 

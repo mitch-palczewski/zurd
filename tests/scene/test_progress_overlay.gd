@@ -120,12 +120,13 @@ func test_the_grid_runs_left_to_right_and_only_the_selection_moves() -> void:
 	for i in 7:
 		CloudLog.records.append(_fake_record(i + 1))
 	await overlay.open()
-	check_equal(overlay.get_selected(), 6, "the last cloud made is selected")
+	check_equal(overlay.get_selected(), 0, "the top-left cloud is selected")
 	var slots: Array[Vector2] = []
 	for i in 7:
 		slots.append(overlay.get_slot_for(i).position)
 	check(slots[1].x > slots[0].x and is_equal_approx(slots[1].y, slots[0].y), "clouds run left to right")
 	check(is_equal_approx(slots[4].x, slots[0].x) and slots[4].y > slots[0].y, "four across, then a new row below")
+	overlay.select(6)
 	overlay.move_selection(1)
 	check_equal(overlay.get_selected(), 6, "it stops at the last cloud")
 	await tap(ProgressOverlay.UP_ACTION)
@@ -163,15 +164,36 @@ func test_past_its_rows_the_grid_shifts_a_row() -> void:
 	for i in 14:
 		CloudLog.records.append(_fake_record(i + 1))
 	await overlay.open()
-	check_equal(overlay.get_first_visible(), 4, "with 4 rows of clouds, the last three show")
+	check_equal(overlay.get_first_visible(), 0, "the grid opens at its top row")
+	check(overlay.get_slot_for(13) == null, "the fourth row is out of view")
+	overlay.move_row(1)
+	overlay.move_row(1)
+	check_equal(overlay.get_first_visible(), 0, "moving within the rows on screen doesn't shift them")
+	overlay.move_row(1)
+	check_equal(overlay.get_selected(), 12, "set-up: the selection reached the fourth row")
+	check_equal(overlay.get_first_visible(), 4, "the grid shifts up one row to show it")
 	check(overlay.get_slot_for(13) != null, "the last cloud is in view")
-	overlay.move_row(-1)
-	overlay.move_row(-1)
-	check_equal(overlay.get_first_visible(), 4, "moving within the rows on screen doesn't shift them")
-	overlay.move_row(-1)
-	check_equal(overlay.get_selected(), 1, "set-up: the selection reached the first row")
-	check_equal(overlay.get_first_visible(), 0, "the grid shifts down one row to show it")
-	check(overlay.get_slot_for(13) == null, "the last row is out of view")
+
+
+func test_it_always_opens_at_the_top_left_cloud() -> void:
+	for i in 14:
+		CloudLog.records.append(_fake_record(i + 1))
+	await overlay.open()
+	check_equal(overlay.get_selected(), 0, "the top-left cloud is selected")
+	overlay.select(13)
+	overlay.close()
+	CloudLog.records.append(_fake_record(15))
+	await overlay.open()
+	check_equal(overlay.get_selected(), 0, "reopened, after moving away and another cloud, it is the top-left again")
+	check_equal(overlay.get_first_visible(), 0, "with the grid back at its top row")
+
+
+func test_the_card_uses_the_pause_screen_typeface() -> void:
+	CloudLog.records.append(_fake_record(1))
+	await overlay.open()
+	var pause := world.get_node(^"PauseScreen") as PauseScreen
+	var label := overlay.get_card_label()
+	check(label.has_theme_font_override(&"font") and label.get_theme_font(&"font") == pause.font, "the data card is in the pause screen's face")
 
 
 func test_the_selected_cloud_grows() -> void:
@@ -179,7 +201,7 @@ func test_the_selected_cloud_grows() -> void:
 		CloudLog.records.append(_fake_record(i + 1))
 	await overlay.open()
 	await wait_frames(30)
-	var selected := overlay.get_model(CloudLog.records[2])
+	var selected := overlay.get_model(CloudLog.records[0])
 	var other := overlay.get_model(CloudLog.records[1])
 	check(selected.scale.x > other.scale.x * 1.05, "the selected cloud is bigger than the others")
 	var normal := other.scale.x
@@ -195,15 +217,15 @@ func test_the_halo_hugs_the_selection_and_swells_with_the_pause_pulse() -> void:
 		CloudLog.records.append(_fake_record(i + 1))
 	await overlay.open()
 	await wait_frames(1)
-	check(overlay.get_halo_slot() == overlay.get_slot_for(2), "the selected cloud glows")
+	check(overlay.get_halo_slot() == overlay.get_slot_for(0), "the selected cloud glows")
 	var glowing := 0
 	for i in 3:
 		if overlay.get_slot_for(i).material != null:
 			glowing += 1
 	check_equal(glowing, 1, "and no other")
-	overlay.select(0)
+	overlay.select(2)
 	await wait_frames(1)
-	check(overlay.get_halo_slot() == overlay.get_slot_for(0), "the glow follows the selection")
+	check(overlay.get_halo_slot() == overlay.get_slot_for(2), "the glow follows the selection")
 	var pause := world.get_node(^"PauseScreen") as PauseScreen
 	var frames := int(pause.pulse_period * 0.5 * Engine.physics_ticks_per_second)
 	var wide := overlay.get_halo_width()
