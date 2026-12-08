@@ -19,6 +19,10 @@ const CHEAT_CATALOG := "res://data/object_catalog.tres"
 @export_group("Mass")
 ## Objects a mass needs to turn into a cloud. A combined object counts as all its parts.
 @export_range(2, 500) var cloud_threshold_count: int = 60
+## False while cloud targets are on (plan 2026-12-06-cloud-targets): sculptures then become clouds only
+## through a cloud target, never by reaching [member cloud_threshold_count]. The [SculptureShaper]
+## sets it.
+var clouds_by_size: bool = true
 ## Counted collisions before a loose object fuses to what it hit, or combines with it if it's the
 ## same kind of object. Only hits from other objects or masses count, at any speed.
 @export_range(1, 20) var hits_to_fuse: int = 2
@@ -377,6 +381,9 @@ func _start_mass(a: RigidBody3D, b: RigidBody3D) -> void:
 		return
 	var first := _fuse(a, mass, null)
 	_fuse(b, mass, first)
+	# One join for the new sculpture, a launched one if either was (plan 2026-12-06-cloud-targets: the
+	# cloud-target count counts it once).
+	EventBus.object_joined.emit(mass, b if b.has_meta(LaunchObjectComponent.LAUNCHED_META) and not a.has_meta(LaunchObjectComponent.LAUNCHED_META) else a)
 
 
 func _create_mass(at: Vector3) -> SculptureMass:

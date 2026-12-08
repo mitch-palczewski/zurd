@@ -45,6 +45,14 @@ var target_misses: int = 0
 var target_hidden_joins: int = 0
 ## True once a long miss streak ended its targets for good.
 var targets_ended: bool = false
+## Cloud targets (plan 2026-12-06-cloud-targets), kept by the [SculptureShaper]: launched objects that
+## joined it while it had no cloud target, toward the next one.
+var cloud_target_count: int = 0
+## Fresh launches that joined it without going through its cloud target; a hit or the target hiding
+## resets it.
+var cloud_target_misses: int = 0
+## True once its cloud target was hit: it becomes a cloud as soon as it isn't [member cloud_held].
+var cloud_wanted: bool = false
 ## Bites Zurds have taken out of it, counting those taken out of sculptures that merged into it (for
 ## the end-of-round stats, plan 2026-12-05-sculpture-fashion-show).
 var bites_taken: int = 0
@@ -230,7 +238,9 @@ func get_inertia_estimate() -> float:
 
 
 ## Updates the physics mass, centre of mass, cloud progress and look after pieces were added,
-## removed or resized. Turns the mass into a cloud when it reaches the threshold.
+## removed or resized. Turns the mass into a cloud when it reaches the threshold (unless clouds by size
+## are off: [member MassManager.clouds_by_size]), or once its cloud target was hit
+## ([member cloud_wanted]), but not while [member cloud_held].
 func refresh() -> void:
 	if pieces.is_empty():
 		return
@@ -239,7 +249,7 @@ func refresh() -> void:
 	mass = count * manager.object_mass
 	center_of_mass = _get_local_center()
 	_set_cloud_progress(1.0 if is_cloud else minf(float(count) / threshold, 1.0))
-	if not is_cloud and not cloud_held and count >= threshold:
+	if not is_cloud and not cloud_held and (cloud_wanted or (manager.clouds_by_size and count >= threshold)):
 		_become_cloud()
 	_update_debug_label()
 

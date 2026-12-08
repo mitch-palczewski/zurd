@@ -74,6 +74,7 @@ func test_f10_hits_the_nearest_target() -> void:
 	check(on_f10, "on F10")
 	var shaper := world.find_child("SculptureShaper", true, false) as SculptureShaper
 	check(shaper != null and cheats.sculpture_shaper == shaper, "the cheats are wired to the world's sculpture shaper")
+	shaper.shape_targets_on = true
 	manager.detach_interval = 0.0
 	var near := await _make_big_sculpture(Vector3(0.0, 100.0, -80.0), shaper.target_min_parts)
 	var far := await _make_big_sculpture(Vector3(0.0, 100.0, -400.0), shaper.target_min_parts)

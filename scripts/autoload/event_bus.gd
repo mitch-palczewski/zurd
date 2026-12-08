@@ -117,6 +117,12 @@ signal object_joined(mass: SculptureMass, body: RigidBody3D)
 signal sculpture_target_hit(mass: SculptureMass, hits: int)
 
 
+## Fired when a launched object (or the F10 cheat) hits a sculpture's cloud target, after the object
+## joined it and before the sculpture becomes a cloud (plan 2026-12-06-cloud-targets).
+@warning_ignore("unused_signal")
+signal cloud_target_hit(mass: SculptureMass)
+
+
 
 # Ship controls (see claude/plans/Ship-Controls Design Doc.md, §7, and Launch-Station Design Doc.md, §8).
 

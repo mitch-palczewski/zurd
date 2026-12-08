@@ -3,7 +3,8 @@ extends "res://tests/test_case.gd"
 ## The main menu: its controls label follows the live input map, scene entries that point at a
 ## missing scene are skipped, the Controllers section sets profiles, the Performance section sets the
 ## Graphics settings, the round's dropdowns above the world buttons (Zurds, cloud size, round length)
-## set the next round, the Sculpture targets checkbox under them turns targets on and off, and a failed
+## set the next round, the Sculpture targets and Cloud targets checkboxes under them turn each kind of
+## target on and off, and a failed
 ## load gives the buttons back.
 
 const MENU_PATH := "res://scenes/ui/menus/main_menu.tscn"
@@ -20,7 +21,8 @@ func after_each() -> void:
 	Difficulty.set_level(Difficulty.PROGRESSION)
 	Difficulty.set_cloud_size(0)
 	Difficulty.set_round_minutes(Difficulty.DEFAULT_ROUND_MINUTES)
-	SculptureShaper.targets_on = true
+	Difficulty.set_shape_targets(false)
+	Difficulty.set_cloud_targets(false)
 	for action: StringName in _saved_events:
 		InputMap.action_erase_events(action)
 		for event: InputEvent in _saved_events[action]:
@@ -141,18 +143,23 @@ func _pick(option: OptionButton, text: String) -> void:
 	option.item_selected.emit(index)
 
 
-func test_sculpture_targets_sit_under_the_round_choices() -> void:
+func test_target_checkboxes_sit_under_the_round_choices() -> void:
+	Difficulty.set_cloud_targets(true)
 	var menu := await _make_menu()
-	var box := menu.get(&"sculpture_targets_box") as CheckBox
-	if not check(box != null, "the menu has a Sculpture targets checkbox"):
+	var shape_box := menu.get(&"sculpture_targets_box") as CheckBox
+	var cloud_box := menu.get(&"cloud_targets_box") as CheckBox
+	if not check(shape_box != null and cloud_box != null, "the menu has a Sculpture targets and a Cloud targets checkbox"):
 		return
-	check(box.button_pressed, "ticked, as targets are on when the game starts")
+	check(not shape_box.button_pressed and cloud_box.button_pressed, "each shows its saved choice")
 	var row := (menu.get(&"round_length_option") as OptionButton).get_parent()
-	check(box.get_parent() == row.get_parent() and box.get_index() == row.get_index() + 1, "right under the Round length row")
-	box.button_pressed = false
-	check(not SculptureShaper.targets_on, "unticking it turns targets off for the next world")
-	box.button_pressed = true
-	check(SculptureShaper.targets_on, "and ticking it turns them back on")
+	check(shape_box.get_parent() == row.get_parent() and shape_box.get_index() == row.get_index() + 1, "Sculpture targets right under the Round length row")
+	check(cloud_box.get_parent() == row.get_parent() and cloud_box.get_index() == shape_box.get_index() + 1, "and Cloud targets under it")
+	shape_box.button_pressed = true
+	check(Difficulty.get_shape_targets() and Difficulty.get_cloud_targets(), "ticking Sculpture targets turns them on for the next world, leaving Cloud targets alone")
+	cloud_box.button_pressed = false
+	check(Difficulty.get_shape_targets() and not Difficulty.get_cloud_targets(), "unticking Cloud targets turns only them off")
+	shape_box.button_pressed = false
+	check(not Difficulty.get_shape_targets(), "and Sculpture targets go off by themselves too")
 
 
 func test_failed_load_gives_the_buttons_back() -> void:

@@ -32,14 +32,13 @@ func before_each() -> void:
 	# Sculptures keep their objects for the length of a test.
 	manager.detach_interval = 0.0
 	shaper = world.find_child("SculptureShaper", true, false) as SculptureShaper
+	# Both kinds of target start off (the main menu's checkboxes); these tests are about shape targets.
+	shaper.shape_targets_on = true
+	shaper.cloud_targets_on = false
 	shaper.target_respawn_delay = 0.2
 	shaper.step_time = 0.3
 	get_ship(world).global_position = SHIP_AT
 	await wait_physics(2)
-
-
-func after_each() -> void:
-	SculptureShaper.targets_on = true
 
 
 func test_a_target_appears_once_a_sculpture_holds_enough_objects() -> void:
@@ -416,7 +415,7 @@ func test_switched_off_there_are_no_targets() -> void:
 	shaper.enabled = true
 	if not check(await _wait_for_target(mass) != null, "set-up: switched on, a target appears"):
 		return
-	SculptureShaper.targets_on = false
+	shaper.shape_targets_on = false
 	await wait_physics(2)
 	check(shaper.get_target(mass) == null, "switched off on the main menu, the target goes")
 

@@ -3,7 +3,8 @@ extends "res://tests/test_case.gd"
 ## The round settings (plans 2026-12-01-difficulty-setting, 2026-12-05-progression-mode): the Difficulty
 ## autoload starts in Progression with a 10 minute round and Normal is neutral, a choice holds until
 ## it's changed and is saved per computer, unknown choices are refused, each knob runs from Easy up to
-## Hard, and the Threat Level takes a level's numbers.
+## Hard, and the Threat Level takes a level's numbers. The two target switches (plan
+## 2026-12-06-cloud-targets) start off and are saved too.
 
 ## The config file in use before a test switched to its own, or "".
 var _run_config := ""
@@ -16,6 +17,8 @@ func after_each() -> void:
 	Difficulty.set_level(Difficulty.PROGRESSION)
 	Difficulty.set_cloud_size(0)
 	Difficulty.set_round_minutes(Difficulty.DEFAULT_ROUND_MINUTES)
+	Difficulty.set_shape_targets(false)
+	Difficulty.set_cloud_targets(false)
 
 
 func test_progression_by_default_and_normal_neutral() -> void:
@@ -25,6 +28,7 @@ func test_progression_by_default_and_normal_neutral() -> void:
 	check(Difficulty.get_settings() == Difficulty.settings_for(Difficulty.PEACEFUL), "whose numbers start at Peaceful")
 	check_equal(Difficulty.get_cloud_size(), 0, "the cloud size starts in Progression (0)")
 	check_equal(Difficulty.get_round_minutes(), 10, "a round lasts 10 minutes")
+	check(not Difficulty.get_shape_targets() and not Difficulty.get_cloud_targets(), "both kinds of sculpture target start off")
 	var normal := Difficulty.settings_for(Difficulty.NORMAL)
 	var neutral := DifficultyLevel.new()
 	for property in neutral.get_property_list():
@@ -97,23 +101,32 @@ func test_choices_are_saved_per_computer() -> void:
 	Difficulty.set_level(Difficulty.HARD)
 	Difficulty.set_cloud_size(25)
 	Difficulty.set_round_minutes(15)
+	Difficulty.set_shape_targets(true)
+	Difficulty.set_cloud_targets(true)
 	Difficulty.set_config_path(temp_path("difficulty_other.json"))
 	check_equal(Difficulty.get_level(), Difficulty.PROGRESSION, "set-up: another file starts at the defaults")
 	Difficulty.set_config_path(path)
 	check(Difficulty.get_level() == Difficulty.HARD and Difficulty.get_cloud_size() == 25 and Difficulty.get_round_minutes() == 15,
 			"the choices are read back from the file they were saved to")
+	check(Difficulty.get_shape_targets() and Difficulty.get_cloud_targets(), "the target switches too")
+	Difficulty.set_shape_targets(false)
+	Difficulty.set_config_path(path)
+	check(not Difficulty.get_shape_targets() and Difficulty.get_cloud_targets(), "each switch is saved by itself")
 
 
 func test_a_bad_file_falls_back_to_the_defaults() -> void:
 	allow_error("isn't a choice")
+	allow_error("isn't true or false")
 	var path := temp_path("difficulty_bad.json")
 	var file := FileAccess.open(path, FileAccess.WRITE)
-	file.store_string(JSON.stringify({"zurds": "nightmare", "cloud_size": 7, "round_minutes": 15}))
+	file.store_string(JSON.stringify({"zurds": "nightmare", "cloud_size": 7, "round_minutes": 15, "shape_targets": "yes", "cloud_targets": true}))
 	file.close()
 	_use_own_config("difficulty_bad.json")
 	check_equal(Difficulty.get_level(), Difficulty.PROGRESSION, "an unknown level falls back to Progression")
 	check_equal(Difficulty.get_cloud_size(), 0, "an unknown size to Progression")
 	check_equal(Difficulty.get_round_minutes(), 15, "while the valid round length still loads")
+	check(not Difficulty.get_shape_targets(), "a target switch that isn't true or false is off")
+	check(Difficulty.get_cloud_targets(), "and a valid one still loads")
 	check(was_logged("isn't a choice"), "with warnings")
 
 

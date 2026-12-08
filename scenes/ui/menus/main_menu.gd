@@ -31,8 +31,10 @@ var performance_panel: VBoxContainer
 var difficulty_option: OptionButton
 var cloud_size_option: OptionButton
 var round_length_option: OptionButton
-## The Sculpture targets checkbox under them, made in code by [method _setup_sculpture_targets].
+## The Sculpture targets and Cloud targets checkboxes under them, made in code by
+## [method _setup_sculpture_targets].
 var sculpture_targets_box: CheckBox
+var cloud_targets_box: CheckBox
 
 var _buttons: Array[Button] = []
 var _preset_ids: Array[StringName] = []
@@ -123,16 +125,26 @@ func _add_choice_row(title: String, option_name: String, current: Variant, choic
 	_buttons.append(option)
 	return option
 
-## The Sculpture targets checkbox under the round's rows (plan 2026-12-03-sculpture-shape-targets):
-## whether sculptures get targets in the next world. It isn't saved: they're on when the game starts.
+## The target checkboxes under the round's rows, each turning one kind of target on or off by itself
+## for the next world, saved per computer by the `Difficulty` autoload: Sculpture targets (plan
+## 2026-12-03-sculpture-shape-targets: a hit steps the sculpture toward a shape) and Cloud targets
+## (plan 2026-12-06-cloud-targets: a hit turns it into a cloud).
 func _setup_sculpture_targets() -> void:
-	sculpture_targets_box = CheckBox.new()
-	sculpture_targets_box.name = "SculptureTargets"
-	sculpture_targets_box.text = "Sculpture targets"
-	sculpture_targets_box.button_pressed = SculptureShaper.targets_on
-	sculpture_targets_box.toggled.connect(func(on: bool) -> void: SculptureShaper.targets_on = on)
-	button_container.add_child(sculpture_targets_box)
-	_buttons.append(sculpture_targets_box)
+	sculpture_targets_box = _add_checkbox("SculptureTargets", "Sculpture targets", Difficulty.get_shape_targets(),
+			func(on: bool) -> void: Difficulty.set_shape_targets(on))
+	cloud_targets_box = _add_checkbox("CloudTargets", "Cloud targets", Difficulty.get_cloud_targets(),
+			func(on: bool) -> void: Difficulty.set_cloud_targets(on))
+
+
+func _add_checkbox(box_name: String, text: String, on: bool, on_toggled: Callable) -> CheckBox:
+	var box := CheckBox.new()
+	box.name = box_name
+	box.text = text
+	box.button_pressed = on
+	box.toggled.connect(on_toggled)
+	button_container.add_child(box)
+	_buttons.append(box)
+	return box
 
 
 ## The Controllers section (Ship-Controls Design Doc §6.3): a profile dropdown for each connected

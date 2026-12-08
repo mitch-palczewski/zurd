@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/sculpture/cloud_target.gd" id="1_target"]
+
+[sub_resource type="TorusMesh" id="TorusMesh_ring"]
+inner_radius = 0.42
+outer_radius = 0.5
+rings = 48
+ring_segments = 12
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ring"]
+shading_mode = 0
+albedo_color = Color(0.2, 0.9, 1, 1)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_area"]
+radius = 0.5
+
+[node name="CloudTarget" type="Node3D" unique_id=1093842215]
+script = ExtResource("1_target")
+
+[node name="Ring" type="MeshInstance3D" parent="." unique_id=1748395112]
+material_override = SubResource("StandardMaterial3D_ring")
+cast_shadow = 0
+mesh = SubResource("TorusMesh_ring")
+
+[node name="Area" type="Area3D" parent="." unique_id=582047391]
+collision_layer = 0
+collision_mask = 4
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Area" unique_id=1366120754]
+shape = SubResource("SphereShape3D_area")

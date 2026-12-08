@@ -104,7 +104,10 @@ func _update_round() -> void:
 		round_label.text = "free flight"
 		return
 	clock_label.text = _keeper.call(&"get_clock_text")
-	round_label.text = "clouds %d  ·  next %d" % [_keeper.get(&"clouds_made"), _keeper.get(&"cloud_size")]
+	if _keeper.call(&"shows_cloud_size"):
+		round_label.text = "clouds %d  ·  next %d" % [_keeper.get(&"clouds_made"), _keeper.get(&"cloud_size")]
+	else:
+		round_label.text = "clouds %d" % _keeper.get(&"clouds_made")
 	var ending: bool = _keeper.call(&"is_ending")
 	clock_label.modulate = LIT.lerp(WARNING, 0.5 + 0.5 * sin(_time * TAU * 1.5)) if ending else LIT
 

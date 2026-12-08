@@ -9,12 +9,15 @@ extends Node
 ## - The cloud size: 0 for Progression (the default: 5, 10, 15, 25, … as clouds are made), or a fixed
 ##   number of parts from [constant CLOUD_SIZES].
 ## - The round length, in minutes: one of [constant ROUND_MINUTES], 10 by default.
+## - The two kinds of sculpture target (plan 2026-12-06-cloud-targets), each on or off by itself, both
+##   off by default: shape targets (a hit steps the sculpture toward a shape) and cloud targets (a hit
+##   turns it into a cloud). The [SculptureShaper] reads them as a world starts.
 ## The [RoundKeeper] reads them as a world starts, so a running world keeps them. Without one (tests,
 ## unless they ask for a round) a world runs at Normal with its MassManager's own cloud size.
 
 ## Fired after the Zurd level changed.
 signal level_changed(level: StringName)
-## Fired after any of the three choices changed (and was saved).
+## Fired after any of the choices changed (and was saved).
 signal settings_changed
 
 const CONFIG_PATH := "user://game_config.json"
@@ -49,6 +52,8 @@ var config_path: String = CONFIG_PATH
 var _level: StringName = PROGRESSION
 var _cloud_size: int = 0
 var _round_minutes: int = DEFAULT_ROUND_MINUTES
+var _shape_targets: bool = false
+var _cloud_targets: bool = false
 
 
 func _ready() -> void:
@@ -143,6 +148,32 @@ func set_round_minutes(minutes: int) -> void:
 	settings_changed.emit()
 
 
+## True when sculptures get shape targets in the next world.
+func get_shape_targets() -> bool:
+	return _shape_targets
+
+
+func set_shape_targets(on: bool) -> void:
+	if on == _shape_targets:
+		return
+	_shape_targets = on
+	_save_config()
+	settings_changed.emit()
+
+
+## True when sculptures get cloud targets in the next world (and become clouds only through them).
+func get_cloud_targets() -> bool:
+	return _cloud_targets
+
+
+func set_cloud_targets(on: bool) -> void:
+	if on == _cloud_targets:
+		return
+	_cloud_targets = on
+	_save_config()
+	settings_changed.emit()
+
+
 ## Saves to and loads from [param path] from now on: the choices are what [param path] holds (the
 ## defaults where it holds none). Tests use it to work on a file of their own.
 func set_config_path(path: String) -> void:
@@ -161,6 +192,8 @@ func _load_config() -> void:
 	_level = PROGRESSION
 	_cloud_size = 0
 	_round_minutes = DEFAULT_ROUND_MINUTES
+	_shape_targets = false
+	_cloud_targets = false
 	if not FileAccess.file_exists(config_path):
 		return
 	var json := JSON.new()
@@ -183,6 +216,18 @@ func _load_config() -> void:
 		_round_minutes = int(minutes)
 	else:
 		push_warning("Difficulty: %s has '%s' for the round length, which isn't a choice; using %d minutes." % [config_path, minutes, DEFAULT_ROUND_MINUTES])
+	_shape_targets = _load_switch(data, "shape_targets")
+	_cloud_targets = _load_switch(data, "cloud_targets")
+
+
+## The on/off choice [param key] in [param data]: off when it's missing, or (with a warning) not true
+## or false.
+func _load_switch(data: Dictionary, key: String) -> bool:
+	var value: Variant = data.get(key, false)
+	if value is bool:
+		return value
+	push_warning("Difficulty: %s has '%s' for %s, which isn't true or false; using off." % [config_path, value, key])
+	return false
 
 
 func _save_config() -> void:
@@ -190,4 +235,5 @@ func _save_config() -> void:
 	if file == null:
 		push_error("Difficulty: can't write %s (%s)." % [config_path, error_string(FileAccess.get_open_error())])
 		return
-	file.store_string(JSON.stringify({"zurds": String(_level), "cloud_size": _cloud_size, "round_minutes": _round_minutes}, "\t"))
+	file.store_string(JSON.stringify({"zurds": String(_level), "cloud_size": _cloud_size, "round_minutes": _round_minutes,
+			"shape_targets": _shape_targets, "cloud_targets": _cloud_targets}, "\t"))
