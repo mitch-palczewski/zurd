@@ -227,6 +227,119 @@ func test_with_no_clouds_it_still_opens() -> void:
 	check_equal(overlay.get_selected(), 0, "and moving does nothing")
 
 
+func test_inspecting_brings_the_cloud_to_the_middle_and_back() -> void:
+	# Plan 2026-12-08-cloud-inspect.
+	for i in 3:
+		CloudLog.records.append(_fake_record(i + 1))
+	await overlay.open()
+	overlay.select(1)
+	await wait_frames(2)
+	var model := overlay.get_model(CloudLog.records[1])
+	var slot := overlay.get_slot_for(1)
+	await tap(ProgressOverlay.INSPECT_ACTION)
+	await wait_frames(1)
+	check(overlay.is_inspecting(), "X inspects the selected cloud")
+	check(model.get_parent() and overlay.get_inspect_view().is_ancestor_of(model), "it leaves its slot for the inspect view")
+	check(overlay.get_halo_slot() == null, "the halo goes while it's inspected")
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	var view := overlay.get_inspect_view()
+	var screen := overlay.get_viewport().get_visible_rect().size
+	check_near(overlay.get_inspect_amount(), 1.0, 0.001, "it drifts all the way")
+	check(view.get_global_rect().size.y > slot.size.y * 1.5, "and grows well beyond its slot")
+	check(view.get_global_rect().get_center().distance_to(screen * 0.5) < 2.0, "into the middle of the screen")
+	check(overlay.get_inspect_blur().visible, "the grid blurs behind it")
+	var dim := overlay.get_dim_alpha()
+	check(dim > 0.0 and dim < overlay.dim_strength * 0.95, "the screen has started to darken, gradually")
+	await wait_frames(_frames(overlay.dim_time))
+	check_near(overlay.get_dim_alpha(), overlay.dim_strength, 0.01, "and is fully dimmed after the dim time")
+	overlay.move_selection(1)
+	check_equal(overlay.get_selected(), 1, "the selection can't move while inspecting")
+	var yaw := overlay.get_inspect_yaw()
+	await wait_frames(10)
+	check(is_equal_approx(overlay.get_inspect_yaw(), yaw), "it doesn't turn by itself")
+
+	await tap(ProgressOverlay.BACK_ACTION)
+	await wait_frames(1)
+	check(not overlay.is_inspecting(), "A sends it back")
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	check(slot.is_ancestor_of(model), "it is back in its slot")
+	check(not overlay.get_inspect_view().visible and not overlay.get_inspect_blur().visible, "the view and the blur are gone")
+	check_equal(overlay.get_selected(), 1, "still selected")
+	check(overlay.get_halo_slot() == slot, "the halo is back")
+	check(overlay.get_dim_alpha() > 0.0, "the darkening is still fading out, slowly")
+	await wait_frames(_frames(overlay.dim_time))
+	check_equal(overlay.get_dim_alpha(), 0.0, "and then gone")
+	var turned := model.rotation.y
+	await wait_frames(5)
+	check(not is_equal_approx(model.rotation.y, turned), "it turns on its own again")
+
+
+func test_the_stick_turns_and_tilts_and_y_b_zoom() -> void:
+	CloudLog.records.append(_fake_record(1))
+	await overlay.open()
+	await wait_frames(1)
+	overlay.inspect()
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	var yaw := overlay.get_inspect_yaw()
+	hold(ProgressOverlay.RIGHT_ACTION)
+	await wait_frames(20)
+	release(ProgressOverlay.RIGHT_ACTION)
+	await wait_frames(20)
+	var right := overlay.get_inspect_yaw()
+	check(right > yaw, "holding right turns it one way")
+	hold(ProgressOverlay.LEFT_ACTION)
+	await wait_frames(40)
+	release(ProgressOverlay.LEFT_ACTION)
+	await wait_frames(20)
+	check(overlay.get_inspect_yaw() < right, "holding left the other")
+	hold(ProgressOverlay.DOWN_ACTION)
+	await wait_frames(20)
+	release(ProgressOverlay.DOWN_ACTION)
+	await wait_frames(20)
+	check(overlay.get_inspect_tilt() > 0.0, "down tilts it")
+	hold(ProgressOverlay.UP_ACTION)
+	await wait_frames(300)
+	release(ProgressOverlay.UP_ACTION)
+	await wait_frames(20)
+	check(overlay.get_inspect_tilt() < 0.0, "up tilts it the other way")
+	check(overlay.get_inspect_tilt() >= -deg_to_rad(overlay.inspect_max_tilt) - 0.001, "but no further than the limit")
+	hold(ProgressOverlay.ZOOM_IN_ACTION)
+	await wait_frames(20)
+	release(ProgressOverlay.ZOOM_IN_ACTION)
+	check(overlay.get_inspect_zoom() > 1.0, "Y zooms in")
+	hold(ProgressOverlay.ZOOM_OUT_ACTION)
+	await wait_frames(300)
+	release(ProgressOverlay.ZOOM_OUT_ACTION)
+	check_near(overlay.get_inspect_zoom(), overlay.zoom_min, 0.001, "B zooms out, down to the limit")
+
+
+func test_select_while_inspecting_closes_everything() -> void:
+	CloudLog.records.append(_fake_record(1))
+	await overlay.open()
+	await wait_frames(1)
+	overlay.inspect()
+	await wait_frames(5)
+	await tap(ProgressOverlay.OPEN_ACTION)
+	await wait_frames(2)
+	check(not overlay.is_open() and not get_tree().paused, "Select closes the whole menu")
+	await overlay.open()
+	await wait_frames(1)
+	check(not overlay.is_inspecting() and not overlay.get_inspect_view().visible, "reopened, it shows the grid")
+	check_equal(overlay.get_dim_alpha(), 0.0, "undimmed")
+	check(overlay.get_slot_for(0).is_ancestor_of(overlay.get_model(CloudLog.records[0])), "with the cloud in its slot")
+
+
+func test_with_no_clouds_inspect_does_nothing() -> void:
+	await overlay.open()
+	await tap(ProgressOverlay.INSPECT_ACTION)
+	await wait_frames(1)
+	check(not overlay.is_inspecting(), "nothing to inspect")
+
+
+func _frames(seconds: float) -> int:
+	return ceili(seconds * 60.0)
+
+
 func _fake_record(number: int) -> CloudRecord:
 	var record := CloudRecord.new()
 	record.number = number

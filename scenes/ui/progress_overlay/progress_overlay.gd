@@ -21,6 +21,12 @@ const DOWN_ACTION := &"ship_reverse"
 const PuffsScript := preload("res://scenes/sculpture/cloud_puffs.gd")
 const Edges := preload("res://scripts/utils/edge_lines.gd")
 const DEFAULT_CLOUD_MATERIAL := preload("res://assets/materials/sculpture_cloud.tres")
+## Inspecting (plan 2026-12-08-cloud-inspect) reuses ship actions, read only while the overlay is
+## open and the game paused: X / Space inspects, A / E goes back, Y / Shift zooms in, B / Ctrl out.
+const INSPECT_ACTION := &"launch_station_fire"
+const BACK_ACTION := &"ship_swat_ahead"
+const ZOOM_IN_ACTION := &"ship_rise"
+const ZOOM_OUT_ACTION := &"ship_sink"
 ## The pulse period when there's no pause screen to take it from.
 const DEFAULT_PULSE_PERIOD := 2.5
 
@@ -60,6 +66,30 @@ const DEFAULT_PULSE_PERIOD := 2.5
 ## How much wider the glow gets at the top of its pulse.
 @export_range(0.0, 1.0) var halo_swell: float = 0.4
 @export var halo_shader: Shader = preload("res://assets/shaders/cloud_glow.gdshader")
+
+@export_group("Inspect")
+## Seconds for the selected cloud to drift from its slot to the middle of the screen, or back.
+@export var inspect_time: float = 0.45
+## The inspected cloud's size at rest, times its look in its slot when the slot is as tall as the
+## screen.
+@export_range(0.2, 1.5) var inspect_scale: float = 0.8
+## How fast the stick turns (left / right) and tilts (up / down) the inspected cloud, in radians per second.
+@export var inspect_turn_speed: float = 1.8
+## Seconds for the turn and tilt to ease up to speed or to a stop.
+@export var inspect_turn_ease: float = 0.15
+## How far the cloud tilts toward or away from you, in degrees.
+@export_range(0.0, 90.0) var inspect_max_tilt: float = 80.0
+## Zoom limits (Y in, B out, held) and how fast it zooms (doublings per second).
+@export var zoom_min: float = 0.6
+@export var zoom_max: float = 1.8
+@export var zoom_speed: float = 1.2
+## How dark the screen behind the inspected cloud gets (0 none, 1 black), and the seconds it takes to
+## fade in or out, eased like a dimmer switch.
+@export_range(0.0, 1.0) var dim_strength: float = 0.55
+@export var dim_time: float = 1.5
+## The grid's blur at its strongest while inspecting (the blur shader's own settings).
+@export var inspect_blur_amount: float = 3.0
+@export var inspect_blur_spread: float = 12.0
 @export_group("")
 
 var _open: bool = false
@@ -88,6 +118,24 @@ var _slots: Array[SubViewportContainer] = []
 var _slot_live: Array[bool] = []
 var _slot_side: float = 0.0
 
+## Inspecting: whether it's on (or going back), how far the drift is (0 in the grid, 1 in the middle)
+## and the dimming (0 to 1, slower), the slot it came from, and the hand-turned yaw, tilt and zoom
+## with their eased speeds.
+var _inspecting: bool = false
+var _inspect_amount: float = 0.0
+var _dim_amount: float = 0.0
+var _inspect_slot: Control
+var _inspect_model: Node3D
+var _yaw: float = 0.0
+var _tilt: float = 0.0
+var _zoom: float = 1.0
+var _yaw_speed: float = 0.0
+var _tilt_speed: float = 0.0
+var _inspect_view: SubViewportContainer
+var _inspect_holder: Node3D
+var _inspect_blur: ColorRect
+var _dim: ColorRect
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -115,17 +163,25 @@ func _process(delta: float) -> void:
 	if not _open:
 		return
 	_open_time += delta
-	if Input.is_action_just_pressed(LEFT_ACTION):
-		move_selection(-1)
-	elif Input.is_action_just_pressed(RIGHT_ACTION):
-		move_selection(1)
-	elif Input.is_action_just_pressed(UP_ACTION):
-		move_row(-1)
-	elif Input.is_action_just_pressed(DOWN_ACTION):
-		move_row(1)
-	var model := _get_model_node(get_selected_record())
-	if model:
-		model.rotate_y(turn_speed * delta)
+	if _inspect_model:
+		if _inspecting and Input.is_action_just_pressed(BACK_ACTION):
+			stop_inspecting()
+		_update_inspect(delta)
+	else:
+		if Input.is_action_just_pressed(INSPECT_ACTION):
+			inspect()
+		elif Input.is_action_just_pressed(LEFT_ACTION):
+			move_selection(-1)
+		elif Input.is_action_just_pressed(RIGHT_ACTION):
+			move_selection(1)
+		elif Input.is_action_just_pressed(UP_ACTION):
+			move_row(-1)
+		elif Input.is_action_just_pressed(DOWN_ACTION):
+			move_row(1)
+		var model := _get_model_node(get_selected_record())
+		if model and not _inspect_model:
+			model.rotate_y(turn_speed * delta)
+	_update_dim(delta)
 	_update_sizes(delta)
 	_update_halo()
 
@@ -133,6 +189,142 @@ func _process(delta: float) -> void:
 func is_open() -> bool:
 	return _open
 
+
+## True from the moment a cloud is inspected until the back button is pressed.
+func is_inspecting() -> bool:
+	return _inspecting
+
+
+## How far the inspected cloud has drifted: 0 in its slot, 1 in the middle of the screen.
+func get_inspect_amount() -> float:
+	return _inspect_amount
+
+
+## The view the inspected cloud is drawn in, the blur over the grid and the darkening (tests).
+func get_inspect_view() -> Control:
+	return _inspect_view
+
+
+func get_inspect_blur() -> ColorRect:
+	return _inspect_blur
+
+
+func get_dim_alpha() -> float:
+	return _dim.color.a if _dim.visible else 0.0
+
+
+func get_inspect_yaw() -> float:
+	return _yaw
+
+
+func get_inspect_tilt() -> float:
+	return _tilt
+
+
+func get_inspect_zoom() -> float:
+	return _zoom
+
+
+## Takes the selected cloud out of its slot: it drifts and grows to the middle of the screen while the
+## grid blurs and the screen behind it darkens (plan 2026-12-08-cloud-inspect).
+func inspect() -> void:
+	var record := get_selected_record()
+	var model := _get_model_node(record)
+	var slot := get_slot_for(_selected)
+	if not _open or _inspect_model or model == null or slot == null:
+		return
+	_inspecting = true
+	_inspect_model = model
+	_inspect_slot = slot
+	_inspect_amount = 0.0
+	_yaw = model.rotation.y
+	_tilt = 0.0
+	_zoom = 1.0
+	_yaw_speed = 0.0
+	_tilt_speed = 0.0
+	model.get_parent().remove_child(model)
+	_inspect_holder.add_child(model)
+	(slot.get_child(0) as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
+	_inspect_view.visible = true
+	(_inspect_view.get_child(0) as SubViewport).render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_inspect_blur.visible = true
+	_update_inspect(0.0)
+
+
+## Sends the inspected cloud back: the same drift in reverse, then it's back in its slot.
+func stop_inspecting() -> void:
+	_inspecting = false
+
+
+func _update_inspect(delta: float) -> void:
+	var target := 1.0 if _inspecting else 0.0
+	_inspect_amount = move_toward(_inspect_amount, target, delta / maxf(inspect_time, 0.001))
+	if not _inspecting and _inspect_amount <= 0.0:
+		_end_inspect()
+		return
+	var eased := smoothstep(0.0, 1.0, _inspect_amount)
+	if _inspecting:
+		var ease_rate := inspect_turn_speed / maxf(inspect_turn_ease, 0.001) * delta
+		var turn := Input.get_axis(LEFT_ACTION, RIGHT_ACTION)
+		var lean := Input.get_axis(UP_ACTION, DOWN_ACTION)
+		_yaw_speed = move_toward(_yaw_speed, turn * inspect_turn_speed, ease_rate)
+		_tilt_speed = move_toward(_tilt_speed, lean * inspect_turn_speed, ease_rate)
+		_yaw += _yaw_speed * delta
+		var max_tilt := deg_to_rad(inspect_max_tilt)
+		_tilt = clampf(_tilt + _tilt_speed * delta, -max_tilt, max_tilt)
+		var zoom := Input.get_axis(ZOOM_OUT_ACTION, ZOOM_IN_ACTION)
+		_zoom = clampf(_zoom * pow(2.0, zoom * zoom_speed * delta), zoom_min, zoom_max)
+	# Tilt and zoom ease back to normal with the drift home; the turn is kept.
+	var tilt := _tilt * eased
+	var zoom_now := lerpf(1.0, _zoom, eased)
+
+	# The view covers the screen; drawn scaled down to the slot's rect, the cloud looks exactly as in
+	# its slot, so the swap can't be seen. It grows to full size as the cloud drifts to the middle.
+	var screen := get_viewport().get_visible_rect().size
+	var slot_rect := _inspect_slot.get_global_rect()
+	var start_scale := slot_rect.size.y / maxf(screen.y, 1.0)
+	var view_scale := lerpf(start_scale, 1.0, eased)
+	_inspect_view.scale = Vector2.ONE * view_scale
+	_inspect_view.position = slot_rect.get_center().lerp(screen * 0.5, eased) - screen * 0.5 * view_scale
+	var size := selected_scale * lerpf(1.0, inspect_scale, eased) * zoom_now
+	_inspect_model.basis = Basis(Vector3.RIGHT, tilt) * Basis(Vector3.UP, _yaw) * Basis.from_scale(Vector3.ONE * size)
+
+	var blur := _inspect_blur.material as ShaderMaterial
+	blur.set_shader_parameter(&"blur_amount", inspect_blur_amount * eased)
+	blur.set_shader_parameter(&"spread", inspect_blur_spread * eased)
+
+
+## The cloud is home: back in its slot, turning as before, and the halo comes back.
+func _end_inspect() -> void:
+	_inspect_amount = 0.0
+	_inspecting = false
+	var model := _inspect_model
+	_inspect_model = null
+	_inspect_view.visible = false
+	(_inspect_view.get_child(0) as SubViewport).render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_inspect_blur.visible = false
+	if model and is_instance_valid(model):
+		model.get_parent().remove_child(model)
+		model.basis = Basis(Vector3.UP, _yaw) * Basis.from_scale(Vector3.ONE * _get_target_scale(model))
+	if _open:
+		_refresh()
+
+
+## Ends an inspection at once (closing the overlay): the cloud goes straight home, the darkening off.
+func _reset_inspect() -> void:
+	if _inspect_model:
+		_inspecting = false
+		_end_inspect()
+	_dim_amount = 0.0
+	_dim.visible = false
+
+
+## The darkening behind the inspected cloud fades in and out slowly, eased like a dimmer switch.
+func _update_dim(delta: float) -> void:
+	var target := 1.0 if _inspecting else 0.0
+	_dim_amount = move_toward(_dim_amount, target, delta / maxf(dim_time, 0.001))
+	_dim.visible = _dim_amount > 0.0
+	_dim.color = Color(0.0, 0.0, 0.0, dim_strength * smoothstep(0.0, 1.0, _dim_amount))
 
 ## The selected cloud's place in [code]CloudLog.records[/code].
 func get_selected() -> int:
@@ -201,6 +393,7 @@ func open() -> void:
 func close() -> void:
 	if not _open:
 		return
+	_reset_inspect()
 	_open = false
 	visible = false
 	_update_halo()
@@ -241,7 +434,7 @@ func move_row(step: int) -> void:
 
 func select(index: int) -> void:
 	var count := CloudLog.records.size()
-	if count == 0:
+	if count == 0 or _inspect_model:
 		return
 	index = clampi(index, 0, count - 1)
 	if index == _selected and _open:
@@ -310,7 +503,7 @@ func _update_sizes(delta: float) -> void:
 	var first := get_first_visible()
 	for i in _slots.size():
 		var model := _get_model_node(CloudLog.records[first + i]) if first + i < CloudLog.records.size() else null
-		if model == null:
+		if model == null or model == _inspect_model:
 			continue
 		var target := _get_target_scale(model)
 		var size := move_toward(model.scale.x, target, rate)
@@ -335,7 +528,7 @@ func _get_target_scale(model: Node3D) -> float:
 ## colour of the moment. Its opacity never changes.
 func _update_halo() -> void:
 	var selected := get_slot_for(_selected)
-	if not (_open and selected and selected.visible):
+	if not (_open and selected and selected.visible and _inspect_model == null):
 		selected = null
 	for slot in _slots:
 		var material: Material = _glow if slot == selected else null
@@ -480,6 +673,35 @@ func _build() -> void:
 	_grid_area.add_child(_empty_label)
 	_empty_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	# Inspecting (plan 2026-12-08-cloud-inspect): over the grid a blur and a darkening, then the
+	# inspected cloud's view; the card is drawn above them all, so it stays sharp.
+	_inspect_blur = ColorRect.new()
+	_inspect_blur.name = "InspectBlur"
+	_inspect_blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var inspect_blur_material := ShaderMaterial.new()
+	inspect_blur_material.shader = blur_material.shader
+	_inspect_blur.material = inspect_blur_material
+	_inspect_blur.visible = false
+	root.add_child(_inspect_blur)
+	_inspect_blur.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	_dim = ColorRect.new()
+	_dim.name = "Dim"
+	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dim.color = Color(0.0, 0.0, 0.0, 0.0)
+	_dim.visible = false
+	root.add_child(_dim)
+	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	_inspect_view = _make_view_container("Inspect")
+	_inspect_view.stretch = false
+	_inspect_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inspect_view.visible = false
+	root.add_child(_inspect_view)
+	var inspect_viewport := _inspect_view.get_child(0) as SubViewport
+	inspect_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_inspect_holder = inspect_viewport.get_node(^"Holder") as Node3D
+
 	_card = PanelContainer.new()
 	_card.name = "Card"
 	var style := StyleBoxFlat.new()
@@ -496,14 +718,21 @@ func _build() -> void:
 
 
 func _make_slot(index: int) -> SubViewportContainer:
-	var slot := SubViewportContainer.new()
-	slot.name = "Slot%d" % index
+	var slot := _make_view_container("Slot%d" % index)
 	slot.stretch = true
 	slot.mouse_filter = Control.MOUSE_FILTER_PASS
 	slot.mouse_entered.connect(func() -> void:
 		if get_first_visible() + index < CloudLog.records.size():
 			select(get_first_visible() + index))
 	_grid.add_child(slot)
+	return slot
+
+
+## A container with its own 3D view of a cloud: transparent, lit and framed alike for the slots and
+## the inspect view, so a cloud looks the same in each. Its model goes under the view's Holder.
+func _make_view_container(container_name: String) -> SubViewportContainer:
+	var slot := SubViewportContainer.new()
+	slot.name = container_name
 
 	var viewport := SubViewport.new()
 	viewport.name = "View"
@@ -563,6 +792,9 @@ func _layout() -> void:
 		var slot := _slots[i]
 		slot.position = Vector2(i % columns, _row_of(i)) * pitch
 		slot.size = Vector2(_slot_side, _slot_side)
+	# The inspect view is drawn screen-sized and scaled down to a slot while it drifts.
+	(_inspect_view.get_child(0) as SubViewport).size = Vector2i(maxi(int(screen.x), 1), maxi(int(screen.y), 1))
+	_inspect_view.size = screen
 
 
 ## A cloud's model: its objects in the cloud look with their puffs and ridges as in the sky, centred,
