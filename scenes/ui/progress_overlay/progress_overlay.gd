@@ -7,10 +7,11 @@ extends CanvasLayer
 ## right, at the top right of the space beside the data card. The turn actions step one cloud (running
 ## on into the next row), forward / reverse step a row; the selection stops at the ends. The grid stays
 ## still and shifts a row only when the selection moves past its [member visible_rows] rows. The
-## selected cloud turns, grows to [member selected_scale] and sits in a glowing frame (the halo) that
-## swells at the pause screen's pulse and cycles through [member halo_colors]. A data card on the right
-## shows its size and the objects that made it. The game behind is frozen as a still and out of focus,
-## exactly as on the pause screen; the world's HUDs are hidden. No UI design yet.
+## selected cloud turns, grows to [member selected_scale] and wears a soft glow hugging its outline (the
+## halo, plan 2026-12-08-form-fitting-halo) that swells at the pause screen's pulse and cycles through
+## [member halo_colors]. A data card on the right shows its size and the objects that made it. The game
+## behind is frozen as a still and out of focus, exactly as on the pause screen; the world's HUDs are
+## hidden. No UI design yet.
 
 const OPEN_ACTION := &"progress_screen"
 const LEFT_ACTION := &"ship_turn_left"
@@ -35,16 +36,16 @@ const DEFAULT_PULSE_PERIOD := 2.5
 ## How fast the selected cloud turns (radians per second).
 @export var turn_speed: float = 0.6
 ## How big an unselected cloud is in its slot (1 fills it), leaving room for the selected one to grow.
-@export_range(0.3, 1.0) var model_fit: float = 0.8
+@export_range(0.3, 1.0) var model_fit: float = 0.67
 ## The selected cloud's size, times an unselected one's.
-@export_range(1.0, 2.0) var selected_scale: float = 1.2
+@export_range(1.0, 2.0) var selected_scale: float = 1.4
 ## Seconds to grow to [member selected_scale] or shrink back.
 @export var grow_time: float = 0.15
 ## The data card's width, as a share of the screen's.
 @export_range(0.1, 0.5) var card_width: float = 0.26
 ## Gap around the card and between it and the grid, in pixels.
 @export var margin: float = 32.0
-## Gap between slots, in pixels, so the halo shows between them.
+## Gap between slots, in pixels.
 @export var slot_gap: float = 18.0
 
 @export_group("Halo")
@@ -53,11 +54,12 @@ const DEFAULT_PULSE_PERIOD := 2.5
 @export var halo_colors: PackedColorArray = [
 	Color(0.62, 0.2, 1.0), Color(1.0, 0.78, 0.15), Color(0.25, 0.65, 1.0), Color(1.0, 1.0, 1.0),
 ]
-## The halo's rect beyond the slot on each side, as a share of the slot's side.
-@export_range(0.0, 0.5) var halo_padding: float = 0.12
-## How much bigger the halo gets at the top of its pulse.
-@export_range(0.0, 0.3) var halo_swell: float = 0.05
-@export var halo_shader: Shader = preload("res://assets/shaders/halo.gdshader")
+## How far the glow reaches from the cloud's edge, in pixels on a 1080-pixel-high screen (scaled with
+## the screen).
+@export_range(0.0, 48.0) var halo_width: float = 14.0
+## How much wider the glow gets at the top of its pulse.
+@export_range(0.0, 1.0) var halo_swell: float = 0.4
+@export var halo_shader: Shader = preload("res://assets/shaders/cloud_glow.gdshader")
 @export_group("")
 
 var _open: bool = false
@@ -77,7 +79,7 @@ var _backdrop: TextureRect
 var _blur: ColorRect
 var _grid_area: Control
 var _grid: Control
-var _halo: ColorRect
+var _glow: ShaderMaterial
 var _empty_label: Label
 var _card: PanelContainer
 var _card_label: Label
@@ -155,14 +157,22 @@ func get_slot_for(index: int) -> Control:
 	return _slots[slot]
 
 
-## The halo around the selected cloud (tests).
-func get_halo() -> Control:
-	return _halo
+## The slot whose cloud glows now (the selected one), or null when none does.
+func get_halo_slot() -> Control:
+	for slot in _slots:
+		if slot.material == _glow:
+			return slot
+	return null
+
+
+## How far the glow reaches now, in pixels of the slot's picture.
+func get_halo_width() -> float:
+	return _glow.get_shader_parameter(&"width")
 
 
 ## The halo's colour now.
 func get_halo_color() -> Color:
-	return (_halo.material as ShaderMaterial).get_shader_parameter(&"color")
+	return _glow.get_shader_parameter(&"color")
 
 
 ## Pauses the game, hides the world's HUDs, freezes the view as a still out of focus and shows the
@@ -193,6 +203,7 @@ func close() -> void:
 		return
 	_open = false
 	visible = false
+	_update_halo()
 	for slot in _slots:
 		_clear_slot(slot)
 	if _disabled_3d:
@@ -320,19 +331,23 @@ func _get_target_scale(model: Node3D) -> float:
 	return selected_scale if model == _get_model_node(get_selected_record()) else 1.0
 
 
-## Puts the halo around the selected slot, swollen by the pause screen's pulse, in the colour of the
-## moment. Its opacity never changes.
+## Puts the glow on the selected cloud's slot only, its reach swollen by the pause screen's pulse, in the
+## colour of the moment. Its opacity never changes.
 func _update_halo() -> void:
-	var slot := get_slot_for(_selected)
-	_halo.visible = _open and slot != null and slot.visible
-	if not _halo.visible:
+	var selected := get_slot_for(_selected)
+	if not (_open and selected and selected.visible):
+		selected = null
+	for slot in _slots:
+		var material: Material = _glow if slot == selected else null
+		if slot.material != material:
+			slot.material = material
+	if selected == null:
 		return
 	var period := pause_screen.pulse_period if pause_screen else DEFAULT_PULSE_PERIOD
 	var swell := 1.0 + halo_swell * PauseScreen.get_pulse(_open_time, period)
-	var side := _slot_side * (1.0 + halo_padding * 2.0) * swell
-	_halo.size = Vector2(side, side)
-	_halo.position = slot.position + Vector2(_slot_side, _slot_side) * 0.5 - _halo.size * 0.5
-	(_halo.material as ShaderMaterial).set_shader_parameter(&"color", _get_halo_color_at(_open_time / maxf(period, 0.01)))
+	var screen_scale := get_viewport().get_visible_rect().size.y / 1080.0
+	_glow.set_shader_parameter(&"width", halo_width * screen_scale * swell)
+	_glow.set_shader_parameter(&"color", _get_halo_color_at(_open_time / maxf(period, 0.01)))
 
 
 ## The halo's colour [param pulses] pulses in: each pulse blends from one colour to the next.
@@ -448,15 +463,9 @@ func _build() -> void:
 	_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_grid_area.add_child(_grid)
 
-	# Behind the slots, so it frames the selected cloud without covering it.
-	_halo = ColorRect.new()
-	_halo.name = "Halo"
-	_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var halo_material := ShaderMaterial.new()
-	halo_material.shader = halo_shader
-	_halo.material = halo_material
-	_halo.visible = false
-	_grid.add_child(_halo)
+	# Put on the selected slot only, so its cloud glows.
+	_glow = ShaderMaterial.new()
+	_glow.shader = halo_shader
 
 	for i in columns * visible_rows:
 		_slots.append(_make_slot(i))

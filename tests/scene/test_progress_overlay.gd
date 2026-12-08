@@ -189,38 +189,40 @@ func test_the_selected_cloud_grows() -> void:
 	check_near(selected.scale.x, normal, 0.001, "and the old one is back to the others' size")
 
 
-func test_the_halo_frames_the_selection_and_swells_with_the_pause_pulse() -> void:
+func test_the_halo_hugs_the_selection_and_swells_with_the_pause_pulse() -> void:
+	# Plan 2026-12-08-form-fitting-halo: a glow on the selected cloud's own slot, following its outline.
 	for i in 3:
 		CloudLog.records.append(_fake_record(i + 1))
 	await overlay.open()
 	await wait_frames(1)
-	var halo := overlay.get_halo()
-	check(halo.visible, "a halo shows")
-	var slot := overlay.get_slot_for(2)
-	var centre := slot.position + slot.size * 0.5
-	check(halo.get_rect().get_center().distance_to(centre) < 1.0, "around the selected cloud")
-	check(halo.size.x > slot.size.x, "and a little bigger than its slot")
+	check(overlay.get_halo_slot() == overlay.get_slot_for(2), "the selected cloud glows")
+	var glowing := 0
+	for i in 3:
+		if overlay.get_slot_for(i).material != null:
+			glowing += 1
+	check_equal(glowing, 1, "and no other")
 	overlay.select(0)
 	await wait_frames(1)
-	slot = overlay.get_slot_for(0)
-	check(halo.get_rect().get_center().distance_to(slot.position + slot.size * 0.5) < 1.0, "it follows the selection")
+	check(overlay.get_halo_slot() == overlay.get_slot_for(0), "the glow follows the selection")
 	var pause := world.get_node(^"PauseScreen") as PauseScreen
 	var frames := int(pause.pulse_period * 0.5 * Engine.physics_ticks_per_second)
-	var big := halo.size.x
+	var wide := overlay.get_halo_width()
 	var colour := overlay.get_halo_color()
-	var alpha := halo.modulate.a
+	check(wide > 0.0, "it reaches out from the cloud")
 	await wait_frames(frames)
-	check(halo.size.x < big * 0.98, "half a pause pulse later it has shrunk (%.2f from %.2f)" % [halo.size.x, big])
+	check(overlay.get_halo_width() < wide * 0.9, "half a pause pulse later it has drawn in")
 	await wait_frames(frames)
-	check_near(halo.size.x, big, big * 0.01, "and a whole pulse later it has swollen back")
+	check_near(overlay.get_halo_width(), wide, wide * 0.02, "and a whole pulse later it has swollen back")
 	check(not overlay.get_halo_color().is_equal_approx(colour), "its colour has moved on")
-	check_equal(halo.modulate.a, alpha, "its opacity never changes")
+	check_equal(overlay.get_halo_color().a, colour.a, "its opacity never changes")
+	overlay.close()
+	check(overlay.get_halo_slot() == null, "closing puts it out")
 
 
 func test_with_no_clouds_it_still_opens() -> void:
 	await overlay.open()
 	check(overlay.is_open() and overlay.get_selected_record() == null, "it opens with nothing selected")
-	check(not overlay.get_halo().visible, "and no halo")
+	check(overlay.get_halo_slot() == null, "and nothing glows")
 	overlay.move_selection(1)
 	check_equal(overlay.get_selected(), 0, "and moving does nothing")
 
