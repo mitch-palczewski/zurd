@@ -69,20 +69,23 @@ const DEFAULT_PULSE_PERIOD := 2.5
 
 @export_group("Inspect")
 ## Seconds for the selected cloud to drift from its slot to the middle of the screen, or back.
-@export var inspect_time: float = 0.45
-## The inspected cloud's size at rest, times its look in its slot when the slot is as tall as the
-## screen.
-@export_range(0.2, 1.5) var inspect_scale: float = 0.8
+@export var inspect_time: float = 0.7
+## How snugly the inspected cloud fills the space beside the card at full zoom ([member zoom_max]):
+## its outline, as it faces you when inspected, reaches this share of that space's width or height,
+## whichever comes first. Its size at rest is that divided by the full zoom.
+@export_range(0.3, 1.0) var inspect_max_fill: float = 0.95
 ## How fast the stick turns (left / right) and tilts (up / down) the inspected cloud, in radians per second.
 @export var inspect_turn_speed: float = 1.8
 ## Seconds for the turn and tilt to ease up to speed or to a stop.
 @export var inspect_turn_ease: float = 0.15
 ## How far the cloud tilts toward or away from you, in degrees.
 @export_range(0.0, 90.0) var inspect_max_tilt: float = 80.0
-## Zoom limits (Y in, B out, held) and how fast it zooms (doublings per second).
+## Zoom limits (Y in, B out, held), how fast it zooms (doublings per second) and the seconds it takes
+## to ease up to that speed or to a stop.
 @export var zoom_min: float = 0.6
-@export var zoom_max: float = 1.8
-@export var zoom_speed: float = 1.2
+@export var zoom_max: float = 1.5
+@export var zoom_speed: float = 0.6
+@export var zoom_ease: float = 0.35
 ## How dark the screen behind the inspected cloud gets (0 none, 1 black), and the seconds it takes to
 ## fade in or out, eased like a dimmer switch.
 @export_range(0.0, 1.0) var dim_strength: float = 0.55
@@ -131,6 +134,9 @@ var _tilt: float = 0.0
 var _zoom: float = 1.0
 var _yaw_speed: float = 0.0
 var _tilt_speed: float = 0.0
+var _zoom_speed: float = 0.0
+## The inspected cloud's size at rest (zoom 1), worked out from its outline when it's inspected.
+var _inspect_rest_size: float = 1.0
 var _inspect_view: SubViewportContainer
 var _inspect_holder: Node3D
 var _inspect_blur: ColorRect
@@ -242,13 +248,48 @@ func inspect() -> void:
 	_zoom = 1.0
 	_yaw_speed = 0.0
 	_tilt_speed = 0.0
+	_zoom_speed = 0.0
 	model.get_parent().remove_child(model)
 	_inspect_holder.add_child(model)
+	_inspect_rest_size = _fit_inspect_size(model)
 	(slot.get_child(0) as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
 	_inspect_view.visible = true
 	(_inspect_view.get_child(0) as SubViewport).render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_inspect_blur.visible = true
 	_update_inspect(0.0)
+
+
+## The inspected cloud's size at rest: at full zoom its outline, facing you as it does now, fills
+## [member inspect_max_fill] of the space between the screen's left edge and the card (less the margins)
+## across or down, whichever it reaches first. Measured from its objects' boxes seen through the inspect
+## camera at size 1.
+func _fit_inspect_size(model: Node3D) -> float:
+	var camera := _inspect_holder.get_parent().get_node(^"Camera") as Camera3D
+	model.basis = Basis(Vector3.UP, _yaw)
+	var middle := camera.unproject_position(model.global_position)
+	var reach := Vector2.ZERO
+	for mesh_instance in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := mesh_instance as MeshInstance3D
+		if mesh.mesh == null or mesh.get_parent() is MeshInstance3D:
+			continue
+		var box := mesh.get_aabb()
+		for corner in 8:
+			var at := camera.unproject_position(mesh.global_transform * box.get_endpoint(corner))
+			reach.x = maxf(reach.x, absf(at.x - middle.x))
+			reach.y = maxf(reach.y, absf(at.y - middle.y))
+	var screen := get_viewport().get_visible_rect().size
+	var room := Vector2(screen.x * (1.0 - card_width) * 0.5 - margin, screen.y * 0.5 - margin)
+	if reach.x <= 0.0 or reach.y <= 0.0 or room.x <= 0.0 or room.y <= 0.0:
+		return selected_scale
+	var full := inspect_max_fill * minf(room.x / reach.x, room.y / reach.y)
+	return full / maxf(zoom_max, 0.01)
+
+
+## Where the inspected cloud settles: the middle of the space between the screen's left edge and the
+## data card.
+func get_inspect_center() -> Vector2:
+	var screen := get_viewport().get_visible_rect().size
+	return Vector2(screen.x * (1.0 - card_width) * 0.5, screen.y * 0.5)
 
 
 ## Sends the inspected cloud back: the same drift in reverse, then it's back in its slot.
@@ -273,7 +314,10 @@ func _update_inspect(delta: float) -> void:
 		var max_tilt := deg_to_rad(inspect_max_tilt)
 		_tilt = clampf(_tilt + _tilt_speed * delta, -max_tilt, max_tilt)
 		var zoom := Input.get_axis(ZOOM_OUT_ACTION, ZOOM_IN_ACTION)
-		_zoom = clampf(_zoom * pow(2.0, zoom * zoom_speed * delta), zoom_min, zoom_max)
+		_zoom_speed = move_toward(_zoom_speed, zoom * zoom_speed, zoom_speed / maxf(zoom_ease, 0.001) * delta)
+		_zoom = clampf(_zoom * pow(2.0, _zoom_speed * delta), zoom_min, zoom_max)
+		if _zoom <= zoom_min or _zoom >= zoom_max:
+			_zoom_speed = 0.0 if signf(_zoom_speed) == signf(_zoom - 1.0) else _zoom_speed
 	# Tilt and zoom ease back to normal with the drift home; the turn is kept.
 	var tilt := _tilt * eased
 	var zoom_now := lerpf(1.0, _zoom, eased)
@@ -285,8 +329,8 @@ func _update_inspect(delta: float) -> void:
 	var start_scale := slot_rect.size.y / maxf(screen.y, 1.0)
 	var view_scale := lerpf(start_scale, 1.0, eased)
 	_inspect_view.scale = Vector2.ONE * view_scale
-	_inspect_view.position = slot_rect.get_center().lerp(screen * 0.5, eased) - screen * 0.5 * view_scale
-	var size := selected_scale * lerpf(1.0, inspect_scale, eased) * zoom_now
+	_inspect_view.position = slot_rect.get_center().lerp(get_inspect_center(), eased) - screen * 0.5 * view_scale
+	var size := lerpf(selected_scale, _inspect_rest_size, eased) * zoom_now
 	_inspect_model.basis = Basis(Vector3.RIGHT, tilt) * Basis(Vector3.UP, _yaw) * Basis.from_scale(Vector3.ONE * size)
 
 	var blur := _inspect_blur.material as ShaderMaterial

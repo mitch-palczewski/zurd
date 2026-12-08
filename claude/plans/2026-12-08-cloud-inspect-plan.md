@@ -130,3 +130,16 @@ rect, so the swap can't be seen. It then grows to full size while the cloud grow
 `inspect_scale` of the slot look. The tests add: up / down tilt, Y / B zoom within its limits, the
 darkening fading in gradually (part way after the drift, full after `dim_time`), and the halo gone
 while inspecting.
+
+## Tuning after playtest (2026-12-08)
+
+- **Slower:** the drift into the middle takes 0.7 s (was 0.45). The zoom is slower (0.6 doublings per
+  second, was 1.2) and eases up to speed and to a stop over `zoom_ease` (0.35 s), like the turning.
+- **Centred beside the card:** the cloud settles in the middle of the space between the screen's left
+  edge and the data card (`get_inspect_center`), not the middle of the screen.
+- **Bigger, sized to fit:** `inspect_scale` is replaced by `inspect_max_fill` (0.95). When a cloud is
+  inspected, its objects' boxes are seen through the inspect camera. That sets a size where, at full
+  zoom, its outline fills 95% of that space's width or height, whichever it reaches first.
+  - `zoom_max` drops from 1.8 to 1.5, so the size at rest is bigger too.
+  - Checked with screenshots at 1920×1080: full zoom ran from the left margin to just short of the
+    card.

@@ -246,7 +246,8 @@ func test_inspecting_brings_the_cloud_to_the_middle_and_back() -> void:
 	var screen := overlay.get_viewport().get_visible_rect().size
 	check_near(overlay.get_inspect_amount(), 1.0, 0.001, "it drifts all the way")
 	check(view.get_global_rect().size.y > slot.size.y * 1.5, "and grows well beyond its slot")
-	check(view.get_global_rect().get_center().distance_to(screen * 0.5) < 2.0, "into the middle of the screen")
+	check(view.get_global_rect().get_center().distance_to(overlay.get_inspect_center()) < 2.0, "into the middle of the space beside the card")
+	check_near(overlay.get_inspect_center().x, screen.x * (1.0 - overlay.card_width) * 0.5, 0.5, "halfway between the left edge and the card")
 	check(overlay.get_inspect_blur().visible, "the grid blurs behind it")
 	var dim := overlay.get_dim_alpha()
 	check(dim > 0.0 and dim < overlay.dim_strength * 0.95, "the screen has started to darken, gradually")
