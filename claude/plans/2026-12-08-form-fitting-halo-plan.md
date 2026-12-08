@@ -1,4 +1,4 @@
-﻿# Progress overlay: a halo that hugs the cloud, and a bigger hover growth
+# Progress overlay: a halo that hugs the cloud, and a bigger hover growth
 
 **Status: built 2026-12-08.**
 
@@ -63,6 +63,6 @@ Branch `eben/tinker` (local only). Follows plan `2026-12-08-progress-grid` (buil
 ## Answered (2026-12-08)
 
 1. A soft glow.
-2. Hover growth 1.4Ã—.
+2. Hover growth 1.4×.
 
 Nothing open.

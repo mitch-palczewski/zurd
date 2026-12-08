@@ -1,4 +1,4 @@
-﻿# Progress overlay: inspect a cloud
+# Progress overlay: inspect a cloud
 
 **Status: built 2026-12-08.**
 
@@ -47,7 +47,7 @@ All in `scenes/ui/progress_overlay/progress_overlay.gd` unless noted.
   - It's one more `SubViewportContainer` and `SubViewport`, built once, above a new blur layer and
     hidden until used.
   - It has its own camera, light and environment, matching the slots' (question 6).
-  - It draws at its full on-screen size with 4Ã— MSAA. That makes the cloud sharper and more detailed
+  - It draws at its full on-screen size with 4× MSAA. That makes the cloud sharper and more detailed
     than in its small slot: the same model, more pixels.
 - **Opening:**
   - The cloud's model moves from its slot into the inspect view.
@@ -103,7 +103,7 @@ All in `scenes/ui/progress_overlay/progress_overlay.gd` unless noted.
 
 ## Risks
 
-- **Cost:** one big 3D view at 4Ã— MSAA while inspecting. It's the same size as one slot was in the old
+- **Cost:** one big 3D view at 4× MSAA while inspecting. It's the same size as one slot was in the old
   row, only larger, and only one cloud. That's small.
 - **Detail is resolution only:** the cloud is the same model. "More detailed" here means drawn bigger
   and sharper, with the puffs and ridges visible. No extra modelling.
@@ -112,7 +112,7 @@ All in `scenes/ui/progress_overlay/progress_overlay.gd` unless noted.
 
 1. More detail means larger and sharper; nothing new beside it.
 2. Stick up / down tilts it toward and away from you (`ship_forward` / `ship_reverse`, held, eased
-   like the turn, held within Â±80Â°), and it doesn't turn by itself while inspected.
+   like the turn, held within ±80°), and it doesn't turn by itself while inspected.
 3. The data card stays sharp beside the cloud: the blur and the darkening go over the grid and the
    backdrop only, and the card is drawn above them.
 4. The halo is dropped while inspecting and comes back once the cloud is back in its slot.

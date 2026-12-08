@@ -23,16 +23,16 @@ fused object.
 ### 1. The look (`assets/shaders/sculpture_mass.gdshader`)
 - **New `max_drain` (0.8):** how far the object's colour has drained toward its own grey (its
   brightness) by the end. 0.8 keeps a fifth of the colour.
-- **`max_whiten` 0.45 â†’ 0.5:** that grey also washes toward white.
+- **`max_whiten` 0.45 → 0.5:** that grey also washes toward white.
 - **Order:** drain first, then whiten, so the result is a pale, faintly tinted version of the object
   rather than plain white.
-- **`blend_curve` 1.5 â†’ 1.0:** even change from the start.
+- **`blend_curve` 1.5 → 1.0:** even change from the start.
 - **Matte shift:** `max_soften` stays as it is.
 - **Unchanged:** opaque, shadows, the eaten and merge flashes.
 
 ### 2. Grown objects (`scenes/sculpture/mass_manager.gd`)
 - **When it applies:** a loose object with more than one part gets the sculpture look on its own,
-  through its own copy of the material. Its progress is its parts Ã· the cloud threshold, the same
+  through its own copy of the material. Its progress is its parts ÷ the cloud threshold, the same
   measure a sculpture uses.
 - **The material:** made the way a mass makes its look (`SculptureMass._apply_look`). The object's
   original colour, roughness and metal are copied in, so it drains from its own look. That code moves
