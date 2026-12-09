@@ -18,6 +18,10 @@ uniform float depth_pull = 0.003;
 // Edges shorter than this on screen (pixels) fade out, fully gone at half of it.
 uniform float fade_below = 12.0;
 
+// The progress overlay fades an inspected cloud's puffs and ridges out while it shows its colours
+// (plan 2026-12-08-jiggle-colour-card); 1 everywhere else.
+uniform float opacity : hint_range(0.0, 1.0) = 1.0;
+
 varying float v_fade;
 
 void vertex() {
@@ -28,5 +32,5 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = ridge_color.rgb;
-	ALPHA = ridge_color.a * v_fade;
+	ALPHA = ridge_color.a * v_fade * opacity;
 }

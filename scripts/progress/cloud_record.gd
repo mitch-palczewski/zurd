@@ -13,7 +13,9 @@ var size: Vector3 = Vector3.ZERO
 var object_count: int = 0
 ## How many of each object, by its file name ([method get_object_name]), every copy counted.
 var inventory: Dictionary[String, int] = {}
-## Every object mesh, with its transform relative to the cloud's middle: { "mesh", "transform" }.
+## Every object mesh, with its transform relative to the cloud's middle and the object's own material
+## (its first surface's, from before it was a cloud; null when it had none): { "mesh", "transform",
+## "material" }. The progress overlay shows an inspected cloud in those colours.
 var meshes: Array[Dictionary] = []
 ## The cloud look it used (its mass's [member SculptureMass.cloud_material]).
 var cloud_material: ShaderMaterial
@@ -40,7 +42,7 @@ static func from_mass(mass: SculptureMass) -> CloudRecord:
 			if mesh_instance.mesh == null:
 				continue
 			var transform := to_body * mesh_instance.global_transform
-			record.meshes.append({"mesh": mesh_instance.mesh, "transform": transform})
+			record.meshes.append({"mesh": mesh_instance.mesh, "transform": transform, "material": get_own_material(mesh_instance)})
 			var box := transform * mesh_instance.get_aabb()
 			bounds = bounds.merge(box) if has_bounds else box
 			has_bounds = true
@@ -67,3 +69,12 @@ func get_bounds() -> AABB:
 		bounds = bounds.merge(box) if has_bounds else box
 		has_bounds = true
 	return bounds
+
+
+## [param mesh_instance]'s own material, under the sculpture and cloud looks put over it
+## ([member GeometryInstance3D.material_override]): its first surface's override, else the mesh's.
+static func get_own_material(mesh_instance: MeshInstance3D) -> Material:
+	if mesh_instance.mesh == null or mesh_instance.mesh.get_surface_count() == 0:
+		return null
+	var material := mesh_instance.get_surface_override_material(0)
+	return material if material else mesh_instance.mesh.surface_get_material(0)

@@ -51,6 +51,7 @@ func test_a_cloud_is_recorded_with_its_size_and_objects() -> void:
 	check_equal(total, record.object_count, "the inventory adds up to its objects")
 	check(record.size.x > 0.0 and record.size.y > 0.0 and record.size.z > 0.0, "it has a size in metres %s" % record.size)
 	check(not record.meshes.is_empty(), "and its meshes, to show it")
+	check(record.meshes[0].get("material") is BaseMaterial3D, "with each object's own material, for its colours")
 	world.queue_free()
 	await wait_frames(2)
 	check_equal(CloudLog.records.size(), 1, "the record outlives the world")
@@ -193,6 +194,10 @@ func test_no_clouds_yet_is_in_the_pause_screen_typeface() -> void:
 	var pause := world.get_node(^"PauseScreen") as PauseScreen
 	var label := overlay.find_child("Empty", true, false) as Label
 	check(label.visible and label.get_theme_font(&"font") == pause.font, "the empty message is in the pause screen's face")
+	check(label.get_parent() == overlay.get_blur().get_parent() and label.anchor_left == 0.0 and label.anchor_right == 1.0
+			and label.anchor_top == 0.0 and label.anchor_bottom == 1.0 and label.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER
+			and label.vertical_alignment == VERTICAL_ALIGNMENT_CENTER, "in the middle of the screen")
+	check(not label.has_theme_color_override(&"font_color"), "in plain white, with no card behind it")
 
 
 func test_the_card_uses_the_pause_screen_typeface() -> void:
@@ -201,6 +206,22 @@ func test_the_card_uses_the_pause_screen_typeface() -> void:
 	var pause := world.get_node(^"PauseScreen") as PauseScreen
 	var label := overlay.get_card_label()
 	check(label.has_theme_font_override(&"font") and label.get_theme_font(&"font") == pause.font, "the data card is in the pause screen's face")
+
+
+func test_the_card_is_frosted_glass_hugging_its_text() -> void:
+	# Plan 2026-12-08-jiggle-colour-card.
+	CloudLog.records.append(_fake_record(1))
+	await overlay.open()
+	await wait_frames(2)
+	var card := overlay.get_card()
+	check_equal(overlay.get_card_label().get_theme_color(&"font_color"), Color.BLACK, "its text is black")
+	var frost := card.material as ShaderMaterial
+	check(frost != null and frost.shader == overlay.card_shader, "it blurs what's behind it")
+	var amount: float = frost.get_shader_parameter(&"frost") if frost else 1.0
+	check(amount > 0.0 and amount < 0.5, "washed only lightly toward white")
+	var style := card.get_theme_stylebox(&"panel") as StyleBoxFlat
+	check(style != null and style.corner_radius_top_left > 0 and style.corner_radius_bottom_right > 0, "its corners are rounded")
+	check_near(card.size.y, card.get_combined_minimum_size().y, 1.0, "its height hugs its text")
 
 
 func test_the_selected_cloud_grows() -> void:
@@ -356,6 +377,38 @@ func test_select_while_inspecting_closes_everything() -> void:
 	check(not overlay.is_inspecting() and not overlay.get_inspect_view().visible, "reopened, it shows the grid")
 	check_equal(overlay.get_dim_alpha(), 0.0, "undimmed")
 	check(overlay.get_slot_for(0).is_ancestor_of(overlay.get_model(CloudLog.records[0])), "with the cloud in its slot")
+	check_equal(overlay.get_model_colour(overlay.get_model(CloudLog.records[0])), 0.0, "white again")
+
+
+func test_an_inspected_cloud_fades_into_its_own_colours_and_back() -> void:
+	# Plan 2026-12-08-jiggle-colour-card.
+	CloudLog.records.append(_fake_record(1))
+	await overlay.open()
+	await wait_frames(1)
+	var model := overlay.get_model(CloudLog.records[0])
+	check_equal(overlay.get_model_colour(model), 0.0, "in its slot it's a white cloud")
+	var mesh := model.get_node(^"Pivot").get_child(0) as MeshInstance3D
+	check_equal(mesh.get_instance_shader_parameter(&"base_tint"), Color(0.9, 0.2, 0.1), "its objects know their own colours")
+	overlay.inspect()
+	await wait_frames(_frames(overlay.inspect_time * 0.5))
+	var halfway := overlay.get_model_colour(model)
+	check(halfway > 0.0 and halfway < 1.0, "the colour fades in as it drifts (%.2f)" % halfway)
+	await wait_frames(_frames(overlay.inspect_time * 0.5) + 2)
+	check_near(overlay.get_model_colour(model), 1.0, 0.001, "fully in colour in the middle")
+	var extras := model.find_children("Cloud*", "", true, false)
+	var shown := 0
+	for extra: Node3D in extras:
+		if extra.visible:
+			shown += 1
+	check(not extras.is_empty() and shown == 0, "its puffs and ridges are hidden")
+	overlay.stop_inspecting()
+	await wait_frames(_frames(overlay.inspect_time * 0.5))
+	var back := overlay.get_model_colour(model)
+	check(back > 0.0 and back < 1.0, "it fades back to white on the way home (%.2f)" % back)
+	await wait_frames(_frames(overlay.inspect_time * 0.5) + 2)
+	check_equal(overlay.get_model_colour(model), 0.0, "white again in its slot")
+	for extra: Node3D in extras:
+		check(extra.visible, "with its puffs and ridges")
 
 
 func test_with_no_clouds_inspect_does_nothing() -> void:
@@ -376,7 +429,9 @@ func _fake_record(number: int) -> CloudRecord:
 	record.inventory = {"Box": 1}
 	record.size = Vector3.ONE
 	var box := BoxMesh.new()
-	record.meshes.append({"mesh": box, "transform": Transform3D.IDENTITY})
+	var own := StandardMaterial3D.new()
+	own.albedo_color = Color(0.9, 0.2, 0.1)
+	record.meshes.append({"mesh": box, "transform": Transform3D.IDENTITY, "material": own})
 	return record
 
 

@@ -307,7 +307,6 @@ func _set_cloud_progress(progress: float) -> void:
 	if is_equal_approx(progress, cloud_progress):
 		return
 	cloud_progress = progress
-	_material.set_shader_parameter(&"cloud_amount", progress)
 	EventBus.cloud_progress_changed.emit(self, progress)
 
 
@@ -344,33 +343,15 @@ func _set_flash_amount(amount: float) -> void:
 ## the object's original colour and surface onto the mesh so the blend starts from its own look.
 func _apply_look(piece: MassPiece, copy_base_look: bool) -> void:
 	for mesh_instance in piece.get_meshes():
-		apply_blend_look(mesh_instance, _material, copy_base_look)
+		var original: BaseMaterial3D = null
+		if copy_base_look and mesh_instance.mesh and mesh_instance.mesh.get_surface_count() > 0:
+			original = mesh_instance.get_active_material(0) as BaseMaterial3D
 
-
-## Puts blend [param material] on [param mesh_instance]. With [param copy_base_look], its original
-## colour and surface are copied onto it first, so the blend starts from its own look. A mesh already
-## wearing a blend material keeps the look copied then. Shared with grown loose objects
-## (plan 2026-12-08-colour-drain).
-static func apply_blend_look(mesh_instance: MeshInstance3D, material: Material, copy_base_look: bool) -> void:
-	var original: BaseMaterial3D = null
-	if copy_base_look and mesh_instance.mesh and mesh_instance.mesh.get_surface_count() > 0:
-		original = mesh_instance.get_active_material(0) as BaseMaterial3D
-
-	mesh_instance.material_override = material
-	if original:
-		mesh_instance.set_instance_shader_parameter(&"base_tint", original.albedo_color)
-		mesh_instance.set_instance_shader_parameter(&"base_roughness", original.roughness)
-		mesh_instance.set_instance_shader_parameter(&"base_metallic", original.metallic)
-
-
-## The blend look's colour for [param color] at cloud [param progress]: the same sum as
-## sculpture_mass.gdshader with its default settings (plan 2026-12-08-colour-drain), for tests. Drained
-## toward its own grey, then washed toward white.
-static func get_drained_color(color: Color, progress: float, drain := 0.8, whiten := 0.5) -> Color:
-	var blend := clampf(progress, 0.0, 1.0)
-	var grey := color.r * 0.299 + color.g * 0.587 + color.b * 0.114
-	var drained := color.lerp(Color(grey, grey, grey), blend * drain)
-	return drained.lerp(Color.WHITE, blend * whiten)
+		mesh_instance.material_override = _material
+		if original:
+			mesh_instance.set_instance_shader_parameter(&"base_tint", original.albedo_color)
+			mesh_instance.set_instance_shader_parameter(&"base_roughness", original.roughness)
+			mesh_instance.set_instance_shader_parameter(&"base_metallic", original.metallic)
 
 
 ## Average of the piece centres in local space, weighted by their parts. Every part weighs the same

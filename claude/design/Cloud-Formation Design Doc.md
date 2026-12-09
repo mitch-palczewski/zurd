@@ -18,7 +18,7 @@ A cloud forming is the main payoff of the game: the guests' sculpture is finishe
 From the Sculpture-Mass Design Doc (§4.7, §4.9) and `scenes/sculpture/`:
 
 - When a mass reaches the cloud threshold count, it becomes a cloud permanently and `EventBus.cloud_formed` fires.
-- Its look jumps (Sculpture-Mass Design Doc §4.7): until then its objects are solid and pale, drained of most of their colour, and at the threshold the mass swaps to the cloud material in a white flash while every object puffs up, settling 1.2× its size over `cloud_transition_time`. The cloud look is a placeholder (see the note in §4.2).
+- Its look jumps (Sculpture-Mass Design Doc §4.7): until then its objects are solid in their own colours, some jiggling as it nears, and at the threshold the mass swaps to the cloud material in a white flash while every object puffs up, settling 1.2× its size over `cloud_transition_time`. The cloud look is a placeholder (see the note in §4.2).
 - It stops colliding with the ship, Zurds and new objects, and Zurds can no longer eat it.
 - Its objects gather under a cloud body at its middle, and `CloudSky` (in `game_systems.tscn`) takes it from there: §4, built 2026-11-17.
 - `SculptureFx` hooks placeholder effects to the signal (the puff-up); the design calls for a gong sound.

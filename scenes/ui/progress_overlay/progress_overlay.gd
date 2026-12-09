@@ -27,6 +27,11 @@ const INSPECT_ACTION := &"launch_station_fire"
 const BACK_ACTION := &"ship_swat_ahead"
 const ZOOM_IN_ACTION := &"ship_rise"
 const ZOOM_OUT_ACTION := &"ship_sink"
+## Meta on a cloud's model: its own cloud material, its puff and ridge materials, and its puff and
+## ridge nodes, for fading it into its own colours while inspected.
+const CLOUD_LOOK_META := &"overlay_cloud_look"
+const EXTRA_LOOKS_META := &"overlay_extra_looks"
+const EXTRAS_META := &"overlay_extras"
 ## The pulse period when there's no pause screen to take it from.
 const DEFAULT_PULSE_PERIOD := 2.5
 ## The data card's face when there's no pause screen to take it from.
@@ -93,6 +98,16 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 ## The grid's blur at its strongest while inspecting (the blur shader's own settings).
 @export var inspect_blur_amount: float = 3.0
 @export var inspect_blur_spread: float = 12.0
+
+@export_group("Card")
+## The data card is frosted glass (plan 2026-12-08-jiggle-colour-card): the view behind it blurred
+## and washed this far toward white, black text on top, rounded corners (pixels on a 1080-pixel-high
+## screen, scaled with it) and padding around the text. Its height hugs the text.
+@export_range(0.0, 1.0) var card_frost: float = 0.35
+@export var card_corner_radius: float = 18.0
+@export var card_padding: float = 28.0
+@export var card_text_color: Color = Color.BLACK
+@export var card_shader: Shader = preload("res://assets/shaders/frosted_card.gdshader")
 @export_group("")
 
 var _open: bool = false
@@ -115,6 +130,7 @@ var _grid: Control
 var _glow: ShaderMaterial
 var _empty_label: Label
 var _card: PanelContainer
+var _card_style: StyleBoxFlat
 var _card_label: Label
 var _slots: Array[SubViewportContainer] = []
 ## Whether each slot's view is drawn every frame (its cloud turns or changes size).
@@ -190,6 +206,8 @@ func _process(delta: float) -> void:
 	_update_dim(delta)
 	_update_sizes(delta)
 	_update_halo()
+	# The text's height settles once it's laid out at the card's width.
+	_fit_card()
 
 
 func is_open() -> bool:
@@ -343,6 +361,8 @@ func _update_inspect(delta: float) -> void:
 	var blur := _inspect_blur.material as ShaderMaterial
 	blur.set_shader_parameter(&"blur_amount", inspect_blur_amount * eased)
 	blur.set_shader_parameter(&"spread", inspect_blur_spread * eased)
+	# Its own colours fade in over the drift to the middle and out over the drift back.
+	_set_model_colour(_inspect_model, eased)
 
 
 ## The cloud is home: back in its slot, turning as before, and the halo comes back.
@@ -355,6 +375,7 @@ func _end_inspect() -> void:
 	(_inspect_view.get_child(0) as SubViewport).render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_inspect_blur.visible = false
 	if model and is_instance_valid(model):
+		_set_model_colour(model, 0.0)
 		model.get_parent().remove_child(model)
 		model.basis = Basis(Vector3.UP, _yaw) * Basis.from_scale(Vector3.ONE * _get_target_scale(model))
 	if _open:
@@ -633,6 +654,7 @@ func _update_card() -> void:
 	for object_name: String in names:
 		lines.append("%s × %d" % [object_name, record.inventory[object_name]])
 	_card_label.text = "\n".join(lines)
+	_fit_card()
 
 
 func _hide_huds() -> void:
@@ -724,7 +746,8 @@ func _build() -> void:
 	_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_empty_label.add_theme_font_override(&"font", pause_screen.font if pause_screen and pause_screen.font else CARD_FONT)
 	_empty_label.add_theme_font_size_override(&"font_size", 28)
-	_grid_area.add_child(_empty_label)
+	# White, on its own, in the middle of the screen (2026-12-08).
+	root.add_child(_empty_label)
 	_empty_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	# Inspecting (plan 2026-12-08-cloud-inspect): over the grid a blur and a darkening, then the
@@ -756,12 +779,22 @@ func _build() -> void:
 	inspect_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_inspect_holder = inspect_viewport.get_node(^"Holder") as Node3D
 
+	# Frosted glass (plan 2026-12-08-jiggle-colour-card): the panel's style box draws the shape in
+	# opaque white with soft rounded corners, and its shader fills it with the blurred, whitened view
+	# behind it. The text, a child, isn't affected by the shader.
 	_card = PanelContainer.new()
 	_card.name = "Card"
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.05, 0.07, 0.92)
-	style.set_content_margin_all(24.0)
-	_card.add_theme_stylebox_override(&"panel", style)
+	_card_style = StyleBoxFlat.new()
+	_card_style.bg_color = Color.WHITE
+	_card_style.anti_aliasing = true
+	_card_style.anti_aliasing_size = 1.5
+	_card_style.corner_detail = 12
+	_card_style.set_content_margin_all(card_padding)
+	_card.add_theme_stylebox_override(&"panel", _card_style)
+	var frost := ShaderMaterial.new()
+	frost.shader = card_shader
+	frost.set_shader_parameter(&"frost", card_frost)
+	_card.material = frost
 	root.add_child(_card)
 	_card_label = Label.new()
 	_card_label.name = "Text"
@@ -770,6 +803,7 @@ func _build() -> void:
 	# The pause screen's CRT face (VCR OSD Mono), so the two screens match.
 	_card_label.add_theme_font_override(&"font", pause_screen.font if pause_screen and pause_screen.font else CARD_FONT)
 	_card_label.add_theme_font_size_override(&"font_size", 22)
+	_card_label.add_theme_color_override(&"font_color", card_text_color)
 	_card.add_child(_card_label)
 
 
@@ -828,13 +862,26 @@ func _make_view_container(container_name: String) -> SubViewportContainer:
 	return slot
 
 
-## Sizes the card (right, full height, as before) and the grid: square slots [member columns] across
+## The card keeps its column's width and hugs its text's height, never past the screen's bottom
+## margin (a very long inventory is cut short there).
+func _fit_card() -> void:
+	var screen := get_viewport().get_visible_rect().size
+	var room := screen.y - margin * 2.0
+	var font := _card_label.get_theme_font(&"font")
+	var line := font.get_height(_card_label.get_theme_font_size(&"font_size")) + _card_label.get_theme_constant(&"line_spacing")
+	_card_label.max_lines_visible = maxi(floori((room - card_padding * 2.0) / maxf(line, 1.0)), 1)
+	# A container can't be smaller than its contents, so asking for no height gives the text's.
+	_card.size = Vector2(screen.x * card_width - margin, 0.0)
+
+
+## Sizes the card (on the right, hugging its text) and the grid: square slots [member columns] across
 ## and [member visible_rows] down, as big as fit, at the top right of the space left of the card.
 func _layout() -> void:
 	var screen := get_viewport().get_visible_rect().size
 	var card_left := screen.x * (1.0 - card_width)
 	_card.position = Vector2(card_left, margin)
-	_card.size = Vector2(screen.x * card_width - margin, screen.y - margin * 2.0)
+	_card_style.set_corner_radius_all(roundi(card_corner_radius * screen.y / 1080.0))
+	_fit_card()
 	_grid_area.position = Vector2(margin, margin)
 	_grid_area.size = Vector2(card_left - margin * 2.0, screen.y - margin * 2.0)
 	var across := (_grid_area.size.x - slot_gap * (columns - 1)) / columns
@@ -873,6 +920,17 @@ func _build_model(record: CloudRecord) -> Node3D:
 	material.set_shader_parameter(&"cloud_middle_y", 0.0)
 	material.set_shader_parameter(&"cloud_radius", 0.5)
 	material.set_shader_parameter(&"burst", 0.0)
+	material.set_shader_parameter(&"own_colour", 0.0)
+	model.set_meta(CLOUD_LOOK_META, material)
+	# Its own copies of the puff and ridge looks, so it can fade them out alone while inspected.
+	var puff_material: ShaderMaterial = null
+	var ridge_material: ShaderMaterial = null
+	if cloud_sky and cloud_sky.puff_material:
+		puff_material = cloud_sky.puff_material.duplicate() as ShaderMaterial
+	if cloud_sky and cloud_sky.ridge_material:
+		ridge_material = cloud_sky.ridge_material.duplicate() as ShaderMaterial
+	model.set_meta(EXTRA_LOOKS_META, [puff_material, ridge_material])
+	var extras: Array[Node3D] = []
 
 	for entry in record.meshes:
 		var mesh: Mesh = entry["mesh"]
@@ -882,22 +940,54 @@ func _build_model(record: CloudRecord) -> Node3D:
 		mesh_instance.material_override = material
 		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pivot.add_child(mesh_instance)
-		if cloud_sky == null:
-			continue
-		if cloud_sky.puff_material and cloud_sky.puffs_per_object > 0:
+		# Its own colour and surface, shown when inspected (plan 2026-12-08-jiggle-colour-card).
+		var own := entry.get("material") as BaseMaterial3D
+		if own:
+			mesh_instance.set_instance_shader_parameter(&"base_tint", own.albedo_color)
+			mesh_instance.set_instance_shader_parameter(&"base_roughness", own.roughness)
+			mesh_instance.set_instance_shader_parameter(&"base_metallic", own.metallic)
+		if puff_material and cloud_sky.puffs_per_object > 0:
 			var puffs := PuffsScript.new()
 			puffs.name = "CloudPuffs"
 			mesh_instance.add_child(puffs)
-			puffs.build(_get_puff_table(mesh), cloud_sky.puffs_per_object, cloud_sky.puff_size, _get_sphere(), cloud_sky.puff_material, _rng)
-		if cloud_sky.ridge_material:
+			puffs.build(_get_puff_table(mesh), cloud_sky.puffs_per_object, cloud_sky.puff_size, _get_sphere(), puff_material, _rng)
+			extras.append(puffs)
+		if ridge_material:
 			var ridges := MeshInstance3D.new()
 			ridges.name = "CloudRidges"
 			ridges.mesh = cloud_sky.get_ridge_mesh(mesh)
-			ridges.material_override = cloud_sky.ridge_material
+			ridges.material_override = ridge_material
 			ridges.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			ridges.extra_cull_margin = 1.0
 			mesh_instance.add_child(ridges)
+			extras.append(ridges)
+	model.set_meta(EXTRAS_META, extras)
 	return model
+
+
+## Fades [param model] between the white cloud (0) and its objects in their own colours (1), its puffs
+## and ridges fading out the other way and hidden once gone.
+func _set_model_colour(model: Node3D, amount: float) -> void:
+	if model == null or not model.has_meta(CLOUD_LOOK_META):
+		return
+	(model.get_meta(CLOUD_LOOK_META) as ShaderMaterial).set_shader_parameter(&"own_colour", amount)
+	for look: ShaderMaterial in model.get_meta(EXTRA_LOOKS_META):
+		if look:
+			look.set_shader_parameter(&"opacity", 1.0 - amount)
+	for extra: Node3D in model.get_meta(EXTRAS_META):
+		extra.visible = amount < 1.0
+
+
+## How far [param model] shows its own colours: 0 the white cloud, 1 fully in colour (tests).
+func get_model_colour(model: Node3D) -> float:
+	if model == null or not model.has_meta(CLOUD_LOOK_META):
+		return 0.0
+	return (model.get_meta(CLOUD_LOOK_META) as ShaderMaterial).get_shader_parameter(&"own_colour")
+
+
+## The data card's panel (tests).
+func get_card() -> PanelContainer:
+	return _card
 
 
 ## A model's puff surface table, the one the sky worked out when it can (kept on the mesh), else

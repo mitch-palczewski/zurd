@@ -71,7 +71,7 @@ All parameters are exposed as exported values so they can be tuned.
 ### 4.4 Growth and cloud blend
 
 - Fused objects stay **solid**: opaque, shaded and casting shadows like loose objects, so a mass reads as a real thing until it becomes a cloud.
-- As the mass grows, each object's look moves **part of the way** toward cloud-like, evenly from the first fuse: its color drains toward its own grey (about 80% of the way just before 100%) and toward white (about 50%), so it ends pale with a hint of its color, and slightly more matte (plan 2026-12-08-colour-drain; until then it was 45% toward white, eased into the last stretch). A loose object grown from copies of one asset (§4.10) shows the same change by its parts.
+- As the mass grows, each object keeps its own look, colour and all, right up to 100% (plan 2026-12-08-jiggle-colour-card removed the colour drain of 2026-12-08-colour-drain and the earlier fade toward white). Nearing a cloud shows as movement instead: from 70% some objects jiggle, swelling and shrinking quickly, more of them and more strongly as 100% nears, taking turns. A loose object grown from copies of one asset (§4.10) jiggles the same way by its parts.
 - The blend follows cloud progress, so it is **reversible**: if objects are eaten or broken off, the blend moves back.
 - At 100% the appearance **jumps** (see 4.7). The blend deliberately stops well short of the cloud look, so the jump is big.
 
@@ -116,7 +116,7 @@ All parameters are exposed as exported values so they can be tuned.
 The look comes from two materials per mass, each shared by all its fused objects: a solid blend material before 100%, driven by a single cloud amount value, and a cloud material from 100%. A cloud also gets puffs and wisps (Cloud-Formation Design Doc §4.2); fog is deferred.
 
 - Cloud amount equals cloud progress (0 to 1) and updates whenever the mass's object count changes.
-- From 0% to 99%, each fused object stays opaque and drains part of the way from its original look toward a pale, matte version of itself, evenly (4.4). The blend reverses if objects are eaten or broken off.
+- From 0% to 99%, each fused object stays opaque in its original look; from 70% some objects jiggle (4.4). The jiggle stops if objects are eaten or broken off below 70%.
 - At 100%, the mass swaps to the cloud material: white, see-through, glowing at the rim, with a hint of each object's own color. It starts as a white flash timed to the gong (4.7). The exact cloud look is a placeholder.
 - Only fused objects show the blend. An object that leaves the mass returns to its original look.
 - Puffs and wisps belong to the Cloud-Formation Design Doc (§4.2); fog is out of scope for now.

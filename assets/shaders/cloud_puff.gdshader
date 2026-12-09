@@ -33,6 +33,10 @@ uniform float displace_strength : hint_range(0.0, 1.0) = 0.12;
 uniform float noise_scale = 2.0;
 uniform float billow_speed : hint_range(0.0, 1.0) = 0.08;
 
+// The progress overlay fades an inspected cloud's puffs and ridges out while it shows its colours
+// (plan 2026-12-08-jiggle-colour-card); 1 everywhere else.
+uniform float opacity : hint_range(0.0, 1.0) = 1.0;
+
 varying float v_billow;
 varying float v_fade;
 varying float v_phase;
@@ -103,7 +107,7 @@ void fragment() {
 
 	// Smoothly pulse between two transparency levels, each puff on its own beat.
 	float pulse = (sin(TIME * transparency_speed * 6.28318 + v_phase) + 1.0) * 0.5;
-	ALPHA = mix(transparency_min, transparency_max, pulse) * v_fade;
+	ALPHA = mix(transparency_min, transparency_max, pulse) * v_fade * opacity;
 
 	float rim = pow(
 		1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0),

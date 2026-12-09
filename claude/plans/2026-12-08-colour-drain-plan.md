@@ -1,6 +1,6 @@
 # Sculptures drain of colour as they near a cloud
 
-**Status: built 2026-12-08.**
+**Status: built 2026-12-08, then removed the same day** (the look was too drab): replaced by the jiggle in `2026-12-08-jiggle-colour-card-plan.md`.
 
 Branch `eben/tinker` (local only).
 

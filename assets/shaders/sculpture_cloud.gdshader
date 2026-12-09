@@ -12,6 +12,9 @@ render_mode blend_mix, depth_draw_always, cull_back;
 // manager's cloud_transition_time, settling into the cloud.
 
 instance uniform vec4 base_tint : source_color = vec4(1.0);
+// The object's own surface, for own_colour (set per object by the progress overlay).
+instance uniform float base_roughness = 1.0;
+instance uniform float base_metallic = 0.0;
 
 group_uniforms cloud_look;
 uniform vec4 cloud_color : source_color = vec4(1.0);
@@ -45,6 +48,12 @@ uniform float base_height : hint_range(0.01, 1.0) = 0.45;
 uniform float cloud_middle_y = 0.0;
 uniform float cloud_radius = 0.0;
 
+group_uniforms own_colour;
+// 0 the cloud look; 1 each object in its own colour and surface, solid and plainly lit. Only the
+// progress overlay's inspected cloud fades it in and out (plan 2026-12-08-jiggle-colour-card); the
+// sky leaves it at 0.
+uniform float own_colour : hint_range(0.0, 1.0) = 0.0;
+
 group_uniforms burst;
 uniform float burst : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 burst_color : source_color = vec4(1.0, 0.97, 0.9, 1.0);
@@ -71,18 +80,22 @@ void fragment() {
 	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	body = mix(body, outline_color.rgb, pow(1.0 - facing, outline_power) * outline_shade);
 
-	ALBEDO = body;
-	ROUGHNESS = 1.0;
-	METALLIC = 0.0;
+	vec3 own = COLOR.rgb * base_tint.rgb;
+	ALBEDO = mix(body, own, own_colour);
+	ROUGHNESS = mix(1.0, base_roughness, own_colour);
+	METALLIC = mix(0.0, base_metallic, own_colour);
 	SPECULAR = 0.0;
 	float rim = pow(1.0 - facing, rim_power) * (1.0 - low);
-	EMISSION = body * cloud_glow + rim_color.rgb * rim * rim_strength + burst_color.rgb * burst * burst_glow;
-	ALPHA = mix(mix(cloud_alpha, 1.0, low), 1.0, burst);
+	EMISSION = (body * cloud_glow + rim_color.rgb * rim * rim_strength + burst_color.rgb * burst * burst_glow) * (1.0 - own_colour);
+	ALPHA = mix(mix(mix(cloud_alpha, 1.0, low), 1.0, burst), 1.0, own_colour);
 }
 
 void light() {
 	// Half-Lambert, then a soft step, so the shadow side falls off like a cloud's.
 	float ndl = dot(NORMAL, LIGHT) * 0.5 + 0.5;
 	float lit = smoothstep(shade_threshold - shade_softness * 0.5, shade_threshold + shade_softness * 0.5, ndl);
-	DIFFUSE_LIGHT += mix(shadow_color.rgb, vec3(1.0), lit) * LIGHT_COLOR * ATTENUATION / PI;
+	vec3 cloud_light = mix(shadow_color.rgb, vec3(1.0), lit);
+	// In its own colour it's lit plainly (Lambert), like the object it was.
+	vec3 plain_light = vec3(clamp(dot(NORMAL, LIGHT), 0.0, 1.0));
+	DIFFUSE_LIGHT += mix(cloud_light, plain_light, own_colour) * LIGHT_COLOR * ATTENUATION / PI;
 }
