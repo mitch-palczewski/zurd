@@ -363,6 +363,62 @@ func test_the_stick_turns_and_tilts_and_y_b_zoom() -> void:
 	check_near(overlay.get_inspect_zoom(), overlay.zoom_min, 0.001, "B zooms out, down to the limit")
 
 
+func test_the_triggers_slide_the_view_and_it_orbits_what_it_looks_at() -> void:
+	# Plan 2026-12-09-inspect-strafe: as in flight, strafing right moves the view right.
+	CloudLog.records.append(_fake_record(1))
+	await overlay.open()
+	await wait_frames(1)
+	var model := overlay.get_model(CloudLog.records[0])
+	overlay.inspect()
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	check_near(model.position, Vector3.ZERO, 0.0001, "set-up: inspected, the cloud's middle is in the middle of the view")
+	hold(ProgressOverlay.STRAFE_RIGHT_ACTION)
+	await wait_frames(15)
+	release(ProgressOverlay.STRAFE_RIGHT_ACTION)
+	await wait_frames(15)
+	check(model.position.x < -0.001, "strafing right slides the cloud left on screen")
+	hold(ProgressOverlay.STRAFE_LEFT_ACTION)
+	await wait_frames(30)
+	release(ProgressOverlay.STRAFE_LEFT_ACTION)
+	await wait_frames(15)
+	check(model.position.x > 0.001, "strafing left slides it right")
+	hold(ProgressOverlay.STRAFE_LEFT_ACTION)
+	await wait_frames(600)
+	var far := overlay.get_inspect_focus()
+	await wait_frames(30)
+	release(ProgressOverlay.STRAFE_LEFT_ACTION)
+	check_near(overlay.get_inspect_focus(), far, 0.0001, "held long, it stops at the cloud's edge")
+	hold(ProgressOverlay.RIGHT_ACTION)
+	await wait_frames(30)
+	release(ProgressOverlay.RIGHT_ACTION)
+	await wait_frames(20)
+	check_near(model.transform * overlay.get_inspect_focus(), Vector3.ZERO, 0.0001,
+			"turning keeps the point it looks at in the middle of the view")
+	overlay.stop_inspecting()
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	check_near(model.position, Vector3.ZERO, 0.0001, "back in its slot, it's centred again")
+
+
+func test_the_rest_size_does_not_depend_on_the_zoom_limit() -> void:
+	CloudLog.records.append(_fake_record(1))
+	await overlay.open()
+	await wait_frames(1)
+	overlay.zoom_max = 1.5
+	overlay.inspect()
+	await wait_frames(2)
+	var rest := overlay.get_inspect_rest_size()
+	overlay.stop_inspecting()
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	overlay.zoom_max = 6.0
+	overlay.inspect()
+	await wait_frames(2)
+	check_near(overlay.get_inspect_rest_size(), rest, rest * 0.001, "a deeper zoom limit doesn't shrink the cloud at rest")
+	hold(ProgressOverlay.ZOOM_IN_ACTION)
+	await wait_frames(600)
+	release(ProgressOverlay.ZOOM_IN_ACTION)
+	check_near(overlay.get_inspect_zoom(), 6.0, 0.001, "and Y zooms all the way to it, past the snug fit")
+
+
 func test_select_while_inspecting_closes_everything() -> void:
 	CloudLog.records.append(_fake_record(1))
 	await overlay.open()

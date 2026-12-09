@@ -1,6 +1,6 @@
 # Jiggling near a cloud, colour while inspecting, a frosted data card
 
-Branch `eben/tinker` (local only). Status: **approved 2026-12-08** (answers below), building.
+Branch `eben/tinker` (local only). Status: **built 2026-12-08** (commit 5f53855).
 
 ## Goal
 

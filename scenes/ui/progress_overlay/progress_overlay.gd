@@ -27,6 +27,12 @@ const INSPECT_ACTION := &"launch_station_fire"
 const BACK_ACTION := &"ship_swat_ahead"
 const ZOOM_IN_ACTION := &"ship_rise"
 const ZOOM_OUT_ACTION := &"ship_sink"
+## The triggers slide the view while inspecting, as they strafe the ship in flight (RT left, LT right;
+## plan 2026-12-09-inspect-strafe).
+const STRAFE_LEFT_ACTION := &"ship_strafe_left"
+const STRAFE_RIGHT_ACTION := &"ship_strafe_right"
+## Meta on a cloud's model: half its box in its own space (the focus point stays inside it).
+const HALF_SIZE_META := &"overlay_half_size"
 ## Meta on a cloud's model: its own cloud material, its puff and ridge materials, and its puff and
 ## ridge nodes, for fading it into its own colours while inspected.
 const CLOUD_LOOK_META := &"overlay_cloud_look"
@@ -77,10 +83,12 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 @export_group("Inspect")
 ## Seconds for the selected cloud to drift from its slot to the middle of the screen, or back.
 @export var inspect_time: float = 0.7
-## How snugly the inspected cloud fills the space beside the card at full zoom ([member zoom_max]):
+## How snugly the inspected cloud fills the space beside the card at zoom [member inspect_fit_zoom]:
 ## its outline, as it faces you when inspected, reaches this share of that space's width or height,
-## whichever comes first. Its size at rest is that divided by the full zoom.
+## whichever comes first. Its size at rest is that divided by [member inspect_fit_zoom], so the rest
+## size doesn't depend on [member zoom_max] (plan 2026-12-09-inspect-strafe).
 @export_range(0.3, 1.0) var inspect_max_fill: float = 0.95
+@export var inspect_fit_zoom: float = 1.5
 ## How fast the stick turns (left / right) and tilts (up / down) the inspected cloud, in radians per second.
 @export var inspect_turn_speed: float = 1.8
 ## Seconds for the turn and tilt to ease up to speed or to a stop.
@@ -88,9 +96,13 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 ## Zoom limits (Y in, B out, held), how fast it zooms (doublings per second) and the seconds it takes
 ## to ease up to that speed or to a stop.
 @export var zoom_min: float = 0.6
-@export var zoom_max: float = 1.5
-@export var zoom_speed: float = 0.6
+@export var zoom_max: float = 4.0
+@export var zoom_speed: float = 1.2
 @export var zoom_ease: float = 0.35
+## How fast the triggers slide the view along the cloud (plan 2026-12-09-inspect-strafe), in the
+## cloud's longest side per second at zoom 1 (slower in the cloud's own space as it zooms in, so it
+## looks the same on screen). It eases up and down like the turn.
+@export var strafe_speed: float = 0.8
 ## How dark the screen behind the inspected cloud gets (0 none, 1 black), and the seconds it takes to
 ## fade in or out, eased like a dimmer switch.
 @export_range(0.0, 1.0) var dim_strength: float = 0.55
@@ -103,7 +115,7 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 ## The data card is frosted glass (plan 2026-12-08-jiggle-colour-card): the view behind it blurred
 ## and washed this far toward white, black text on top, rounded corners (pixels on a 1080-pixel-high
 ## screen, scaled with it) and padding around the text. Its height hugs the text.
-@export_range(0.0, 1.0) var card_frost: float = 0.35
+@export_range(0.0, 1.0) var card_frost: float = 0.15
 @export var card_corner_radius: float = 18.0
 @export var card_padding: float = 28.0
 @export var card_text_color: Color = Color.BLACK
@@ -151,6 +163,10 @@ var _zoom: float = 1.0
 var _yaw_speed: float = 0.0
 var _tilt_speed: float = 0.0
 var _zoom_speed: float = 0.0
+## The point of the inspected cloud (in the model's own space) held in the middle of the view: the
+## triggers slide it, and the cloud turns, tilts and zooms around it. Its slide speed eases.
+var _focus: Vector3 = Vector3.ZERO
+var _strafe_speed: float = 0.0
 ## The inspected cloud's size at rest (zoom 1), worked out from its outline when it's inspected.
 var _inspect_rest_size: float = 1.0
 var _inspect_view: SubViewportContainer
@@ -254,6 +270,16 @@ func get_inspect_zoom() -> float:
 	return _zoom
 
 
+## The point of the inspected cloud held in the middle of the view, in the model's own space (tests).
+func get_inspect_focus() -> Vector3:
+	return _focus
+
+
+## The inspected cloud's size at rest (zoom 1), worked out when it was inspected (tests).
+func get_inspect_rest_size() -> float:
+	return _inspect_rest_size
+
+
 ## Takes the selected cloud out of its slot: it drifts and grows to the middle of the screen while the
 ## grid blurs and the screen behind it darkens (plan 2026-12-08-cloud-inspect).
 func inspect() -> void:
@@ -272,6 +298,8 @@ func inspect() -> void:
 	_yaw_speed = 0.0
 	_tilt_speed = 0.0
 	_zoom_speed = 0.0
+	_focus = Vector3.ZERO
+	_strafe_speed = 0.0
 	model.get_parent().remove_child(model)
 	_inspect_holder.add_child(model)
 	_inspect_rest_size = _fit_inspect_size(model)
@@ -305,7 +333,7 @@ func _fit_inspect_size(model: Node3D) -> float:
 	if reach.x <= 0.0 or reach.y <= 0.0 or room.x <= 0.0 or room.y <= 0.0:
 		return selected_scale
 	var full := inspect_max_fill * minf(room.x / reach.x, room.y / reach.y)
-	return full / maxf(zoom_max, 0.01)
+	return full / maxf(inspect_fit_zoom, 0.01)
 
 
 ## Where the inspected cloud settles: the middle of the space between the screen's left edge and the
@@ -343,9 +371,19 @@ func _update_inspect(delta: float) -> void:
 		_zoom = clampf(_zoom * pow(2.0, _zoom_speed * delta), zoom_min, zoom_max)
 		if _zoom <= zoom_min or _zoom >= zoom_max:
 			_zoom_speed = 0.0 if signf(_zoom_speed) == signf(_zoom - 1.0) else _zoom_speed
-	# Tilt and zoom ease back to normal with the drift home; the turn is kept.
+		# The triggers slide the view along the screen's left-right, as they strafe the ship: the focus
+		# point moves the view's way, so the cloud slides the other way on screen. It stays inside the
+		# cloud's own box.
+		var strafe := Input.get_axis(STRAFE_LEFT_ACTION, STRAFE_RIGHT_ACTION)
+		_strafe_speed = move_toward(_strafe_speed, strafe * strafe_speed, strafe_speed / maxf(inspect_turn_ease, 0.001) * delta)
+		var turned := Basis(Vector3.RIGHT, _tilt) * Basis(Vector3.UP, _yaw)
+		var across := turned.inverse() * Vector3.RIGHT
+		var half: Vector3 = _inspect_model.get_meta(HALF_SIZE_META, Vector3.ZERO)
+		_focus = _slide_within(_focus.clamp(-half, half), across * _strafe_speed * model_fit / maxf(_zoom, 0.01) * delta, half)
+	# Tilt, zoom and the slide ease back to normal with the drift home; the turn is kept.
 	var tilt := _tilt * eased
 	var zoom_now := lerpf(1.0, _zoom, eased)
+	var focus := _focus * eased
 
 	# The view covers the screen; drawn scaled down to the slot's rect, the cloud looks exactly as in
 	# its slot, so the swap can't be seen. It grows to full size as the cloud drifts to the middle.
@@ -356,13 +394,27 @@ func _update_inspect(delta: float) -> void:
 	_inspect_view.scale = Vector2.ONE * view_scale
 	_inspect_view.position = slot_rect.get_center().lerp(get_inspect_center(), eased) - screen * 0.5 * view_scale
 	var size := lerpf(selected_scale, _inspect_rest_size, eased) * zoom_now
-	_inspect_model.basis = Basis(Vector3.RIGHT, tilt) * Basis(Vector3.UP, _yaw) * Basis.from_scale(Vector3.ONE * size)
+	# The focus point sits in the middle of the view, so the cloud turns, tilts and zooms around it.
+	var look := Basis(Vector3.RIGHT, tilt) * Basis(Vector3.UP, _yaw) * Basis.from_scale(Vector3.ONE * size)
+	_inspect_model.transform = Transform3D(look, -(look * focus))
 
 	var blur := _inspect_blur.material as ShaderMaterial
 	blur.set_shader_parameter(&"blur_amount", inspect_blur_amount * eased)
 	blur.set_shader_parameter(&"spread", inspect_blur_spread * eased)
 	# Its own colours fade in over the drift to the middle and out over the drift back.
 	_set_model_colour(_inspect_model, eased)
+
+
+## [param from] moved by [param step], but stopping where it would leave the box within [param half]
+## of the middle: it stops dead at the edge rather than sliding along it.
+static func _slide_within(from: Vector3, step: Vector3, half: Vector3) -> Vector3:
+	var reach := 1.0
+	for axis in 3:
+		if step[axis] > 0.0:
+			reach = minf(reach, (half[axis] - from[axis]) / step[axis])
+		elif step[axis] < 0.0:
+			reach = minf(reach, (-half[axis] - from[axis]) / step[axis])
+	return from + step * clampf(reach, 0.0, 1.0)
 
 
 ## The cloud is home: back in its slot, turning as before, and the halo comes back.
@@ -377,7 +429,7 @@ func _end_inspect() -> void:
 	if model and is_instance_valid(model):
 		_set_model_colour(model, 0.0)
 		model.get_parent().remove_child(model)
-		model.basis = Basis(Vector3.UP, _yaw) * Basis.from_scale(Vector3.ONE * _get_target_scale(model))
+		model.transform = Transform3D(Basis(Vector3.UP, _yaw) * Basis.from_scale(Vector3.ONE * _get_target_scale(model)), Vector3.ZERO)
 	if _open:
 		_refresh()
 
@@ -913,6 +965,7 @@ func _build_model(record: CloudRecord) -> Node3D:
 	var longest := bounds.get_longest_axis_size()
 	var fit := model_fit / longest if longest > 0.0 else model_fit
 	pivot.scale = Vector3.ONE * fit
+	model.set_meta(HALF_SIZE_META, bounds.size * fit * 0.5)
 	pivot.position = -bounds.get_center() * fit
 
 	var base := record.cloud_material if record.cloud_material else DEFAULT_CLOUD_MATERIAL
