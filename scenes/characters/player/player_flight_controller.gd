@@ -100,17 +100,17 @@ const MOUSE_SWAT := &"ship_swat"
 ## [member LaunchStamina.dodge_cost], and an exhausted ship can't dodge.
 @export var dodge_tap_window: float = 0.3
 ## How far a dodge carries the ship sideways, on top of any strafe.
-@export var dodge_distance: float = 30.0
-## How long a dodge takes. It starts fast and eases out.
-@export var dodge_time: float = 0.35
+@export var dodge_distance: float = 45.0
+## How long a dodge takes. It holds its speed for most of the way and eases out at the end.
+@export var dodge_time: float = 0.75
 ## How far the cockpit interior leans into a dodge. The camera never rolls.
-@export_range(0.0, 90.0, 0.1, "degrees") var dodge_bank_degrees: float = 40.0
+@export_range(0.0, 90.0, 0.1, "degrees") var dodge_bank_degrees: float = 18.0
 ## Time for the interior to level out again after a dodge.
 @export var dodge_bank_return: float = 0.4
 ## How much the camera's field of view widens at a dodge's peak, a quick punch that sells its speed.
 @export_range(0.0, 40.0, 0.1, "degrees") var dodge_fov_kick: float = 8.0
 ## How long the punch lasts, out and back.
-@export var dodge_fov_time: float = 0.45
+@export var dodge_fov_time: float = 0.8
 
 @export_group("Knocks")
 ## How fast a knock's push fades (per second). A Zurd latched onto the ship (Blend 1) or charging it
@@ -310,7 +310,7 @@ func get_dodge_direction() -> Vector3:
 
 
 ## This frame's share of the dodge: the ship covers exactly [member dodge_distance] over
-## [member dodge_time], fast at first and easing out (1 - (1 - t)²).
+## [member dodge_time], keeping up its speed and easing out at the end (sin(t · π/2)).
 func _get_dodge_velocity(delta: float) -> Vector3:
 	if not is_dodging() or delta <= 0.0:
 		return Vector3.ZERO
@@ -318,7 +318,7 @@ func _get_dodge_velocity(delta: float) -> Vector3:
 	var from := _dodge_elapsed / time
 	_dodge_elapsed += delta
 	var to := minf(_dodge_elapsed / time, 1.0)
-	var covered := (1.0 - pow(1.0 - to, 2.0)) - (1.0 - pow(1.0 - from, 2.0))
+	var covered := sin(to * PI * 0.5) - sin(from * PI * 0.5)
 	return _dodge_direction * dodge_distance * covered / delta
 
 

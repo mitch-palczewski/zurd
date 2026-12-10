@@ -4,6 +4,10 @@ Branch `eben/tinker` (local only). Status: **built** (2026-12-10). Answers in th
 8 blocked while exhausted, 9 yes and yes (no stun; a charge's bump misses while dodging), 10 (b) a
 field-of-view punch (`dodge_fov_kick` 8°, `dodge_fov_time` 0.45 s).
 
+**Retuned after playtesting (2026-12-10):** the user asked for a longer, more sustained dodge and a
+less dramatic bank. It is now 45 m over 0.75 s, holding its speed and easing out at the end
+(sin(t·π/2) in place of 1 − (1 − t)²). The bank is 18° and the field-of-view punch lasts 0.8 s.
+
 ## Goal
 
 Double-tapping a strafe trigger quickly makes the ship dart a short distance in that trigger's
