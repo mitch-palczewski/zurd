@@ -67,6 +67,100 @@ func test_strafes_sideways_without_turning() -> void:
 	release(&"ship_strafe_left")
 
 
+func test_a_dodge_darts_the_ship_sideways_by_dodge_distance() -> void:
+	var facing := ship.global_rotation.y
+	var start := ship.global_position
+	var base_fov := flight.camera.fov
+	check(flight.dodge(1.0), "a dodge starts")
+	check(flight.is_dodging(), "and is under way")
+	var widest := 0.0
+	var leaned := 0.0
+	var rolled := 0.0
+	while flight.is_dodging():
+		await wait_physics(1)
+		widest = maxf(widest, flight.camera.fov)
+		leaned = minf(leaned, flight.interior.rotation.z)
+		rolled = maxf(rolled, absf(flight.camera.global_basis.x.y))
+	await wait_physics(2)
+	var moved := ship.global_position - start
+	check_near(moved.dot(ship.global_basis.x), flight.dodge_distance, 1.0, "it carries the ship dodge_distance to its right")
+	check(absf(moved.dot(ship.global_basis.z)) < 0.5, "straight sideways")
+	check_near(ship.global_rotation.y, facing, 0.001, "without turning")
+	check(rad_to_deg(-leaned) > flight.dodge_bank_degrees * 0.5, "the interior banks hard right")
+	check(rolled < 0.0001, "the camera never rolls")
+	check(widest > base_fov + flight.dodge_fov_kick * 0.5, "the view widens for a moment")
+	await wait_seconds(flight.dodge_fov_time + flight.dodge_bank_return + 0.2)
+	check_near(flight.camera.fov, base_fov, 0.01, "and comes back")
+	check(absf(rad_to_deg(flight.interior.rotation.z)) < 1.0, "and the interior levels out")
+	flight.dodge(-1.0)
+	start = ship.global_position
+	await wait_seconds(flight.dodge_time + 0.1)
+	check((ship.global_position - start).dot(ship.global_basis.x) < -flight.dodge_distance * 0.9, "a dodge left goes left")
+
+
+func test_a_quick_double_tap_dodges_that_way() -> void:
+	var start := ship.global_position
+	await _tap(&"ship_strafe_right")
+	await _tap(&"ship_strafe_right")
+	check(flight.is_dodging(), "two quick taps of strafe right dodge")
+	await wait_seconds(flight.dodge_time + 0.2)
+	check((ship.global_position - start).dot(ship.global_basis.x) > flight.dodge_distance * 0.9, "to the right")
+	start = ship.global_position
+	await _tap(&"ship_strafe_left")
+	await _tap(&"ship_strafe_left")
+	check(flight.is_dodging(), "two quick taps of strafe left dodge too")
+	await wait_seconds(flight.dodge_time + 0.2)
+	check((ship.global_position - start).dot(ship.global_basis.x) < -flight.dodge_distance * 0.9, "to the left")
+
+
+func test_slow_or_mixed_taps_do_not_dodge() -> void:
+	await _tap(&"ship_strafe_right")
+	await wait_seconds(flight.dodge_tap_window + 0.1)
+	await _tap(&"ship_strafe_right")
+	check(not flight.is_dodging(), "taps further apart than dodge_tap_window don't dodge")
+	await wait_seconds(flight.dodge_tap_window + 0.1)
+	await _tap(&"ship_strafe_left")
+	await _tap(&"ship_strafe_right")
+	check(not flight.is_dodging(), "a left tap then a right one doesn't")
+
+
+func test_dodges_can_be_spammed_and_each_costs_stamina() -> void:
+	var stamina := ship.stamina
+	stamina.recover_rate = 0.0
+	var start := stamina.value
+	var dodges := 0
+	for i in 3:
+		await _tap(&"ship_strafe_right")
+		await _tap(&"ship_strafe_right")
+		if flight.is_dodging():
+			dodges += 1
+	check_equal(dodges, 3, "back-to-back double taps each dodge, no cooldown")
+	check_near(stamina.value - start, stamina.dodge_cost * 3.0, 0.01, "each adding dodge_cost to the launch stamina meter")
+
+
+func test_an_exhausted_ship_cannot_dodge() -> void:
+	var stamina := ship.stamina
+	stamina.value = stamina.max_stamina
+	stamina.spend()
+	if not check(stamina.is_exhausted, "set-up: exhausted"):
+		return
+	var start := ship.global_position
+	check(not flight.dodge(1.0), "a dodge is refused")
+	await _tap(&"ship_strafe_right")
+	await _tap(&"ship_strafe_right")
+	check(not flight.is_dodging(), "a double tap doesn't dodge")
+	await wait_seconds(flight.dodge_time)
+	check((ship.global_position - start).dot(ship.global_basis.x) < flight.dodge_distance * 0.3, "and the ship only strafes a little")
+
+
+## Taps a control for a few physics frames, so the flight controller sees the press.
+func _tap(action: StringName) -> void:
+	hold(action)
+	await wait_physics(2)
+	release(action)
+	await wait_physics(2)
+
+
 func test_rising_tips_the_interior_nose_up_and_sinking_down() -> void:
 	var interior := flight.interior
 	if not check(interior != null, "set-up: the cockpit has an interior"):

@@ -798,6 +798,12 @@ func _process_latched(delta: float) -> void:
 	if ship == null or not is_hostile:
 		_end_ship_attack()
 		return
+	if ship.flight_controller.is_dodging():
+		# A dodge shakes it off (plan 2026-12-10-dodge): left behind as the ship darts away, with no
+		# stun and no anger, and it waits its cooldown as if it had let go.
+		_end_ship_attack()
+		velocity = -ship.flight_controller.get_dodge_direction() * let_go_speed
+		return
 	global_position = ship.global_transform * _latch_offset
 	velocity = ship.velocity
 	var to_ship := ship.global_position - global_position
@@ -857,8 +863,10 @@ func _process_charge(delta: float) -> void:
 		movement_component.process_fly_to(self, ship.global_position + away * (bounce_back_distance + 10.0), get_hunting_speed(), delta, ship.velocity)
 		return
 	if distance <= charge_reach + get_body_radius():
-		var factor := get_threat_factor()
-		ship.flight_controller.knock(-away * bump_speed * factor, bump_shake_time, bump_shake_size * factor)
+		# A dodging ship makes the bump miss (plan 2026-12-10-dodge); the Zurd still bounces back.
+		if not ship.flight_controller.is_dodging():
+			var factor := get_threat_factor()
+			ship.flight_controller.knock(-away * bump_speed * factor, bump_shake_time, bump_shake_size * factor)
 		_charging = false
 		_bouncing_back = true
 		_charge_wait = charge_cooldown

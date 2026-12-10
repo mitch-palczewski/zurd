@@ -24,6 +24,11 @@ extends Node
 ## While exhausted, swatting still works but at most once this often, and costs nothing.
 @export var exhausted_swat_interval: float = 0.75
 
+@export_group("Dodging")
+## How much one dodge adds (plan 2026-12-10-dodge). A dodge that fills the meter exhausts the ship;
+## an exhausted ship can't dodge.
+@export var dodge_cost: float = 5.0
+
 @export_group("Lockout Glow")
 ## While the ship can't launch, this mesh pulses slowly between its own colour and
 ## [member lockout_color], back and forth, and is back to its own colour when launching returns (plan
@@ -110,6 +115,19 @@ func spend_swat() -> bool:
 		_swat_wait_left = exhausted_swat_interval
 		return true
 	value = minf(value + swat_cost, max_stamina)
+	if value >= max_stamina:
+		is_exhausted = true
+		_exhaust_left = exhaust_time
+		_swat_wait_left = exhausted_swat_interval
+	return true
+
+
+## Asks to dodge. Returns false, changing nothing, while exhausted; otherwise adds
+## [member dodge_cost], and a dodge that fills the meter exhausts the ship.
+func spend_dodge() -> bool:
+	if is_exhausted:
+		return false
+	value = minf(value + dodge_cost, max_stamina)
 	if value >= max_stamina:
 		is_exhausted = true
 		_exhaust_left = exhaust_time

@@ -120,6 +120,39 @@ func test_a_swat_knocks_a_latched_zurd_off() -> void:
 	check(not zurd.is_latched() and zurd.is_stunned(), "a swat knocks it off, stunned")
 
 
+func test_a_dodge_shakes_a_latched_zurd_off() -> void:
+	await _setup()
+	_set_threat(5)
+	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0)
+	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
+		return
+	var before := zurd.global_position.distance_to(ship.global_position)
+	ship.flight_controller.dodge(1.0)
+	await wait_physics(2)
+	check(not zurd.is_latched(), "a dodge shakes it off")
+	check(not zurd.is_stunned(), "without stunning it")
+	await wait_seconds(ship.flight_controller.dodge_time)
+	check(zurd.global_position.distance_to(ship.global_position) > before + 10.0, "and leaves it behind")
+	await wait_seconds(0.5)
+	check(not zurd.is_latched(), "it doesn't latch straight back on")
+
+
+func test_a_charge_misses_a_dodging_ship() -> void:
+	await _setup()
+	_set_threat(5)
+	var zurd := _hostile_zurd(Vector3(60.0, 0.0, -60.0), 0.0)
+	if not check(await wait_until(func() -> bool: return zurd.is_charging(), 5.0), "set-up: charging"):
+		return
+	# One long, short dodge, so the ship is dodging whenever the charge arrives.
+	var flight := ship.flight_controller
+	flight.dodge_time = 30.0
+	flight.dodge_distance = 1.0
+	flight.dodge(1.0)
+	var arrived := await wait_until(func() -> bool: return zurd.is_bouncing_back(), 10.0)
+	check(arrived, "the charge arrives and it bounces back")
+	check(not flight.is_shaking(), "but the bump misses: no shake")
+
+
 func test_at_threat_0_zurds_leave_the_ship_alone() -> void:
 	await _setup()
 	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0))
