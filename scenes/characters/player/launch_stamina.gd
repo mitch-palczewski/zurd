@@ -27,7 +27,7 @@ extends Node
 @export_group("Dodging")
 ## How much one dodge adds (plan 2026-12-10-dodge). A dodge that fills the meter exhausts the ship;
 ## an exhausted ship can't dodge.
-@export var dodge_cost: float = 5.0
+@export var dodge_cost: float = 10.0
 
 @export_group("Lockout Glow")
 ## While the ship can't launch, this mesh pulses slowly between its own colour and

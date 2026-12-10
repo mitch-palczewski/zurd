@@ -6,7 +6,7 @@ field-of-view punch (`dodge_fov_kick` 8°, `dodge_fov_time` 0.45 s).
 
 **Retuned after playtesting (2026-12-10):** the user asked for a longer, more sustained dodge and a
 less dramatic bank. It is now 45 m over 0.75 s, holding its speed and easing out at the end
-(sin(t·π/2) in place of 1 − (1 − t)²). The bank is 18° and the field-of-view punch lasts 0.8 s.
+(sin(t·π/2) in place of 1 − (1 − t)²). The bank is 18° and the field-of-view punch lasts 0.8 s. Then the dodge cost was doubled to 10 (2026-12-10).
 
 ## Goal
 
