@@ -153,6 +153,77 @@ func test_an_exhausted_ship_cannot_dodge() -> void:
 	check((ship.global_position - start).dot(ship.global_basis.x) < flight.dodge_distance * 0.3, "and the ship only strafes a little")
 
 
+func test_a_vertical_dodge_darts_the_ship_up_or_down() -> void:
+	ship.global_position.y = flight.altitude_ceiling - 40.0
+	await wait_physics(2)
+	if not check(flight._get_floor_height() < ship.global_position.y - flight.vertical_dodge_distance - 5.0, "set-up: room below"):
+		return
+	var facing := ship.global_rotation.y
+	var start := ship.global_position
+	var camera_pitch := flight.camera.rotation.x
+	check(flight.dodge_vertical(1.0), "a dodge up starts")
+	var nose := 0.0
+	var looked := camera_pitch
+	while flight.is_dodging():
+		await wait_physics(1)
+		nose = maxf(nose, flight.interior.rotation.x)
+		looked = maxf(looked, flight.camera.rotation.x)
+	await wait_physics(2)
+	var moved := ship.global_position - start
+	check_near(moved.y, flight.vertical_dodge_distance, 1.0, "it carries the ship vertical_dodge_distance up")
+	check(Vector2(moved.x, moved.z).length() < 0.5, "straight up")
+	check_near(ship.global_rotation.y, facing, 0.001, "without turning")
+	check(rad_to_deg(nose) > flight.vertical_dodge_tilt_degrees * 0.5, "the interior's nose tilts up")
+	check(looked > camera_pitch + deg_to_rad(flight.vertical_dodge_camera_degrees * 0.5), "the camera looks up a little more")
+	check_near(flight.camera.global_basis.x.y, 0.0, 0.0001, "and never rolls")
+	await wait_seconds(flight.dodge_bank_return + 0.2)
+	check(absf(rad_to_deg(flight.interior.rotation.x)) < 1.0, "then the nose levels out")
+	start = ship.global_position
+	flight.dodge_vertical(-1.0)
+	var lowest := 0.0
+	while flight.is_dodging():
+		await wait_physics(1)
+		lowest = minf(lowest, flight.interior.rotation.x)
+	await wait_physics(2)
+	check_near(ship.global_position.y - start.y, -flight.vertical_dodge_distance, 1.0, "a dodge down goes down as far")
+	check(rad_to_deg(-lowest) > flight.vertical_dodge_tilt_degrees * 0.5, "nose down")
+
+
+func test_a_dodge_up_stops_at_the_ceiling() -> void:
+	ship.global_position.y = flight.altitude_ceiling - 10.0
+	await wait_physics(2)
+	flight.dodge_vertical(1.0)
+	var highest := 0.0
+	while flight.is_dodging():
+		await wait_physics(1)
+		highest = maxf(highest, ship.global_position.y)
+	check(highest <= flight.altitude_ceiling + 0.5, "it stops at the altitude ceiling")
+	check(highest > flight.altitude_ceiling - 1.0, "after going up to it")
+
+
+func test_double_taps_of_rise_and_sink_dodge_up_and_down() -> void:
+	ship.global_position.y = flight.altitude_ceiling - 40.0
+	await wait_physics(2)
+	ship.stamina.recover_rate = 0.0
+	var spent := ship.stamina.value
+	var start := ship.global_position
+	await _tap(&"ship_rise")
+	await _tap(&"ship_rise")
+	check(flight.is_dodging(), "two quick taps of rise dodge")
+	await wait_seconds(flight.dodge_time + 0.2)
+	check(ship.global_position.y - start.y > flight.vertical_dodge_distance * 0.9, "up")
+	check_near(ship.stamina.value - spent, ship.stamina.dodge_cost, 0.01, "for dodge_cost")
+	start = ship.global_position
+	await _tap(&"ship_sink")
+	await _tap(&"ship_sink")
+	check(flight.is_dodging(), "two quick taps of sink dodge")
+	await wait_seconds(flight.dodge_time + 0.2)
+	check(ship.global_position.y - start.y < -flight.vertical_dodge_distance * 0.9, "down")
+	await _tap(&"ship_rise")
+	await _tap(&"ship_sink")
+	check(not flight.is_dodging(), "rise then sink doesn't dodge")
+
+
 ## Taps a control for a few physics frames, so the flight controller sees the press.
 func _tap(action: StringName) -> void:
 	hold(action)

@@ -95,17 +95,25 @@ const MOUSE_SWAT := &"ship_swat"
 @export_range(0.0, 45.0, 0.1, "degrees") var max_strafe_bank_degrees: float = 3.0
 
 @export_group("Dodge")
-## Two taps of one strafe control this close together dodge that way (plan 2026-12-10-dodge): the
-## strafe right control dodges right, strafe left left. Dodges can be chained; each costs
-## [member LaunchStamina.dodge_cost], and an exhausted ship can't dodge.
+## Two taps of one strafe, rise or sink control this close together dodge that way (plans
+## 2026-12-10-dodge, 2026-12-10-vertical-dodge): strafe right dodges right, strafe left left, rise
+## up and sink down. Dodges can be chained; each costs [member LaunchStamina.dodge_cost], and an
+## exhausted ship can't dodge.
 @export var dodge_tap_window: float = 0.3
 ## How far a dodge carries the ship sideways, on top of any strafe.
 @export var dodge_distance: float = 45.0
+## How far a dodge carries the ship up or down, on top of any rise or sink. It stops at the altitude
+## ceiling and the ground clearance.
+@export var vertical_dodge_distance: float = 25.0
+## How far the cockpit interior's nose tilts into a vertical dodge: up dodging up, down dodging down.
+@export_range(0.0, 45.0, 0.1, "degrees") var vertical_dodge_tilt_degrees: float = 12.0
+## How much further the camera pitches during a vertical dodge, on top of its rise and sink pitch.
+@export_range(0.0, 30.0, 0.1, "degrees") var vertical_dodge_camera_degrees: float = 4.0
 ## How long a dodge takes. It holds its speed for most of the way and eases out at the end.
 @export var dodge_time: float = 0.75
-## How far the cockpit interior leans into a dodge. The camera never rolls.
+## How far the cockpit interior leans into a sideways dodge. The camera never rolls.
 @export_range(0.0, 90.0, 0.1, "degrees") var dodge_bank_degrees: float = 18.0
-## Time for the interior to level out again after a dodge.
+## Time for the interior (and the camera's extra pitch) to level out again after a dodge.
 @export var dodge_bank_return: float = 0.4
 ## How much the camera's field of view widens at a dodge's peak, a quick punch that sells its speed.
 @export_range(0.0, 40.0, 0.1, "degrees") var dodge_fov_kick: float = 8.0
@@ -130,6 +138,8 @@ var interior: Node3D
 var bank_degrees: float = 0.0
 ## The eased bank from turning and strafing, before a dodge's lean is added.
 var _steer_bank: float = 0.0
+## The eased nose tilt from rising and sinking, before a vertical dodge's tilt is added.
+var _steer_pitch: float = 0.0
 ## The interior's current pitch, in degrees. Positive tilts the nose up (rising).
 var pitch_degrees: float = 0.0
 ## The camera's current pitch on top of its resting tilt, in degrees. Positive looks up (rising).
@@ -173,6 +183,11 @@ var _dodge_direction: Vector3 = Vector3.ZERO
 var _dodge_elapsed: float = INF
 ## The dodge's lean, -1 (left) to 1 (right), and seconds since the field-of-view punch started.
 var _dodge_lean: float = 0.0
+## A vertical dodge's tilt, -1 (down) to 1 (up).
+var _dodge_tilt: float = 0.0
+## The distance of the dodge under way: [member dodge_distance] sideways, else
+## [member vertical_dodge_distance].
+var _dodge_length: float = 0.0
 var _fov_elapsed: float = INF
 var _base_fov: float = 75.0
 
@@ -218,11 +233,13 @@ func _process_flight(delta: float) -> void:
 	_update_float(delta)
 	ship.global_rotate(Vector3.UP, deg_to_rad(_get_float_turn_rate()) * delta)
 
-	vertical_speed = _limit_vertical_speed(_lift * rise_speed, delta)
+	# A vertical dodge goes through the altitude limits with the rise and sink, so it stops at them.
+	var dodge_velocity := _get_dodge_velocity(delta)
+	_update_dodge_look(delta)
+	vertical_speed = _limit_vertical_speed(_lift * rise_speed + dodge_velocity.y, delta)
 	ship.velocity = -ship.global_basis.z * forward_speed + Vector3.UP * vertical_speed + _get_float_velocity(delta)
 	ship.velocity += ship.global_basis.x * _strafe * max_strafe_speed
-	ship.velocity += _get_dodge_velocity(delta)
-	_update_dodge_look(delta)
+	ship.velocity += Vector3(dodge_velocity.x, 0.0, dodge_velocity.z)
 	ship.velocity += _knock_velocity
 	_knock_velocity *= exp(-knock_slowdown * delta)
 	_shake_left = maxf(_shake_left - delta, 0.0)
@@ -262,27 +279,33 @@ func _update_bank(delta: float) -> void:
 	_steer_bank = lerpf(_steer_bank, _turn * max_bank_degrees - _strafe * max_strafe_bank_degrees, blend)
 	# A dodge's lean comes on top, unslowed by the bank's easing.
 	bank_degrees = _steer_bank - _dodge_lean * dodge_bank_degrees
-	pitch_degrees = lerpf(pitch_degrees, _lift * max_pitch_degrees, blend)
+	_steer_pitch = lerpf(_steer_pitch, _lift * max_pitch_degrees, blend)
+	pitch_degrees = _steer_pitch + _dodge_tilt * vertical_dodge_tilt_degrees
 	var camera_blend := 1.0 - exp(-3.0 * delta / maxf(camera_pitch_ease_time, 0.001))
 	camera_pitch_degrees = lerpf(camera_pitch_degrees, _lift * max_camera_pitch_degrees, camera_blend)
 	if camera:
-		camera.rotation = Vector3(deg_to_rad(camera_pitch_degrees - camera_tilt_degrees), 0.0, 0.0)
+		var camera_pitch := camera_pitch_degrees + _dodge_tilt * vertical_dodge_camera_degrees
+		camera.rotation = Vector3(deg_to_rad(camera_pitch - camera_tilt_degrees), 0.0, 0.0)
 	if interior:
 		# A positive roll around Z raises the right side and lowers the left, as seen from the cockpit;
 		# a positive turn around X lifts the nose (the -Z end).
 		interior.rotation = Vector3(deg_to_rad(pitch_degrees), 0.0, deg_to_rad(bank_degrees))
 
 
-## Starts a dodge when one strafe control is tapped twice within [member dodge_tap_window]. A tap of
-## the other control replaces the waiting one, and a dodge uses up its pair, so four quick taps make
-## two dodges.
+## Starts a dodge when one strafe, rise or sink control is tapped twice within
+## [member dodge_tap_window]. A tap of another of them replaces the waiting one, and a dodge uses up
+## its pair, so four quick taps make two dodges.
 func _read_dodge_taps() -> void:
-	for action: StringName in [&"ship_strafe_left", &"ship_strafe_right"]:
+	for action: StringName in [&"ship_strafe_left", &"ship_strafe_right", &"ship_rise", &"ship_sink"]:
 		if not Input.is_action_just_pressed(action):
 			continue
 		if action == _tap_action and _flight_time - _tap_time <= dodge_tap_window:
 			_tap_action = &""
-			dodge(1.0 if action == &"ship_strafe_right" else -1.0)
+			match action:
+				&"ship_strafe_right": dodge(1.0)
+				&"ship_strafe_left": dodge(-1.0)
+				&"ship_rise": dodge_vertical(1.0)
+				&"ship_sink": dodge_vertical(-1.0)
 		else:
 			_tap_action = action
 			_tap_time = _flight_time
@@ -291,9 +314,21 @@ func _read_dodge_taps() -> void:
 ## Dodges the ship sideways: [param side] 1 to its right, -1 to its left. Returns false, doing
 ## nothing, while the ship is exhausted ([member stamina]).
 func dodge(side: float) -> bool:
+	return _start_dodge(ship.global_basis.x * signf(side), dodge_distance)
+
+
+## Dodges the ship up ([param way] 1) or down (-1), [member vertical_dodge_distance] at most: it
+## stops at the altitude ceiling and the ground clearance. Returns false, doing nothing, while the
+## ship is exhausted.
+func dodge_vertical(way: float) -> bool:
+	return _start_dodge(Vector3.UP * signf(way), vertical_dodge_distance)
+
+
+func _start_dodge(direction: Vector3, distance: float) -> bool:
 	if stamina and not stamina.spend_dodge():
 		return false
-	_dodge_direction = ship.global_basis.x * signf(side)
+	_dodge_direction = direction
+	_dodge_length = distance
 	_dodge_elapsed = 0.0
 	_fov_elapsed = 0.0
 	return true
@@ -309,7 +344,7 @@ func get_dodge_direction() -> Vector3:
 	return _dodge_direction
 
 
-## This frame's share of the dodge: the ship covers exactly [member dodge_distance] over
+## This frame's share of the dodge: the ship covers exactly its distance over
 ## [member dodge_time], keeping up its speed and easing out at the end (sin(t · π/2)).
 func _get_dodge_velocity(delta: float) -> Vector3:
 	if not is_dodging() or delta <= 0.0:
@@ -319,15 +354,17 @@ func _get_dodge_velocity(delta: float) -> Vector3:
 	_dodge_elapsed += delta
 	var to := minf(_dodge_elapsed / time, 1.0)
 	var covered := sin(to * PI * 0.5) - sin(from * PI * 0.5)
-	return _dodge_direction * dodge_distance * covered / delta
+	return _dodge_direction * _dodge_length * covered / delta
 
 
-## The dodge's lean (quick into it, easing back over [member dodge_bank_return]) and the field-of-view
-## punch (a quick widening and a slower return).
+## The dodge's lean or nose tilt (quick into it, easing back over [member dodge_bank_return]) and the
+## field-of-view punch (a quick widening and a slower return).
 func _update_dodge_look(delta: float) -> void:
 	var side := signf(_dodge_direction.dot(ship.global_basis.x)) if is_dodging() else 0.0
+	var way := signf(_dodge_direction.y) if is_dodging() else 0.0
 	var rate := 1.0 / maxf(dodge_time * 0.3, 0.001) if is_dodging() else 1.0 / maxf(dodge_bank_return, 0.001)
 	_dodge_lean = move_toward(_dodge_lean, side, rate * delta)
+	_dodge_tilt = move_toward(_dodge_tilt, way, rate * delta)
 	if not camera:
 		return
 	_fov_elapsed += delta

@@ -137,6 +137,17 @@ func test_a_dodge_shakes_a_latched_zurd_off() -> void:
 	check(not zurd.is_latched(), "it doesn't latch straight back on")
 
 
+func test_a_vertical_dodge_shakes_a_latched_zurd_off_too() -> void:
+	await _setup()
+	_set_threat(5)
+	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0)
+	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
+		return
+	ship.flight_controller.dodge_vertical(-1.0)
+	await wait_physics(2)
+	check(not zurd.is_latched() and not zurd.is_stunned(), "a dodge down shakes it off, unstunned")
+
+
 func test_a_charge_misses_a_dodging_ship() -> void:
 	await _setup()
 	_set_threat(5)
