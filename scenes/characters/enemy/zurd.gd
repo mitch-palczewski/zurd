@@ -926,22 +926,17 @@ static func count_latched(tree: SceneTree) -> int:
 	return count
 
 
-## The latched Zurd in the middle of the view (the lowest latch slot), or null when none is latched.
+## The latched Zurd holding the middle of the view (slot 0), or null when the middle is empty. The
+## director's slot is asked, so a Zurd that has only just latched on counts too.
 static func get_middle_latched(tree: SceneTree) -> Zurd:
-	var best: Zurd = null
-	var best_slot := 0
 	for node in tree.get_nodes_in_group(GROUP):
 		var zurd := node as Zurd
 		if zurd == null or not zurd.is_latched():
 			continue
-		# A Zurd that has just latched on has no slot until it first rides the view: it goes last.
-		var slot := zurd.get_latch_slot()
-		if slot < 0:
-			slot = 1000
-		if best == null or slot < best_slot:
-			best = zurd
-			best_slot = slot
-	return best
+		var slot := zurd.director.get_latch_slot(zurd) if zurd.director else zurd.get_latch_slot()
+		if slot == 0:
+			return zurd
+	return null
 
 
 ## Stops going for the ship, or lets go of it, and waits [member latch_cooldown] before trying again.

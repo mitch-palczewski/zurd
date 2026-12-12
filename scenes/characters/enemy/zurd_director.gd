@@ -187,8 +187,9 @@ var _rng := RandomNumberGenerator.new()
 ## Who is going after what: target (a loose object or a sculpture's piece) -> the Zurd that claimed
 ## it. Untyped, because a target may have been freed.
 var _claims: Dictionary = {}
-## The Zurds latched onto the ship, in the order they latched on (untyped: one may have been freed).
-var _latch_order: Array = []
+## The Zurds latched onto the ship -> the slot each holds (0 the middle of the view, 1 and on its edges).
+## Untyped keys: one may have been freed.
+var _latch_slots: Dictionary = {}
 var _packs: Array[GrazerPack] = []
 var _sniff_timer: float = 0.0
 ## Clouds formed in this world so far, for the testing HUD.
@@ -811,27 +812,35 @@ func get_ship_attacker_count() -> int:
 	return count
 
 
-## Notes that [param zurd] has latched onto the ship (plan 2026-12-12-latch-view). The latched Zurds
-## keep their order: the first sits over the middle of the view, the rest at its edges.
+## Notes that [param zurd] has latched onto the ship (plan 2026-12-12-latch-view). It takes the lowest
+## free slot: 0, the middle of the view, if it's free, else an edge. It keeps that slot until it lets go:
+## nobody moves into a slot another leaves, so a middle Zurd swatted off leaves the view clear.
 func on_latched(zurd: Zurd) -> void:
-	if not _latch_order.has(zurd):
-		_latch_order.append(zurd)
+	_drop_stale_latches()
+	if _latch_slots.has(zurd):
+		return
+	var slot := 0
+	while _latch_slots.values().has(slot):
+		slot += 1
+	_latch_slots[zurd] = slot
 
 
-## Notes that [param zurd] has let go of the ship; the ones after it move up.
+## Notes that [param zurd] has let go of the ship; its slot is free for the next one to latch on.
 func on_unlatched(zurd: Zurd) -> void:
-	_latch_order.erase(zurd)
+	_latch_slots.erase(zurd)
 
 
-## [param zurd]'s place among the latched Zurds: 0 for the middle of the view, 1 and on for the
-## edges. -1 if it isn't latched.
+## [param zurd]'s slot among the latched Zurds: 0 for the middle of the view, 1 and on for the edges.
+## -1 if it isn't latched.
 func get_latch_slot(zurd: Zurd) -> int:
-	var live: Array = []
-	for other in _latch_order:
-		if is_instance_valid(other) and (other as Zurd).is_latched():
-			live.append(other)
-	_latch_order = live
-	return _latch_order.find(zurd)
+	_drop_stale_latches()
+	return _latch_slots.get(zurd, -1)
+
+
+func _drop_stale_latches() -> void:
+	for other in _latch_slots.keys():
+		if not is_instance_valid(other) or not (other as Zurd).is_latched():
+			_latch_slots.erase(other)
 
 
 ## True while another Zurd may attack the ship: the Threat has risen and fewer than

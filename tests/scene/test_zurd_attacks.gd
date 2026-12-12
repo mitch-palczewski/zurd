@@ -144,7 +144,17 @@ func test_the_swat_ahead_knocks_the_middle_zurd_off_with_a_swat() -> void:
 	check_equal(first.swats, swats + 1, "and it takes a swat")
 	check(second.is_latched(), "an edge Zurd stays on")
 	await wait_seconds(second.latch_settle_time + 0.2)
-	check_equal(second.get_latch_slot(), 0, "and moves up to the middle")
+	check_equal(second.get_latch_slot(), 1, "and stays at its edge: the middle is left clear")
+	check(Zurd.get_middle_latched(get_tree()) == null, "nobody holds the middle")
+	var edge_swats := second.swats
+	EventBus.swat_requested.emit(ButtonSwatInput.VIEW_CENTER)
+	await wait_physics(2)
+	check(second.is_latched() and second.swats == edge_swats, "so the swat ahead passes the edge Zurd by")
+	var third := _hostile_zurd(Vector3(0.0, 20.0, -40.0), 1.0)
+	if not check(await wait_until(func() -> bool: return third.is_latched(), 10.0), "set-up: a third latched"):
+		return
+	await wait_physics(2)
+	check_equal(third.get_latch_slot(), 0, "the next Zurd to latch on takes the empty middle")
 
 
 func test_no_launching_while_a_zurd_is_latched_on() -> void:
@@ -188,7 +198,7 @@ func test_the_first_latched_zurd_covers_the_middle_of_the_view() -> void:
 	check_near(camera.unproject_position(zurd.global_position) / size, Vector2(0.5, 0.5), 0.02, "and stays there as the ship moves and turns")
 
 
-func test_later_zurds_sit_at_the_edges_and_move_up() -> void:
+func test_later_zurds_sit_at_the_edges_and_keep_their_spots() -> void:
 	await _setup()
 	_set_threat(5)
 	ship.stamina.recover_rate = 1000.0
@@ -212,8 +222,9 @@ func test_later_zurds_sit_at_the_edges_and_move_up() -> void:
 	await wait_physics(2)
 	check(not first.is_latched(), "set-up: the first is shaken off")
 	await wait_seconds(second.latch_settle_time + 0.2)
-	check_equal(second.get_latch_slot(), 0, "the second moves up to the middle")
-	check_near(camera.unproject_position(second.global_position) / size, Vector2(0.5, 0.5), 0.02, "and slides there")
+	check_equal(second.get_latch_slot(), 1, "the second keeps its edge: nobody moves into the middle")
+	at = camera.unproject_position(second.global_position) / size
+	check(absf(at.x) < 0.03 and absf(at.y - 0.5) < 0.03, "and stays on the left edge (%.2f, %.2f)" % [at.x, at.y])
 
 
 func test_it_takes_two_or_three_dodges_to_shake_a_latched_zurd_off_with_a_swat() -> void:
