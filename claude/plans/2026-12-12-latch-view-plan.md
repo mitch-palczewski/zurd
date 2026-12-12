@@ -14,6 +14,18 @@ Branch `EK_Test_Rogue` (local only). Status: **built** (2026-12-12). Also: after
    from a cloud blast).
 7. **It faces the camera.**
 
+## Addendum (2026-12-12, built)
+
+The user asked for two changes after playing it:
+
+1. **The swat straight ahead frees the middle.** `ship_swat_ahead` (A / E) knocks the Zurd in the middle of the view off the ship. It takes a swat, as a dodge shake-off does (`Zurd.swat_off_ship`, called by `SwatEmitter` once the volley is paid for, picking `Zurd.get_middle_latched`). Mouse swats and the edge Zurds are unchanged: swats still pass through those.
+2. **No launching while latched.** While any Zurd is latched on, the launch button does nothing and costs nothing (`LaunchStation`, `Zurd.count_latched`). There is no feedback yet.
+
+Tests (`tests/scene/test_zurd_attacks.gd`):
+- `test_the_swat_ahead_knocks_the_middle_zurd_off_with_a_swat`
+- `test_no_launching_while_a_zurd_is_latched_on`
+- The old `test_only_dodges_dashes_and_a_cloud_blast_free_the_ship` is renamed `test_a_latched_zurd_holds_on_through_swats_rams_launches_and_calm`.
+
 ## Goal
 
 1. **The view:**

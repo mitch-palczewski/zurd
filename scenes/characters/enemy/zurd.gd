@@ -908,6 +908,42 @@ func get_latch_slot() -> int:
 	return _latch_slot if _latched else -1
 
 
+## The swat straight ahead knocks it off the ship (plan 2026-12-12-latch-view, addendum): it lets go and
+## takes a swat, pushed along [param swat_velocity]. Does nothing unless it is latched on.
+func swat_off_ship(swat_velocity: Vector3) -> void:
+	if not _latched:
+		return
+	_end_ship_attack()
+	take_swat(swat_velocity)
+
+
+## How many Zurds in [param tree] are latched onto the ship.
+static func count_latched(tree: SceneTree) -> int:
+	var count := 0
+	for node in tree.get_nodes_in_group(GROUP):
+		if node is Zurd and (node as Zurd).is_latched():
+			count += 1
+	return count
+
+
+## The latched Zurd in the middle of the view (the lowest latch slot), or null when none is latched.
+static func get_middle_latched(tree: SceneTree) -> Zurd:
+	var best: Zurd = null
+	var best_slot := 0
+	for node in tree.get_nodes_in_group(GROUP):
+		var zurd := node as Zurd
+		if zurd == null or not zurd.is_latched():
+			continue
+		# A Zurd that has just latched on has no slot until it first rides the view: it goes last.
+		var slot := zurd.get_latch_slot()
+		if slot < 0:
+			slot = 1000
+		if best == null or slot < best_slot:
+			best = zurd
+			best_slot = slot
+	return best
+
+
 ## Stops going for the ship, or lets go of it, and waits [member latch_cooldown] before trying again.
 func _end_ship_attack() -> void:
 	if not _ship_attack and not _latched:

@@ -68,7 +68,9 @@ func _process(delta: float) -> void:
 	if has_selection():
 		_update_step_hold(delta)
 
-	if _is_just_pressed(fire_action) and (stamina == null or stamina.spend()):
+	# No launching while a Zurd is latched onto the ship (plan 2026-12-12-latch-view, addendum).
+	if _is_just_pressed(fire_action) and Zurd.count_latched(get_tree()) == 0 \
+			and (stamina == null or stamina.spend()):
 		launcher.launch_object(get_launch_scene(), side_offset)
 		if has_selection():
 			on_launched()

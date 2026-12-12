@@ -99,7 +99,7 @@ func test_at_full_threat_a_hostile_zurd_latches_on_strains_and_bumps() -> void:
 	check(ship.stamina.value > 0.0, "it fills the launch stamina meter")
 
 
-func test_only_dodges_dashes_and_a_cloud_blast_free_the_ship() -> void:
+func test_a_latched_zurd_holds_on_through_swats_rams_launches_and_calm() -> void:
 	await _setup()
 	_set_threat(5)
 	ship.stamina.recover_rate = 1000.0
@@ -120,6 +120,50 @@ func test_only_dodges_dashes_and_a_cloud_blast_free_the_ship() -> void:
 	check(zurd.is_latched(), "calming down doesn't free the ship")
 	zurd.expel(ship.global_position)
 	check(not zurd.is_latched(), "a cloud's blast clears it")
+
+
+func test_the_swat_ahead_knocks_the_middle_zurd_off_with_a_swat() -> void:
+	await _setup()
+	_set_threat(5)
+	ship.stamina.recover_rate = 1000.0
+	var first := _hostile_zurd(Vector3(30.0, 0.0, -30.0), 1.0)
+	if not check(await wait_until(func() -> bool: return first.is_latched(), 10.0), "set-up: the first latched"):
+		return
+	var second := _hostile_zurd(Vector3(-30.0, 0.0, -30.0), 1.0)
+	if not check(await wait_until(func() -> bool: return second.is_latched(), 10.0), "set-up: a second latched"):
+		return
+	await wait_physics(2)
+	check(Zurd.get_middle_latched(get_tree()) == first, "the first one latched is the middle one")
+	EventBus.swat_requested.emit(Vector2(0.3, 0.4))
+	await wait_physics(2)
+	check(first.is_latched() and second.is_latched(), "a swat aimed elsewhere passes through")
+	var swats := first.swats
+	EventBus.swat_requested.emit(ButtonSwatInput.VIEW_CENTER)
+	await wait_physics(2)
+	check(not first.is_latched(), "the swat straight ahead knocks the middle Zurd off")
+	check_equal(first.swats, swats + 1, "and it takes a swat")
+	check(second.is_latched(), "an edge Zurd stays on")
+	await wait_seconds(second.latch_settle_time + 0.2)
+	check_equal(second.get_latch_slot(), 0, "and moves up to the middle")
+
+
+func test_no_launching_while_a_zurd_is_latched_on() -> void:
+	await _setup()
+	_set_threat(5)
+	ship.stamina.recover_rate = 1000.0
+	var station: LaunchStation = ship.get_node(^"Stations/StationLaunch")
+	var launches := watch(EventBus.object_launched)
+	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0)
+	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
+		return
+	launches.clear()
+	await tap(station.fire_action)
+	await wait_physics(2)
+	check(launches.is_empty(), "the launch button does nothing while a Zurd is latched on")
+	zurd.expel(ship.global_position)
+	await tap(station.fire_action)
+	await wait_physics(2)
+	check_equal(launches.size(), 1, "once it's gone the ship launches again")
 
 
 func test_the_first_latched_zurd_covers_the_middle_of_the_view() -> void:

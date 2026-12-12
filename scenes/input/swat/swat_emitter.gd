@@ -39,6 +39,13 @@ func _on_swat_requested(screen_uv: Vector2) -> void:
 	var ray_origin: Vector3 = camera.project_ray_origin(screen_pos)
 	var aim: Vector3 = camera.project_ray_normal(screen_pos)
 
+	# The swat straight ahead knocks the Zurd latched in the middle of the view off the ship (plan
+	# 2026-12-12-latch-view, addendum); other swats pass through latched Zurds.
+	if screen_uv == ButtonSwatInput.VIEW_CENTER:
+		var middle: Zurd = Zurd.get_middle_latched(get_tree())
+		if middle:
+			middle.swat_off_ship(aim * projectile_speed)
+
 	var right: Vector3 = aim.cross(camera.global_basis.y).normalized()
 	var up: Vector3 = right.cross(aim).normalized()
 
