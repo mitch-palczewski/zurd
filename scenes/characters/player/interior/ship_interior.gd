@@ -2,42 +2,50 @@
 class_name ShipInterior
 extends Node3D
 
-## The cockpit's interior (plan claude/plans/2026-12-05-ship-interior-plan.md): placeholder
-## geometry, grey with a checker and stamped TEMP, until a modelled interior replaces it. Built in
-## code from primitives around the camera (which sits at the cockpit's origin, looking down -Z), so
-## it can be tuned here and shows in the editor too (the built parts aren't saved). It sits under the
-## cockpit's `Interior`, so it leans into turns.
-## - A curved dashboard across the bottom of the view, with a rail along its edge ([member rail], the
-##   ship's lockout glow). A lower shelf on the right holds the object pedestal.
-## - Three gauges set into it: launch stamina (left), the round (middle: the clock, clouds made and
-##   the next cloud's size) and the Threat Level (right, five pips; the Zurds' level shows in it).
-## - Slim struts at the corners.
+## The cockpit's interior (plans claude/plans/2026-12-05-ship-interior-plan.md and
+## 2026-12-08-simpler-ship-interior-plan.md): placeholder geometry, grey with a checker and stamped
+## TEMP, until a modelled interior replaces it. Built in code from boxes around the camera (which
+## sits at the cockpit's origin, looking down -Z), so it can be tuned here and shows in the editor too
+## (the built parts aren't saved). It sits under the cockpit's `Interior`, so it leans into turns.
+## - A dashboard across the bottom of the view: a centre box straight ahead and a wing on each side
+##   turned toward the camera, a step lower and running on under the centre so the seams close. A
+##   lower box at the right wing's inner end is the shelf for the object pedestal. A rail runs along
+##   each box's front edge ([member rail], the ship's lockout glow).
+## - Three gauge faces standing on the centre box: launch stamina (left), the round (middle: the
+##   clock, clouds made and the next cloud's size) and the Threat Level (right, five pips; the Zurds'
+##   level shows in it).
 
 const LIT := Color(0.92, 0.92, 0.92)
 const UNLIT := Color(0.2, 0.2, 0.2)
 const WARNING := Color(1.0, 0.22, 0.15)
 const PlaceholderShader := preload("res://assets/shaders/checkerboard.gdshader")
 
-## Where the dashboard runs, in degrees from straight ahead (positive to the right): the main
-## console, with the pedestal's lower shelf between [member shelf_from] and [member shelf_to].
-@export var dash_from: float = -100.0
-@export var dash_to: float = 100.0
-@export var shelf_from: float = 36.0
-@export var shelf_to: float = 60.0
-## Distance from the camera to the dashboard's front face, and how far the top slopes back.
+## Distance from the camera to each box's front face, measured straight out from the face.
 @export var dash_radius: float = 1.0
-@export var dash_depth: float = 0.22
-## Heights of the front edge, the back edge of the top, the shelf, and the bottom.
-@export var dash_front_height: float = -0.63
-@export var dash_back_height: float = -0.52
-@export var shelf_height: float = -0.7
+## How far each box reaches back from its front face.
+@export var dash_depth: float = 0.3
+## Height of the centre box's top, and how far below it the wings' tops sit.
+@export var dash_height: float = -0.63
+@export var wing_drop: float = 0.03
+## Height of the boxes' bottoms (out of view).
 @export var dash_bottom: float = -1.5
+## How far the wings are turned from straight ahead, in degrees. The boxes meet halfway between
+## facings, so every box is as wide as the angle between facings allows.
+@export var wing_angle: float = 70.0
+## How far each wing runs on under the box beside it, closing the seam behind their front edges.
+@export var seam_overlap: float = 0.15
+## The shelf at the right wing's inner end: its width along the wing, its height and its depth.
+@export var shelf_width: float = 0.55
+@export var shelf_height: float = -0.7
+@export var shelf_depth: float = 0.4
+## The rail's thickness.
+@export var rail_thickness: float = 0.026
 ## The bar's segments in the stamina gauge.
 @export var stamina_segments: int = 10
 ## The ship's launch stamina, shown on the left gauge.
 @export var stamina: LaunchStamina
 
-## The rail along the dashboard's front edge. The ship's [LaunchStamina] pulses it red while
+## The rail along the dashboard's front edges. The ship's [LaunchStamina] pulses it red while
 ## launching is locked out.
 @onready var rail: MeshInstance3D = $Rail
 
@@ -136,27 +144,18 @@ func _build() -> void:
 	stamina_cells.clear()
 	threat_pips.clear()
 
-	# The console: a front face and a top sloping back, with the rail on the edge. The shelf is lower.
-	var front := PackedVector2Array([Vector2(dash_radius, dash_bottom), Vector2(dash_radius, dash_front_height)])
-	var top := PackedVector2Array([Vector2(dash_radius, dash_front_height), Vector2(dash_radius + dash_depth, dash_back_height),
-			Vector2(dash_radius + dash_depth + 0.1, dash_back_height), Vector2(dash_radius + dash_depth + 0.1, dash_bottom)])
-	var shelf_front := PackedVector2Array([Vector2(dash_radius, dash_bottom), Vector2(dash_radius, shelf_height)])
-	var shelf_top := PackedVector2Array([Vector2(dash_radius, shelf_height), Vector2(dash_radius + dash_depth + 0.05, shelf_height),
-			Vector2(dash_radius + dash_depth + 0.05, dash_back_height), Vector2(dash_radius + dash_depth + 0.1, dash_back_height)])
-	for arc: Vector2 in [Vector2(dash_from, shelf_from), Vector2(shelf_to, dash_to)]:
-		_add_mesh("Front", _sweep(front, arc.x, arc.y, _material(&"placeholder")))
-		_add_mesh("Top", _sweep(top, arc.x, arc.y, _material(&"placeholder")))
-	_add_mesh("ShelfFront", _sweep(shelf_front, shelf_from, shelf_to, _material(&"placeholder")))
-	_add_mesh("ShelfTop", _sweep(shelf_top, shelf_from, shelf_to, _material(&"placeholder")))
-	var cap := PackedVector2Array([Vector2(dash_radius, dash_bottom), Vector2(dash_radius, dash_front_height),
-			Vector2(dash_radius + dash_depth, dash_back_height), Vector2(dash_radius + dash_depth + 0.1, dash_back_height),
-			Vector2(dash_radius + dash_depth + 0.1, dash_bottom)])
-	_add_mesh("CapLeft", _cap(cap, shelf_from, _material(&"placeholder")))
-	_add_mesh("CapRight", _cap(cap, shelf_to, _material(&"placeholder")))
-
-	var rail_mesh := _tube(Vector2(dash_radius - 0.005, dash_front_height + 0.005), 0.013, dash_from, shelf_from, _material(&"rail"))
-	_tube(Vector2(dash_radius - 0.005, dash_front_height + 0.005), 0.013, shelf_to, dash_to, _material(&"rail"), rail_mesh)
-	_tube(Vector2(dash_radius - 0.005, shelf_height + 0.005), 0.013, shelf_from, shelf_to, _material(&"rail"), rail_mesh)
+	# Each box spans from one seam to the next, measured along its front face from straight in
+	# front of the camera. The wings run on under the centre, and the shelf under the centre too.
+	var half := dash_radius * tan(deg_to_rad(wing_angle * 0.5))
+	var wing_height := dash_height - wing_drop
+	var rail_surface := SurfaceTool.new()
+	rail_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_add_panel("Centre", 0.0, -half, half, dash_height, dash_depth, rail_surface)
+	_add_panel("LeftWing", -wing_angle, -half, half + seam_overlap, wing_height, dash_depth, rail_surface)
+	_add_panel("Shelf", wing_angle, -half - seam_overlap, -half + shelf_width, shelf_height, shelf_depth, rail_surface)
+	_add_panel("RightWing", wing_angle, -half + shelf_width, half, wing_height, dash_depth, rail_surface)
+	rail_surface.set_material(_material(&"rail"))
+	var rail_mesh := rail_surface.commit()
 	if Engine.is_editor_hint():
 		# Not on the saved Rail node: the built mesh would be saved into the scene.
 		_add_mesh("RailPreview", rail_mesh)
@@ -164,24 +163,41 @@ func _build() -> void:
 		rail.mesh = rail_mesh
 		rail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	_build_stamina_gauge(_add_gauge("StaminaGauge", -27.0, Vector2(0.34, 0.12)))
-	_build_round_gauge(_add_gauge("RoundGauge", 0.0, Vector2(0.46, 0.14)))
-	_build_threat_gauge(_add_gauge("ThreatGauge", 22.0, Vector2(0.27, 0.12)))
-	_build_strut(-1.0)
-	_build_strut(1.0)
+	_build_stamina_gauge(_add_gauge("StaminaGauge", -0.47, Vector2(0.36, 0.14)))
+	_build_round_gauge(_add_gauge("RoundGauge", 0.0, Vector2(0.48, 0.16)))
+	_build_threat_gauge(_add_gauge("ThreatGauge", 0.44, Vector2(0.29, 0.14)))
 	_stamp_temp()
 
 
-## A framed gauge set into the dashboard at [param angle] degrees, facing the camera, with a dark
-## face [param size] across. Its contents go on the returned node, at z 0 on the face.
-func _add_gauge(gauge_name: String, angle: float, size: Vector2) -> Node3D:
-	var at := _polar(deg_to_rad(angle), Vector2(dash_radius + dash_depth * 0.45, lerpf(dash_front_height, dash_back_height, 0.45) + 0.075))
+## The frame of a box facing [param angle] degrees from straight ahead (positive to the right): X
+## runs along its front face to the right, Z toward the camera, and the origin is the point of its
+## front face straight in front of the camera, at the height [param top].
+func _panel_frame(angle: float, top: float) -> Transform3D:
+	var facing := Basis(Vector3.UP, -deg_to_rad(angle))
+	return Transform3D(facing, facing * Vector3(0.0, top, -dash_radius))
+
+
+## A box facing [param angle], from [param from] to [param to] along its front face, its top at
+## [param top], reaching [param depth] back; its rail goes into [param rail_surface].
+func _add_panel(panel_name: String, angle: float, from: float, to: float, top: float, depth: float, rail_surface: SurfaceTool) -> void:
+	var frame := _panel_frame(angle, top)
+	var middle := (from + to) * 0.5
+	var box := _add_box(_built, panel_name, Vector3(to - from, top - dash_bottom, depth), Vector3.ZERO, _material(&"placeholder"))
+	box.transform = frame * Transform3D(Basis.IDENTITY, Vector3(middle, (dash_bottom - top) * 0.5, -depth * 0.5))
+	var bar := BoxMesh.new()
+	bar.size = Vector3(to - from, rail_thickness, rail_thickness)
+	rail_surface.append_from(bar, 0, frame * Transform3D(Basis.IDENTITY, Vector3(middle, 0.0, 0.0)))
+
+
+## A gauge face standing on the centre box, [param x] to the right of the middle, facing the camera,
+## [param size] across. Its contents go on the returned node, at z 0 on the face.
+func _add_gauge(gauge_name: String, x: float, size: Vector2) -> Node3D:
+	var at := Vector3(x, dash_height + size.y * 0.45, -dash_radius - 0.1)
 	var gauge := Node3D.new()
 	gauge.name = gauge_name
 	gauge.transform = Transform3D(Basis.looking_at(at, Vector3.UP), at)
 	_built.add_child(gauge)
-	_add_box(gauge, "Bezel", Vector3(size.x + 0.025, size.y + 0.025, 0.03), Vector3(0.0, 0.0, -0.016), _material(&"placeholder"))
-	_add_box(gauge, "Face", Vector3(size.x, size.y, 0.004), Vector3(0.0, 0.0, -0.002), _material(&"face"))
+	_add_box(gauge, "Face", Vector3(size.x, size.y, 0.02), Vector3(0.0, 0.0, -0.01), _material(&"face"))
 	var contents := Node3D.new()
 	contents.name = "Contents"
 	contents.position.z = 0.002
@@ -226,25 +242,23 @@ func _build_threat_gauge(gauge: Node3D) -> void:
 		threat_pips.append(pip)
 
 
-## A slim strut rising from the dashboard's back at one corner ([param side]: -1 left, 1 right),
-## leaning in a little.
-func _build_strut(side: float) -> void:
-	var bottom := _polar(deg_to_rad(64.0 * side), Vector2(dash_radius + dash_depth + 0.04, dash_back_height))
-	var top := _polar(deg_to_rad(59.0 * side), Vector2(dash_radius + dash_depth, 0.0))
-	_add_beam("Strut" + ("Right" if side > 0.0 else "Left"), bottom, top, 0.035, _material(&"placeholder"))
-
-
-## "TEMP" stamped along the console's front, to mark it as placeholder art.
+## "TEMP" stamped along the boxes' fronts, to mark them as placeholder art: at each angle, on the
+## box seen there.
 func _stamp_temp() -> void:
 	var stamps := Node3D.new()
 	stamps.name = "TempStamps"
 	_built.add_child(stamps)
+	var half_angle := wing_angle * 0.5
+	var shelf_end := -dash_radius * tan(deg_to_rad(half_angle)) + shelf_width
 	for angle: float in [-80.0, -50.0, -15.0, 15.0, 48.0, 75.0]:
-		var height := shelf_height if angle > shelf_from and angle < shelf_to else dash_front_height
-		var at := _polar(deg_to_rad(angle), Vector2(dash_radius - 0.003, height - 0.07))
+		var facing := -wing_angle if angle < -half_angle else (wing_angle if angle > half_angle else 0.0)
+		var x := dash_radius * tan(deg_to_rad(angle - facing))
+		var top := dash_height if facing == 0.0 else dash_height - wing_drop
+		if facing > 0.0 and x < shelf_end:
+			top = shelf_height
 		var stamp := _label("Temp", "TEMP", 64, Vector3.ZERO)
 		stamp.modulate = Color(0.08, 0.08, 0.08, 0.8)
-		stamp.transform = Transform3D(Basis.looking_at(Vector3(at.x, 0.0, at.z), Vector3.UP), at)
+		stamp.transform = _panel_frame(facing, top) * Transform3D(Basis.IDENTITY, Vector3(x, -0.07, 0.003))
 		stamps.add_child(stamp)
 
 
@@ -282,112 +296,6 @@ func _add_box(parent: Node3D, box_name: String, size: Vector3, at: Vector3, mate
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	return instance
-
-
-## A square beam [param thickness] across from [param from] to [param to], under [param parent]
-## (the built parts by default). Its local Y runs along it.
-func _add_beam(beam_name: String, from: Vector3, to: Vector3, thickness: float, material: Material, parent: Node3D = null) -> MeshInstance3D:
-	var along := to - from
-	var up := along.normalized()
-	var side := up.cross(Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
-	var basis := Basis(side, up, side.cross(up)).orthonormalized()
-	var instance := MeshInstance3D.new()
-	instance.name = beam_name
-	var box := BoxMesh.new()
-	box.size = Vector3(thickness, along.length(), thickness)
-	instance.mesh = box
-	instance.material_override = material
-	instance.transform = Transform3D(basis, (from + to) * 0.5)
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	(parent if parent else _built).add_child(instance)
-	return instance
-
-
-## A point at [param angle] (radians from straight ahead, positive to the right) and [param at]
-## (distance from the camera's vertical axis, height).
-static func _polar(angle: float, at: Vector2) -> Vector3:
-	return Vector3(sin(angle) * at.x, at.y, -cos(angle) * at.x)
-
-
-## A surface swept around the camera's vertical axis from [param from_deg] to [param to_deg]: the
-## [param profile] points (distance from the axis, height) joined in order. Each face's normal points
-## toward the camera's side, and it's drawn from both sides.
-func _sweep(profile: PackedVector2Array, from_deg: float, to_deg: float, material: Material) -> ArrayMesh:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segments := maxi(ceili(absf(to_deg - from_deg) / 2.5), 1)
-	for i in segments:
-		var a0 := deg_to_rad(lerpf(from_deg, to_deg, float(i) / segments))
-		var a1 := deg_to_rad(lerpf(from_deg, to_deg, float(i + 1) / segments))
-		for j in profile.size() - 1:
-			_quad(surface, _polar(a0, profile[j]), _polar(a1, profile[j]), _polar(a1, profile[j + 1]), _polar(a0, profile[j + 1]))
-	surface.set_material(material)
-	return surface.commit()
-
-
-## The flat end of the console at [param angle_deg]: the [param profile] polygon (convex) filled.
-func _cap(profile: PackedVector2Array, angle_deg: float, material: Material) -> ArrayMesh:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var angle := deg_to_rad(angle_deg)
-	var first := _polar(angle, profile[0])
-	for j in range(1, profile.size() - 1):
-		var b := _polar(angle, profile[j])
-		var c := _polar(angle, profile[j + 1])
-		var normal := (b - first).cross(c - first).normalized()
-		if normal.dot(-(first + b + c) / 3.0) < 0.0:
-			normal = -normal
-		_triangle(surface, first, b, c, [normal, normal, normal])
-	surface.set_material(material)
-	return surface.commit()
-
-
-## A tube of [param radius] around the profile point [param centre], swept from
-## [param from_deg] to [param to_deg], added to [param into] (a new mesh by default) as a surface.
-func _tube(centre: Vector2, radius: float, from_deg: float, to_deg: float, material: Material, into: ArrayMesh = null) -> ArrayMesh:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sides := 8
-	var segments := maxi(ceili(absf(to_deg - from_deg) / 2.5), 1)
-	for i in segments:
-		var a0 := deg_to_rad(lerpf(from_deg, to_deg, float(i) / segments))
-		var a1 := deg_to_rad(lerpf(from_deg, to_deg, float(i + 1) / segments))
-		for k in sides:
-			var corners: Array[Vector3] = []
-			var normals: Array[Vector3] = []
-			for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
-				var angle := a0 if corner.x == 0 else a1
-				var around := TAU * float(k + corner.y) / sides
-				var offset := Vector2(cos(around), sin(around)) * radius
-				corners.append(_polar(angle, centre + offset))
-				normals.append(Vector3(sin(angle) * offset.x, offset.y, -cos(angle) * offset.x).normalized())
-			_triangle(surface, corners[0], corners[1], corners[2], [normals[0], normals[1], normals[2]])
-			_triangle(surface, corners[0], corners[2], corners[3], [normals[0], normals[2], normals[3]])
-	surface.set_material(material)
-	return surface.commit(into)
-
-
-## Two triangles a, b, c and a, c, d, with one normal facing the camera's side, wound so that side is
-## the front face.
-func _quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
-	var normal := (b - a).cross(d - a).normalized()
-	if normal.dot(-(a + c) * 0.5) < 0.0:
-		normal = -normal
-	_triangle(surface, a, b, c, [normal, normal, normal])
-	_triangle(surface, a, c, d, [normal, normal, normal])
-
-
-## One triangle, wound so the side its [param normals] point to is the front face: Godot's front
-## faces are clockwise as seen from the front.
-func _triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, normals: Array) -> void:
-	var points: Array[Vector3] = [a, b, c]
-	var facing: Vector3 = normals[0] + normals[1] + normals[2]
-	if (b - a).cross(c - a).dot(facing) > 0.0:
-		points = [a, c, b]
-		normals = [normals[0], normals[2], normals[1]]
-	for i in 3:
-		surface.set_normal(normals[i])
-		surface.add_vertex(points[i])
 
 
 func _material(material_name: StringName) -> Material:
