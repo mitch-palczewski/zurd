@@ -97,6 +97,12 @@ const CRUISE_GROUND_CHECK := 0.5
 @export_range(0.05, 1.0) var latch_cover: float = 0.6
 ## Seconds to slide into its place in view, when it latches on or moves up to the middle.
 @export var latch_settle_time: float = 0.4
+## Each latch sits a little differently, rolled as it latches on and kept while it holds on. These are
+## in half the view's height: how far the middle one may sit off centre, how far an edge one may slide
+## along its edge, and how much more or less of an edge one may peek in.
+@export var latch_middle_shift: float = 0.15
+@export var latch_edge_slide: float = 0.4
+@export var latch_edge_peek: float = 0.2
 ## Seconds after it lets go before the ship, launches and swats hit it again.
 @export var unlatch_pass_time: float = 0.75
 ## Seconds after it lets go (or is knocked off) before it may go for the ship again.
@@ -293,6 +299,9 @@ var _latch_offset: Vector3 = Vector3.ZERO
 var _latch_from: Vector3 = Vector3.ZERO
 var _latch_slot: int = -1
 var _latch_settle: float = 1.0
+## This latch's roll for where it sits ([method get_latch_spot]), each part from -1 to 1. Zero sits
+## exactly in the middle or on the edge.
+var latch_jitter: Vector2 = Vector2.ZERO
 ## Its collision layers while latched are off (so the ship, launches and swats pass through), kept here.
 var _latch_saved_layer: int = 0
 ## Seconds left before its collision layers come back after it let go (-1: not waiting).
@@ -819,6 +828,7 @@ func _latch(ship: PlayerShip) -> void:
 	_latch_offset = camera.global_transform.affine_inverse() * global_position if camera else Vector3.ZERO
 	_latch_from = _latch_offset
 	_latch_slot = -1
+	latch_jitter = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0))
 	_latch_settle = 1.0
 	# Latching on again while still passed-through keeps the layers saved the first time.
 	if _unlatch_pass_left < 0.0:
@@ -893,14 +903,18 @@ func _ride_in_view(ship: PlayerShip, delta: float) -> void:
 func get_latch_spot(camera: Camera3D, slot: int) -> Vector3:
 	var half_tan := tan(deg_to_rad(camera.fov) * 0.5)
 	var distance := get_body_radius() / (maxf(latch_cover, 0.01) * half_tan)
-	if slot <= 0:
-		return Vector3(0.0, 0.0, -distance)
 	var half_height := distance * half_tan
+	if slot <= 0:
+		var shift := latch_jitter * latch_middle_shift * half_height
+		return Vector3(shift.x, shift.y, -distance)
 	var viewport_size := camera.get_viewport().get_visible_rect().size
 	var aspect := viewport_size.x / maxf(viewport_size.y, 1.0)
 	var edges := [Vector2(-aspect, 0.0), Vector2(aspect, 0.0), Vector2(0.0, 1.0), Vector2(0.0, -1.0)]
 	var edge: Vector2 = edges[(slot - 1) % edges.size()]
-	return Vector3(edge.x * half_height, edge.y * half_height, -distance)
+	var outward := edge.normalized()
+	var along := Vector2(-outward.y, outward.x)
+	var spot := edge + along * latch_jitter.x * latch_edge_slide - outward * latch_jitter.y * latch_edge_peek
+	return Vector3(spot.x * half_height, spot.y * half_height, -distance)
 
 
 ## Its place among the latched Zurds (0: the middle of the view), or -1 when not latched.

@@ -23,6 +23,8 @@ The user asked for two changes after playing it:
 
 3. **Spots are kept** (asked later the same day): each latched Zurd keeps the spot it latched into until it lets go. When the middle one is swatted (or shaken) off, the edge Zurds stay at their edges and the middle stays clear until the next Zurd latches on, which takes the lowest free spot (`ZurdDirector` keeps a slot per Zurd in place of an order). The swat ahead only ever hits the Zurd in the middle spot. Tests: `test_later_zurds_sit_at_the_edges_and_keep_their_spots` (was `..._and_move_up`) and more checks in the swat-ahead test.
 
+4. **Spots vary** (asked later the same day): each latch rolls `Zurd.latch_jitter` as it latches on and keeps it while it holds on. The middle Zurd sits up to `latch_middle_shift` (0.15 of half the view's height) off centre. An edge Zurd slides along its edge up to `latch_edge_slide` (0.4) and peeks in more or less by up to `latch_edge_peek` (0.2). Test: `test_each_latch_sits_a_little_differently`; the placement tests zero the roll.
+
 Tests (`tests/scene/test_zurd_attacks.gd`):
 - `test_the_swat_ahead_knocks_the_middle_zurd_off_with_a_swat`
 - `test_no_launching_while_a_zurd_is_latched_on`

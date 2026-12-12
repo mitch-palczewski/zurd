@@ -176,12 +176,38 @@ func test_no_launching_while_a_zurd_is_latched_on() -> void:
 	check_equal(launches.size(), 1, "once it's gone the ship launches again")
 
 
+func test_each_latch_sits_a_little_differently() -> void:
+	await _setup()
+	_set_threat(5)
+	ship.stamina.recover_rate = 1000.0
+	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0)
+	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
+		return
+	var roll := zurd.latch_jitter
+	check(absf(roll.x) <= 1.0 and absf(roll.y) <= 1.0 and roll != Vector2.ZERO, "it rolls where it sits as it latches on")
+	var camera := ship.camera
+	var size := camera.get_viewport().get_visible_rect().size
+	var half_height := size.y * 0.5
+	for slot in 2:
+		zurd.latch_jitter = Vector2.ZERO
+		var plain := camera.unproject_position(camera.global_transform * zurd.get_latch_spot(camera, slot))
+		zurd.latch_jitter = Vector2.ONE
+		var moved := camera.unproject_position(camera.global_transform * zurd.get_latch_spot(camera, slot))
+		var limit := zurd.latch_middle_shift * sqrt(2.0) if slot == 0 else Vector2(zurd.latch_edge_slide, zurd.latch_edge_peek).length()
+		var shift := plain.distance_to(moved) / half_height
+		check(shift > 0.01 and shift <= limit + 0.01, "slot %d: a roll moves it, but no further than its limits (%.2f)" % [slot, shift])
+	zurd.latch_jitter = roll
+	await wait_physics(10)
+	check_equal(zurd.latch_jitter, roll, "and keeps its roll while it holds on")
+
+
 func test_the_first_latched_zurd_covers_the_middle_of_the_view() -> void:
 	await _setup()
 	_set_threat(5)
 	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0)
 	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
 		return
+	zurd.latch_jitter = Vector2.ZERO
 	await wait_seconds(zurd.latch_settle_time + 0.2)
 	check_equal(zurd.get_latch_slot(), 0, "the first one latched takes the middle")
 	var camera := ship.camera
@@ -212,6 +238,7 @@ func test_later_zurds_sit_at_the_edges_and_keep_their_spots() -> void:
 	if not check(await wait_until(func() -> bool: return second.is_latched(), 10.0), "set-up: a second latched"):
 		return
 	second._dodges_to_shake = 3
+	second.latch_jitter = Vector2.ZERO
 	await wait_seconds(second.latch_settle_time + 0.2)
 	check_equal(second.get_latch_slot(), 1, "the second takes an edge")
 	var camera := ship.camera
