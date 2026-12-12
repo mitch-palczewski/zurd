@@ -16,6 +16,7 @@ const GROUND_PROBE_LENGTH: float = 1000.0
 const HOVER_SPEED: float = 0.5
 ## The mouse swat: the one control that isn't also a controller action.
 const MOUSE_SWAT := &"ship_swat"
+const DASH_BLUR_SHADER := preload("res://assets/shaders/dash_blur.gdshader")
 
 @export_group("Speed")
 @export var max_forward_speed: float = 18.0
@@ -120,6 +121,29 @@ const MOUSE_SWAT := &"ship_swat"
 ## How long the punch lasts, out and back.
 @export var dodge_fov_time: float = 0.8
 
+@export_group("Dash")
+## A double tap of forward (within [member dodge_tap_window]) dashes (plan 2026-12-12-dash): a costly,
+## rare burst straight ahead, following the nose, to escape the Zurds or catch a drifting sculpture.
+## It needs [member LaunchStamina.dash_cost] of room on the meter. It throws off every latched Zurd.
+## How far a dash carries the ship in all, on top of its own flying.
+@export var dash_distance: float = 180.0
+## The dash's top speed. It surges up to it, holds it as long as the distance needs, then eases off.
+@export var dash_speed: float = 90.0
+## How long the surge up to [member dash_speed] takes.
+@export var dash_ramp_time: float = 0.15
+## How long the dash takes to ease back into normal flight.
+@export var dash_ease_time: float = 1.0
+## How much the field of view widens at full dash speed.
+@export_range(0.0, 40.0, 0.1, "degrees") var dash_fov_kick: float = 15.0
+## How far the cockpit interior's nose dips at full dash speed.
+@export_range(0.0, 30.0, 0.1, "degrees") var dash_tilt_degrees: float = 4.0
+## How strongly the screen's edges blur at full dash speed (0: not at all).
+@export_range(0.0, 1.0) var dash_blur_strength: float = 1.0
+## Above this share of [member dash_speed], hitting a sculpture breaks it apart: the object hit and
+## the [member dash_break_share] of its other objects nearest to it.
+@export_range(0.0, 1.0) var dash_break_speed: float = 0.8
+@export_range(0.0, 1.0) var dash_break_share: float = 0.5
+
 @export_group("Knocks")
 ## How fast a knock's push fades (per second). A Zurd latched onto the ship (Blend 1) or charging it
 ## (Blend 3) knocks it (plan 2026-11-28-tougher-zurds-variants).
@@ -190,6 +214,14 @@ var _dodge_tilt: float = 0.0
 var _dodge_length: float = 0.0
 var _fov_elapsed: float = INF
 var _base_fov: float = 75.0
+## How many dodges and dashes have started, so a latched Zurd can count those since it latched on.
+var dodge_count: int = 0
+var dash_count: int = 0
+## Seconds into the dash under way (INF: none), and its speed now as a share of [member dash_speed].
+var _dash_elapsed: float = INF
+var _dash_amount: float = 0.0
+## The full-screen rect that blurs the screen's edges during a dash.
+var _dash_blur: ColorRect
 
 
 func setup(player_ship: CharacterBody3D, player_cockpit: Node3D, player_camera: Camera3D) -> void:
@@ -207,6 +239,24 @@ func setup(player_ship: CharacterBody3D, player_cockpit: Node3D, player_camera: 
 		camera.rotation = Vector3(-deg_to_rad(camera_tilt_degrees), 0.0, 0.0)
 		_base_fov = camera.fov
 	stamina = ship.get_node_or_null(^"LaunchStamina") as LaunchStamina
+	_add_dash_blur()
+
+
+## Puts the dash's edge blur on the ship: a full-screen rect on a canvas layer below the HUDs, hidden
+## until a dash.
+func _add_dash_blur() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "DashBlur"
+	layer.layer = -1
+	ship.add_child.call_deferred(layer)
+	_dash_blur = ColorRect.new()
+	_dash_blur.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dash_blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var material := ShaderMaterial.new()
+	material.shader = DASH_BLUR_SHADER
+	_dash_blur.material = material
+	_dash_blur.visible = false
+	layer.add_child(_dash_blur)
 
 
 func _physics_process(delta: float) -> void:
@@ -240,6 +290,8 @@ func _process_flight(delta: float) -> void:
 	ship.velocity = -ship.global_basis.z * forward_speed + Vector3.UP * vertical_speed + _get_float_velocity(delta)
 	ship.velocity += ship.global_basis.x * _strafe * max_strafe_speed
 	ship.velocity += Vector3(dodge_velocity.x, 0.0, dodge_velocity.z)
+	# A dash follows the nose: straight ahead, wherever the ship now faces.
+	ship.velocity += -ship.global_basis.z * _get_dash_speed(delta)
 	ship.velocity += _knock_velocity
 	_knock_velocity *= exp(-knock_slowdown * delta)
 	_shake_left = maxf(_shake_left - delta, 0.0)
@@ -280,7 +332,7 @@ func _update_bank(delta: float) -> void:
 	# A dodge's lean comes on top, unslowed by the bank's easing.
 	bank_degrees = _steer_bank - _dodge_lean * dodge_bank_degrees
 	_steer_pitch = lerpf(_steer_pitch, _lift * max_pitch_degrees, blend)
-	pitch_degrees = _steer_pitch + _dodge_tilt * vertical_dodge_tilt_degrees
+	pitch_degrees = _steer_pitch + _dodge_tilt * vertical_dodge_tilt_degrees - _dash_amount * dash_tilt_degrees
 	var camera_blend := 1.0 - exp(-3.0 * delta / maxf(camera_pitch_ease_time, 0.001))
 	camera_pitch_degrees = lerpf(camera_pitch_degrees, _lift * max_camera_pitch_degrees, camera_blend)
 	if camera:
@@ -296,7 +348,7 @@ func _update_bank(delta: float) -> void:
 ## [member dodge_tap_window]. A tap of another of them replaces the waiting one, and a dodge uses up
 ## its pair, so four quick taps make two dodges.
 func _read_dodge_taps() -> void:
-	for action: StringName in [&"ship_strafe_left", &"ship_strafe_right", &"ship_rise", &"ship_sink"]:
+	for action: StringName in [&"ship_strafe_left", &"ship_strafe_right", &"ship_rise", &"ship_sink", &"ship_forward"]:
 		if not Input.is_action_just_pressed(action):
 			continue
 		if action == _tap_action and _flight_time - _tap_time <= dodge_tap_window:
@@ -306,6 +358,7 @@ func _read_dodge_taps() -> void:
 				&"ship_strafe_left": dodge(-1.0)
 				&"ship_rise": dodge_vertical(1.0)
 				&"ship_sink": dodge_vertical(-1.0)
+				&"ship_forward": dash()
 		else:
 			_tap_action = action
 			_tap_time = _flight_time
@@ -331,7 +384,75 @@ func _start_dodge(direction: Vector3, distance: float) -> bool:
 	_dodge_length = distance
 	_dodge_elapsed = 0.0
 	_fov_elapsed = 0.0
+	dodge_count += 1
 	return true
+
+
+## Dashes straight ahead ([member dash_distance] in all). Returns false, doing nothing, unless the
+## launch stamina meter has [member LaunchStamina.dash_cost] of room ([method LaunchStamina.can_dash]).
+## A new dash restarts one under way.
+func dash() -> bool:
+	if stamina and not stamina.spend_dash():
+		return false
+	_dash_elapsed = 0.0
+	dash_count += 1
+	return true
+
+
+## True while a dash carries the ship.
+func is_dashing() -> bool:
+	return _dash_elapsed < _get_dash_total_time()
+
+
+## The dash's speed now as a share of [member dash_speed]: 0 with no dash, 1 at full speed.
+func get_dash_amount() -> float:
+	return _dash_amount
+
+
+## True while a dash is fast enough to break a sculpture apart ([member dash_break_speed]).
+func is_dash_breaking() -> bool:
+	return is_dashing() and _dash_amount >= dash_break_speed
+
+
+## How long the dash holds full speed, so the whole dash covers [member dash_distance]: the surge and
+## the ease-out each cover half their time at full speed.
+func _get_dash_hold_time() -> float:
+	var speed := maxf(dash_speed, 0.001)
+	return maxf(dash_distance / speed - dash_ramp_time * 0.5 - dash_ease_time * 0.5, 0.0)
+
+
+func _get_dash_total_time() -> float:
+	return dash_ramp_time + _get_dash_hold_time() + dash_ease_time
+
+
+## How far the dash has carried the ship [param time] seconds in: a straight surge, a hold, and a
+## cosine ease-out.
+func _get_dash_travel(time: float) -> float:
+	var ramp := maxf(dash_ramp_time, 0.001)
+	var hold := _get_dash_hold_time()
+	var easing := maxf(dash_ease_time, 0.001)
+	if time <= ramp:
+		return dash_speed * time * time / (2.0 * ramp)
+	var travel := dash_speed * ramp * 0.5
+	if time <= ramp + hold:
+		return travel + dash_speed * (time - ramp)
+	travel += dash_speed * hold
+	var u := minf((time - ramp - hold) / easing, 1.0)
+	return travel + dash_speed * easing * (0.5 * u + sin(PI * u) / (2.0 * PI))
+
+
+## This frame's dash speed (along the nose): exactly the travel covered this frame, so the whole dash
+## covers [member dash_distance]. Also keeps [member _dash_amount] for the look.
+func _get_dash_speed(delta: float) -> float:
+	if not is_dashing() or delta <= 0.0:
+		_dash_amount = 0.0
+		return 0.0
+	var from := _dash_elapsed
+	_dash_elapsed += delta
+	var to := minf(_dash_elapsed, _get_dash_total_time())
+	var speed := (_get_dash_travel(to) - _get_dash_travel(from)) / delta
+	_dash_amount = clampf(speed / maxf(dash_speed, 0.001), 0.0, 1.0)
+	return speed
 
 
 ## True while a dodge carries the ship.
@@ -365,6 +486,7 @@ func _update_dodge_look(delta: float) -> void:
 	var rate := 1.0 / maxf(dodge_time * 0.3, 0.001) if is_dodging() else 1.0 / maxf(dodge_bank_return, 0.001)
 	_dodge_lean = move_toward(_dodge_lean, side, rate * delta)
 	_dodge_tilt = move_toward(_dodge_tilt, way, rate * delta)
+	_update_dash_blur()
 	if not camera:
 		return
 	_fov_elapsed += delta
@@ -374,7 +496,23 @@ func _update_dodge_look(delta: float) -> void:
 		punch = u / 0.2
 	elif u < 1.0:
 		punch = 1.0 - smoothstep(0.2, 1.0, u)
-	camera.fov = _base_fov + dodge_fov_kick * punch
+	# A dash widens the view with its speed, on top of any dodge's punch.
+	camera.fov = _base_fov + dodge_fov_kick * punch + dash_fov_kick * _dash_amount
+
+
+## Blurs the screen's edges with the dash's speed; hidden otherwise.
+func _update_dash_blur() -> void:
+	if _dash_blur == null:
+		return
+	var amount := _dash_amount * dash_blur_strength
+	_dash_blur.visible = amount > 0.001
+	if _dash_blur.visible:
+		(_dash_blur.material as ShaderMaterial).set_shader_parameter(&"amount", amount)
+
+
+## True while the dash's edge blur shows.
+func is_dash_blur_showing() -> bool:
+	return _dash_blur != null and _dash_blur.visible
 
 
 func _update_hover(has_input: bool, delta: float) -> void:

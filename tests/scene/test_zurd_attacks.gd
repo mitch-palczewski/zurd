@@ -120,32 +120,66 @@ func test_a_swat_knocks_a_latched_zurd_off() -> void:
 	check(not zurd.is_latched() and zurd.is_stunned(), "a swat knocks it off, stunned")
 
 
-func test_a_dodge_shakes_a_latched_zurd_off() -> void:
+func test_it_takes_two_or_three_dodges_to_shake_a_latched_zurd_off_with_a_swat() -> void:
 	await _setup()
 	_set_threat(5)
+	ship.stamina.recover_rate = 1000.0
 	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0)
 	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
 		return
-	var before := zurd.global_position.distance_to(ship.global_position)
-	ship.flight_controller.dodge(1.0)
+	var needed: int = zurd._dodges_to_shake
+	check(needed >= 2 and needed <= 3, "it rolls 2 or 3 dodges to shake off (%d)" % needed)
+	var flight := ship.flight_controller
+	for i in needed - 1:
+		flight.dodge(1.0 if i % 2 == 0 else -1.0)
+		await wait_physics(3)
+		check(zurd.is_latched(), "dodge %d of %d doesn't free the ship yet" % [i + 1, needed])
+	var swats := zurd.swats
+	flight.dodge(1.0)
 	await wait_physics(2)
-	check(not zurd.is_latched(), "a dodge shakes it off")
-	check(not zurd.is_stunned(), "without stunning it")
-	await wait_seconds(ship.flight_controller.dodge_time)
-	check(zurd.global_position.distance_to(ship.global_position) > before + 10.0, "and leaves it behind")
+	check(not zurd.is_latched(), "the last dodge shakes it off")
+	check_equal(zurd.swats, swats + 1, "and it takes a swat")
+	check(zurd.is_stunned(), "stunned")
 	await wait_seconds(0.5)
 	check(not zurd.is_latched(), "it doesn't latch straight back on")
 
 
-func test_a_vertical_dodge_shakes_a_latched_zurd_off_too() -> void:
+func test_vertical_dodges_count_toward_the_shake_off() -> void:
 	await _setup()
 	_set_threat(5)
+	ship.stamina.recover_rate = 1000.0
 	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0)
+	zurd.shake_off_dodges = Vector2i(2, 2)
 	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
 		return
 	ship.flight_controller.dodge_vertical(-1.0)
+	await wait_physics(3)
+	check(zurd.is_latched(), "one dodge down isn't enough")
+	ship.flight_controller.dodge_vertical(1.0)
 	await wait_physics(2)
-	check(not zurd.is_latched() and not zurd.is_stunned(), "a dodge down shakes it off, unstunned")
+	check(not zurd.is_latched() and zurd.is_stunned(), "a second, up, shakes it off with a swat")
+
+
+func test_a_dash_throws_every_latched_zurd_off_at_once() -> void:
+	await _setup()
+	_set_threat(5)
+	director.max_ship_attackers = 2
+	ship.stamina.recover_rate = 1000.0
+	var zurds: Array[Zurd] = [_hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0), _hostile_zurd(Vector3(-40.0, 0.0, -40.0), 1.0)]
+	for zurd in zurds:
+		zurd.shake_off_dodges = Vector2i(3, 3)
+	var both := await wait_until(func() -> bool: return zurds.all(func(z: Zurd) -> bool: return z.is_latched()), 15.0)
+	if not check(both, "set-up: two Zurds latched on"):
+		return
+	var flight := ship.flight_controller
+	check(flight.dash(), "the ship dashes")
+	await wait_physics(2)
+	for zurd in zurds:
+		check(not zurd.is_latched(), "it throws each one off")
+		check_equal(zurd.swats, 0, "without a swat")
+	await wait_seconds(1.0)
+	for zurd in zurds:
+		check(zurd.global_position.distance_to(ship.global_position) > 40.0, "and leaves it behind")
 
 
 func test_a_charge_misses_a_dodging_ship() -> void:

@@ -63,6 +63,25 @@ func request_break_off(shape: Object) -> void:
 		manager.request_break_off(piece)
 
 
+## Breaks the mass apart where the ship dashed into it (plan 2026-12-12-dash): the piece that owns
+## [param shape], and the [param share] of the other pieces nearest to it. Each flies off as a normal
+## break-off does, away from the mass's middle.
+func request_break_apart(shape: Object, share: float) -> void:
+	var hit := get_piece_for_shape(shape)
+	if manager == null or hit == null:
+		return
+	var origin := hit.get_center()
+	var others: Array[MassPiece] = []
+	for piece in pieces:
+		if piece != hit:
+			others.append(piece)
+	others.sort_custom(func(a: MassPiece, b: MassPiece) -> bool:
+		return a.get_center().distance_squared_to(origin) < b.get_center().distance_squared_to(origin))
+	manager.request_break_off(hit)
+	for i in mini(ceili(others.size() * clampf(share, 0.0, 1.0)), others.size()):
+		manager.request_break_off(others[i])
+
+
 ## Moves [param body]'s shapes and visuals into this mass as a new piece, keeping their global
 ## transforms. The caller frees the empty body.
 func add_piece(body: RigidBody3D) -> MassPiece:

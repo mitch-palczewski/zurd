@@ -6,6 +6,12 @@ extends "res://tests/test_case.gd"
 
 const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
 const OTHER := "res://scenes/objects/rigid/GEO_Stock_06_rigid.tscn"
+const EXTRA_OBJECTS: Array[String] = [
+	"res://scenes/objects/rigid/GEO_Stock_02_rigid.tscn",
+	"res://scenes/objects/rigid/GEO_Stock_03_rigid.tscn",
+	"res://scenes/objects/rigid/GEO_Stock_04_rigid.tscn",
+	"res://scenes/objects/rigid/GEO_Stock_05_rigid.tscn",
+]
 
 var world: Node3D
 var ship: PlayerShip
@@ -403,6 +409,104 @@ func test_ramming_a_mass_breaks_off_what_it_hits() -> void:
 	if broke:
 		var bodies: Array = broken_off[0][1]
 		check(bodies.any(func(body: RigidBody3D) -> bool: return body.scene_file_path == SLAB), "including the object the ship hit")
+
+
+func test_a_dash_carries_the_ship_dash_distance_straight_ahead() -> void:
+	var facing := ship.global_rotation.y
+	var start := ship.global_position
+	var base_fov := flight.camera.fov
+	check(flight.dash(), "a dash starts")
+	var fastest := 0.0
+	var widest := 0.0
+	var blurred := false
+	var dipped := 0.0
+	var rolled := 0.0
+	while flight.is_dashing():
+		await wait_physics(1)
+		fastest = maxf(fastest, ship.velocity.length())
+		widest = maxf(widest, flight.camera.fov)
+		blurred = blurred or flight.is_dash_blur_showing()
+		dipped = minf(dipped, flight.interior.rotation.x)
+		rolled = maxf(rolled, absf(flight.camera.global_basis.x.y))
+	await wait_physics(2)
+	var moved := ship.global_position - start
+	check_near(moved.dot(-ship.global_basis.z), flight.dash_distance, 5.0, "it carries the ship dash_distance ahead")
+	check(absf(moved.dot(ship.global_basis.x)) < 1.0, "straight ahead")
+	check_near(ship.global_rotation.y, facing, 0.001, "without turning")
+	check(fastest > flight.dash_speed * 0.95, "at up to dash_speed (%.0f m/s)" % fastest)
+	check(widest > base_fov + flight.dash_fov_kick * 0.8, "the view widens")
+	check(blurred, "the screen's edges blur")
+	check(rad_to_deg(-dipped) > flight.dash_tilt_degrees * 0.5, "the interior's nose dips")
+	check(rolled < 0.0001, "the camera never rolls")
+	await wait_physics(3)
+	check(not flight.is_dash_blur_showing(), "afterwards the blur is gone")
+	check_near(flight.camera.fov, base_fov, 0.01, "and the view is back")
+
+
+func test_a_quick_double_tap_of_forward_dashes_for_its_cost() -> void:
+	var stamina := ship.stamina
+	stamina.recover_rate = 0.0
+	await _tap(&"ship_forward")
+	await _tap(&"ship_forward")
+	check(flight.is_dashing(), "two quick taps of forward dash")
+	check_near(stamina.value, stamina.dash_cost, 0.01, "for dash_cost")
+	await wait_seconds(flight.dodge_tap_window + 0.1)
+	stamina.value = stamina.max_stamina - stamina.dash_cost + 5.0
+	var count := flight.dash_count
+	await _tap(&"ship_forward")
+	await _tap(&"ship_forward")
+	check_equal(flight.dash_count, count, "with less than dash_cost of room left it doesn't dash")
+
+
+func test_a_dash_breaks_a_sculpture_apart() -> void:
+	var mass := await _make_big_mass(ship.global_position - ship.global_basis.z * 60.0)
+	if not check(mass != null and mass.pieces.size() >= 6, "set-up: a sculpture of 6 objects right ahead"):
+		return
+	var broken_off := watch(EventBus.objects_broken_off)
+	ship.stamina.recover_rate = 1000.0
+	flight.dash()
+	await wait_until(func() -> bool: return not broken_off.is_empty(), 3.0)
+	await wait_physics(3)
+	var count := 0
+	for args: Array in broken_off:
+		count += (args[1] as Array).size()
+	check(count >= 1 + ceili(5 * flight.dash_break_share), "dashing into it breaks off the object hit and half the rest (%d)" % count)
+
+
+func test_breaking_apart_takes_the_nearest_share_of_the_rest() -> void:
+	var mass := await _make_big_mass(ship.global_position + Vector3(0.0, 0.0, 80.0))
+	if not check(mass != null and mass.pieces.size() >= 6, "set-up: a sculpture of 6 objects"):
+		return
+	var size := mass.pieces.size()
+	var hit: MassPiece = mass.pieces[0]
+	var broken_off := watch(EventBus.objects_broken_off)
+	mass.request_break_apart(hit.shapes[0], 0.5)
+	await wait_physics(3)
+	var count := 0
+	for args: Array in broken_off:
+		count += (args[1] as Array).size()
+	check(count >= 1 + ceili((size - 1) * 0.5), "the hit object and the nearest half of the rest break off (%d of %d)" % [count, size])
+
+
+## A sculpture of six different objects at [param at] (different, so none of them combine).
+func _make_big_mass(at: Vector3) -> SculptureMass:
+	var manager := get_mass_manager(world)
+	var fused := watch(EventBus.object_fused)
+	var first := spawn_object(SLAB, at)
+	var second := spawn_beside(OTHER, first, Vector3.UP, 0.05)
+	for i in manager.hits_to_fuse:
+		first.body_entered.emit(second)
+	await wait_physics(2)
+	if fused.is_empty():
+		return null
+	var mass := fused[-1][0] as SculptureMass
+	var directions := [Vector3.DOWN, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD]
+	for i in EXTRA_OBJECTS.size():
+		var extra := spawn_beside(EXTRA_OBJECTS[i], mass, directions[i], 0.05)
+		for j in manager.hits_to_fuse:
+			extra.body_entered.emit(mass)
+		await wait_physics(2)
+	return mass
 
 
 ## The height of the ground (the flight controller's ground layers) under [param point], or NAN.

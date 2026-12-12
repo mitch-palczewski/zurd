@@ -28,6 +28,13 @@ extends Node
 ## How much one dodge adds (plan 2026-12-10-dodge). A dodge that fills the meter exhausts the ship;
 ## an exhausted ship can't dodge.
 @export var dodge_cost: float = 10.0
+## How much one dash adds (plan 2026-12-12-dash). A dash needs this much room left on the meter.
+@export var dash_cost: float = 45.0
+
+@export_group("Exhaustion")
+## Once the ship is exhausted, the meter falls this slowly (in place of [member recover_rate]) until
+## it is empty again (plan 2026-12-12-dash): overspending is punished with a long recovery.
+@export var exhausted_recover_rate: float = 6.0
 
 @export_group("Lockout Glow")
 ## While the ship can't launch, this mesh pulses slowly between its own colour and
@@ -49,6 +56,10 @@ var value: float = 0.0
 var display_value: float = 0.0
 ## True for [member exhaust_time] seconds after filling the meter.
 var is_exhausted: bool = false
+
+## True from an exhaustion until the meter is empty again: it recovers at
+## [member exhausted_recover_rate] meanwhile.
+var is_recovering_slowly: bool = false
 
 var _exhaust_left: float = 0.0
 var _swat_wait_left: float = 0.0
@@ -98,10 +109,7 @@ func can_launch() -> bool:
 func spend() -> bool:
 	if not can_launch():
 		return false
-	value = minf(value + launch_cost, max_stamina)
-	if value >= max_stamina:
-		is_exhausted = true
-		_exhaust_left = exhaust_time
+	_add(launch_cost, false)
 	return true
 
 
@@ -114,11 +122,7 @@ func spend_swat() -> bool:
 			return false
 		_swat_wait_left = exhausted_swat_interval
 		return true
-	value = minf(value + swat_cost, max_stamina)
-	if value >= max_stamina:
-		is_exhausted = true
-		_exhaust_left = exhaust_time
-		_swat_wait_left = exhausted_swat_interval
+	_add(swat_cost)
 	return true
 
 
@@ -127,11 +131,22 @@ func spend_swat() -> bool:
 func spend_dodge() -> bool:
 	if is_exhausted:
 		return false
-	value = minf(value + dodge_cost, max_stamina)
-	if value >= max_stamina:
-		is_exhausted = true
-		_exhaust_left = exhaust_time
-		_swat_wait_left = exhausted_swat_interval
+	_add(dodge_cost)
+	return true
+
+
+## True when the ship may dash: not exhausted, and with at least [member dash_cost] of room left on
+## the meter.
+func can_dash() -> bool:
+	return not is_exhausted and value + dash_cost <= max_stamina + 0.001
+
+
+## Asks to dash. Returns false, changing nothing, unless [method can_dash]; otherwise adds
+## [member dash_cost], and a dash that fills the meter exhausts the ship.
+func spend_dash() -> bool:
+	if not can_dash():
+		return false
+	_add(dash_cost)
 	return true
 
 
@@ -140,18 +155,31 @@ func spend_dodge() -> bool:
 func add_strain(amount: float) -> void:
 	if amount <= 0.0 or is_exhausted:
 		return
+	_add(amount)
+
+
+## Adds [param amount] to the meter; filling it exhausts the ship. [param swat_wait]: the first free
+## swat of the exhaustion waits [member exhausted_swat_interval] (not after a launch, as before).
+func _add(amount: float, swat_wait: bool = true) -> void:
 	value = minf(value + amount, max_stamina)
-	if value >= max_stamina:
+	if value >= max_stamina - 0.001:
+		value = max_stamina
 		is_exhausted = true
+		is_recovering_slowly = true
 		_exhaust_left = exhaust_time
-		_swat_wait_left = exhausted_swat_interval
+		if swat_wait:
+			_swat_wait_left = exhausted_swat_interval
 
 
-## Advances the recovery by [param delta] seconds.
+## Advances the recovery by [param delta] seconds. After an exhaustion the meter falls at
+## [member exhausted_recover_rate] until it is empty again.
 func update(delta: float) -> void:
 	_swat_wait_left = maxf(_swat_wait_left - delta, 0.0)
 	if is_exhausted:
 		_exhaust_left -= delta
 		is_exhausted = _exhaust_left > 0.0
-	value = maxf(value - recover_rate * delta, 0.0)
+	var rate := exhausted_recover_rate if is_recovering_slowly else recover_rate
+	value = maxf(value - rate * delta, 0.0)
+	if value <= 0.0:
+		is_recovering_slowly = false
 	display_value = minf(display_value + display_rise_rate * delta, value)

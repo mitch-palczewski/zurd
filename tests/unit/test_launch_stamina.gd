@@ -57,8 +57,39 @@ func test_it_falls_at_once_even_while_exhausted() -> void:
 	while stamina.spend():
 		pass
 	stamina.update(0.1)
-	check_near(stamina.value, stamina.max_stamina - stamina.recover_rate * 0.1, 0.001, "it falls straight away")
+	check_near(stamina.value, stamina.max_stamina - stamina.exhausted_recover_rate * 0.1, 0.001, "it falls straight away, at the exhausted rate")
 	check(stamina.is_exhausted, "and is still exhausted")
+
+
+func test_after_an_exhaustion_it_recovers_slowly_until_empty() -> void:
+	check(stamina.exhausted_recover_rate < stamina.recover_rate, "set-up: the exhausted rate is the slower one")
+	while stamina.spend():
+		pass
+	stamina.update(stamina.exhaust_time + 0.1)
+	check(not stamina.is_exhausted, "the lockout ends on time")
+	check_near(stamina.value, stamina.max_stamina - stamina.exhausted_recover_rate * (stamina.exhaust_time + 0.1), 0.001, "but the meter still falls slowly")
+	var before := stamina.value
+	stamina.update(1.0)
+	check_near(before - stamina.value, stamina.exhausted_recover_rate, 0.001, "slowly until it is empty")
+	stamina.update(1000.0)
+	check_equal(stamina.value, 0.0, "once empty")
+	stamina.spend()
+	var after_launch := stamina.value
+	stamina.update(0.5)
+	check_near(stamina.value, after_launch - stamina.recover_rate * 0.5, 0.001, "it falls at the normal rate again")
+
+
+func test_a_dash_needs_its_cost_in_room_and_can_exhaust_the_ship() -> void:
+	check(stamina.spend_dash(), "an empty meter can dash")
+	check_equal(stamina.value, stamina.dash_cost, "adding dash_cost")
+	stamina.value = stamina.max_stamina - stamina.dash_cost + 1.0
+	check(not stamina.can_dash() and not stamina.spend_dash(), "with less than dash_cost of room it can't dash")
+	check_equal(stamina.value, stamina.max_stamina - stamina.dash_cost + 1.0, "and nothing is added")
+	stamina.value = stamina.max_stamina - stamina.dash_cost
+	check(stamina.spend_dash(), "with exactly dash_cost of room it can")
+	check(stamina.is_exhausted, "and that dash exhausts the ship")
+	stamina.value = 0.0
+	check(not stamina.spend_dash(), "an exhausted ship can't dash")
 
 
 func test_exhaustion_lasts_for_its_time() -> void:

@@ -102,6 +102,9 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var bump_shake_size: float = 0.15
 ## How fast it pushes off when it lets go (m/s).
 @export var let_go_speed: float = 30.0
+## How many dodges it takes to shake it off once latched: rolled in this range (inclusive) each time it
+## latches on (plan 2026-12-12-dash). Shaken off, it takes a swat. A dash throws it off at once.
+@export var shake_off_dodges: Vector2i = Vector2i(2, 3)
 ## Pulses per second of its red while latched.
 @export var latch_pulse_rate: float = 3.0
 
@@ -272,6 +275,10 @@ var _stealing: bool = false
 ## on, to the next bump, to its next try, and before it may try again.
 var _ship_attack: bool = false
 var _latched: bool = false
+## The ship's dodge and dash counts when it latched on, and the dodges it takes to shake it off.
+var _latch_dodge_base: int = 0
+var _latch_dash_base: int = 0
+var _dodges_to_shake: int = 2
 var _latch_offset: Vector3 = Vector3.ZERO
 var _latch_left: float = 0.0
 var _bump_left: float = 0.0
@@ -789,6 +796,9 @@ func _latch(ship: PlayerShip) -> void:
 	_latch_left = latch_time
 	_bump_left = 0.0
 	velocity = Vector3.ZERO
+	_latch_dodge_base = ship.flight_controller.dodge_count
+	_latch_dash_base = ship.flight_controller.dash_count
+	_dodges_to_shake = randi_range(shake_off_dodges.x, maxi(shake_off_dodges.x, shake_off_dodges.y))
 
 
 ## Latched: it rides along at its spot on the ship, fills its launch stamina meter and bumps it, until
@@ -798,11 +808,18 @@ func _process_latched(delta: float) -> void:
 	if ship == null or not is_hostile:
 		_end_ship_attack()
 		return
-	if ship.flight_controller.is_dodging():
-		# A dodge shakes it off (plan 2026-12-10-dodge): left behind as the ship darts away, with no
-		# stun and no anger, and it waits its cooldown as if it had let go.
+	var flight := ship.flight_controller
+	if flight.dash_count != _latch_dash_base:
+		# A dash throws it off at once (plan 2026-12-12-dash): left behind, with no swat, and it waits
+		# its cooldown as if it had let go.
 		_end_ship_attack()
-		velocity = -ship.flight_controller.get_dodge_direction() * let_go_speed
+		velocity = ship.global_basis.z * let_go_speed
+		return
+	if flight.dodge_count - _latch_dodge_base >= _dodges_to_shake:
+		# Its last dodge shakes it off (plans 2026-12-10-dodge, 2026-12-12-dash): left behind as the
+		# ship darts away, and it takes a swat.
+		_end_ship_attack()
+		take_swat(-flight.get_dodge_direction() * let_go_speed)
 		return
 	global_position = ship.global_transform * _latch_offset
 	velocity = ship.velocity
