@@ -170,8 +170,9 @@ class GrazerPack:
 ## Blend 1). The chance is the Threat factor.
 @export var steal_reach: float = 150.0
 ## At most this many Zurds attacking the ship at once, latched or charging, counting those on their way
-## (plan 2026-11-28-final-thieves-duelists).
-@export var max_ship_attackers: int = 3
+## (plan 2026-11-28-final-thieves-duelists). 5 since plan 2026-12-12-latch-view: one latched Zurd over
+## the middle of the view and four at its edges.
+@export var max_ship_attackers: int = 5
 
 @export_group("Testing")
 ## Shows the testing HUD (the Zurds nearest the ship and their anger), for playtests.
@@ -186,6 +187,8 @@ var _rng := RandomNumberGenerator.new()
 ## Who is going after what: target (a loose object or a sculpture's piece) -> the Zurd that claimed
 ## it. Untyped, because a target may have been freed.
 var _claims: Dictionary = {}
+## The Zurds latched onto the ship, in the order they latched on (untyped: one may have been freed).
+var _latch_order: Array = []
 var _packs: Array[GrazerPack] = []
 var _sniff_timer: float = 0.0
 ## Clouds formed in this world so far, for the testing HUD.
@@ -806,6 +809,29 @@ func get_ship_attacker_count() -> int:
 		if zurd.is_attacking_ship() or zurd.is_latched() or zurd.is_charging():
 			count += 1
 	return count
+
+
+## Notes that [param zurd] has latched onto the ship (plan 2026-12-12-latch-view). The latched Zurds
+## keep their order: the first sits over the middle of the view, the rest at its edges.
+func on_latched(zurd: Zurd) -> void:
+	if not _latch_order.has(zurd):
+		_latch_order.append(zurd)
+
+
+## Notes that [param zurd] has let go of the ship; the ones after it move up.
+func on_unlatched(zurd: Zurd) -> void:
+	_latch_order.erase(zurd)
+
+
+## [param zurd]'s place among the latched Zurds: 0 for the middle of the view, 1 and on for the
+## edges. -1 if it isn't latched.
+func get_latch_slot(zurd: Zurd) -> int:
+	var live: Array = []
+	for other in _latch_order:
+		if is_instance_valid(other) and (other as Zurd).is_latched():
+			live.append(other)
+	_latch_order = live
+	return _latch_order.find(zurd)
 
 
 ## True while another Zurd may attack the ship: the Threat has risen and fewer than

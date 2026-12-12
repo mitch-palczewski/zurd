@@ -89,8 +89,16 @@ const CRUISE_GROUND_CHECK := 0.5
 ## Launch stamina it adds to the ship's meter per second while latched, at Threat 5 (scaled by the
 ## Threat factor).
 @export var latch_strain: float = 8.0
-## Seconds it holds on before letting go by itself.
-@export var latch_time: float = 8.0
+## Latched, it holds on until it is dodged or dashed off, or blasted by a cloud (plan
+## 2026-12-12-latch-view): it never lets go by itself, swats and launches pass through it, and the ship
+## doesn't ram it. The first Zurd latched on sits over the middle of the view, covering
+## [member latch_cover] of its height; the others sit half on screen at its edges (left, right, top,
+## bottom), all facing the camera.
+@export_range(0.05, 1.0) var latch_cover: float = 0.6
+## Seconds to slide into its place in view, when it latches on or moves up to the middle.
+@export var latch_settle_time: float = 0.4
+## Seconds after it lets go before the ship, launches and swats hit it again.
+@export var unlatch_pass_time: float = 0.75
 ## Seconds after it lets go (or is knocked off) before it may go for the ship again.
 @export var latch_cooldown: float = 12.0
 ## Seconds between its bumps while latched.
@@ -279,8 +287,16 @@ var _latched: bool = false
 var _latch_dodge_base: int = 0
 var _latch_dash_base: int = 0
 var _dodges_to_shake: int = 2
+## Latched: where it is in the camera's space, where it slid in from, its place among the latched Zurds
+## (0 the middle of the view) and how far it has slid (0 to 1).
 var _latch_offset: Vector3 = Vector3.ZERO
-var _latch_left: float = 0.0
+var _latch_from: Vector3 = Vector3.ZERO
+var _latch_slot: int = -1
+var _latch_settle: float = 1.0
+## Its collision layers while latched are off (so the ship, launches and swats pass through), kept here.
+var _latch_saved_layer: int = 0
+## Seconds left before its collision layers come back after it let go (-1: not waiting).
+var _unlatch_pass_left: float = -1.0
 var _bump_left: float = 0.0
 var _ship_roll_left: float = 0.0
 var _ship_attack_wait: float = 0.0
@@ -464,6 +480,10 @@ func _physics_process(delta: float) -> void:
 	_hit_cooldown_left -= delta
 	_ship_attack_wait = maxf(_ship_attack_wait - delta, 0.0)
 	_charge_wait = maxf(_charge_wait - delta, 0.0)
+	if _unlatch_pass_left >= 0.0:
+		_unlatch_pass_left -= delta
+		if _unlatch_pass_left < 0.0 and not _latched:
+			collision_layer = _latch_saved_layer
 	anger.update(delta)
 	_update_hostility()
 	_report_anger()
@@ -651,7 +671,8 @@ func is_leaving() -> bool:
 
 ## Sends a Pursuit Zurd away for good: it drops what it's doing, calms, flies off and despawns.
 func start_leaving() -> void:
-	if not is_pursuit() or _leaving:
+	# A latched one stays until it's dodged or dashed off (plan 2026-12-12-latch-view).
+	if not is_pursuit() or _leaving or _latched:
 		return
 	_drop_target()
 	_caught = null
@@ -677,7 +698,8 @@ func get_target() -> Node3D:
 ## doesn't count. A stunned Zurd is immune too ([method is_swat_immune]): while it flashes and is
 ## thrown back, swats don't count, so spamming swats can't dispatch it (2026-12-06 playtest).
 func take_swat(swat_velocity: Vector3) -> void:
-	if is_swat_immune():
+	# Swats and the ship's ramming pass through a latched Zurd (plan 2026-12-12-latch-view).
+	if is_swat_immune() or _latched:
 		return
 	_hit_cooldown_left = hit_cooldown
 	swats += 1
@@ -698,7 +720,8 @@ func take_swat(swat_velocity: Vector3) -> void:
 ## calms the Zurd a little. No stun, and not a swat. A driven-off Zurd and one still eating a thrown
 ## object ignore it.
 func catch_object(obj: RigidBody3D) -> void:
-	if is_driven_off() or ObjectTracker.is_trackable(_caught):
+	# Launches pass through a latched Zurd (plan 2026-12-12-latch-view).
+	if is_driven_off() or ObjectTracker.is_trackable(_caught) or _latched:
 		return
 	_drop_target()
 	_caught = obj
@@ -792,8 +815,18 @@ func _process_ship_attack(delta: float) -> void:
 func _latch(ship: PlayerShip) -> void:
 	_ship_attack = false
 	_latched = true
-	_latch_offset = ship.global_transform.affine_inverse() * global_position
-	_latch_left = latch_time
+	var camera := ship.camera
+	_latch_offset = camera.global_transform.affine_inverse() * global_position if camera else Vector3.ZERO
+	_latch_from = _latch_offset
+	_latch_slot = -1
+	_latch_settle = 1.0
+	# Latching on again while still passed-through keeps the layers saved the first time.
+	if _unlatch_pass_left < 0.0:
+		_latch_saved_layer = collision_layer
+	_unlatch_pass_left = -1.0
+	collision_layer = 0
+	if director:
+		director.on_latched(self)
 	_bump_left = 0.0
 	velocity = Vector3.ZERO
 	_latch_dodge_base = ship.flight_controller.dodge_count
@@ -801,11 +834,12 @@ func _latch(ship: PlayerShip) -> void:
 	_dodges_to_shake = randi_range(shake_off_dodges.x, maxi(shake_off_dodges.x, shake_off_dodges.y))
 
 
-## Latched: it rides along at its spot on the ship, fills its launch stamina meter and bumps it, until
-## it lets go after [member latch_time], or a swat knocks it off.
+## Latched: it rides along at its place in the players' view ([method _ride_in_view]), fills the
+## ship's launch stamina meter and bumps it, until dodges or a dash shake it off (or a cloud's blast
+## clears it). Calming down doesn't free the ship (plan 2026-12-12-latch-view).
 func _process_latched(delta: float) -> void:
 	var ship := _get_ship() as PlayerShip
-	if ship == null or not is_hostile:
+	if ship == null:
 		_end_ship_attack()
 		return
 	var flight := ship.flight_controller
@@ -821,11 +855,8 @@ func _process_latched(delta: float) -> void:
 		_end_ship_attack()
 		take_swat(-flight.get_dodge_direction() * let_go_speed)
 		return
-	global_position = ship.global_transform * _latch_offset
+	_ride_in_view(ship, delta)
 	velocity = ship.velocity
-	var to_ship := ship.global_position - global_position
-	if to_ship.length_squared() > 0.01 and absf(to_ship.normalized().dot(Vector3.UP)) < 0.99:
-		look_at(ship.global_position, Vector3.UP)
 	var factor := get_threat_factor()
 	if ship.stamina:
 		ship.stamina.add_strain(latch_strain * factor * delta)
@@ -834,16 +865,59 @@ func _process_latched(delta: float) -> void:
 		_bump_left = bump_interval
 		var side := ship.global_basis.x * (1.0 if randf() < 0.5 else -1.0)
 		ship.flight_controller.knock(side * bump_speed * factor, bump_shake_time, bump_shake_size * factor)
-	_latch_left -= delta
-	if _latch_left <= 0.0:
-		_end_ship_attack()
-		velocity = -to_ship.normalized() * let_go_speed if to_ship.length_squared() > 0.01 else Vector3.UP * let_go_speed
+
+
+## Holds it at its place in the players' view, facing the camera, sliding there over
+## [member latch_settle_time] when it latches on or moves up to the middle.
+func _ride_in_view(ship: PlayerShip, delta: float) -> void:
+	var camera := ship.camera
+	if camera == null:
+		return
+	var slot := director.get_latch_slot(self) if director else 0
+	if slot != _latch_slot:
+		_latch_slot = slot
+		_latch_from = _latch_offset
+		_latch_settle = 0.0
+	_latch_settle = minf(_latch_settle + delta / maxf(latch_settle_time, 0.001), 1.0)
+	_latch_offset = _latch_from.lerp(get_latch_spot(camera, maxi(slot, 0)), smoothstep(0.0, 1.0, _latch_settle))
+	global_position = camera.global_transform * _latch_offset
+	var to_camera := camera.global_position - global_position
+	if to_camera.length_squared() > 0.0001 and absf(to_camera.normalized().dot(Vector3.UP)) < 0.99:
+		look_at(camera.global_position, Vector3.UP)
+
+
+## Where a latched Zurd in [param slot] sits, in [param camera]'s space: slot 0 straight ahead, close
+## enough that its head covers [member latch_cover] of the view's height; slots 1 to 4 as far ahead,
+## their middles on the left, right, top and bottom edges of the view, so half of each shows. Past 4 the
+## edges are used again.
+func get_latch_spot(camera: Camera3D, slot: int) -> Vector3:
+	var half_tan := tan(deg_to_rad(camera.fov) * 0.5)
+	var distance := get_body_radius() / (maxf(latch_cover, 0.01) * half_tan)
+	if slot <= 0:
+		return Vector3(0.0, 0.0, -distance)
+	var half_height := distance * half_tan
+	var viewport_size := camera.get_viewport().get_visible_rect().size
+	var aspect := viewport_size.x / maxf(viewport_size.y, 1.0)
+	var edges := [Vector2(-aspect, 0.0), Vector2(aspect, 0.0), Vector2(0.0, 1.0), Vector2(0.0, -1.0)]
+	var edge: Vector2 = edges[(slot - 1) % edges.size()]
+	return Vector3(edge.x * half_height, edge.y * half_height, -distance)
+
+
+## Its place among the latched Zurds (0: the middle of the view), or -1 when not latched.
+func get_latch_slot() -> int:
+	return _latch_slot if _latched else -1
 
 
 ## Stops going for the ship, or lets go of it, and waits [member latch_cooldown] before trying again.
 func _end_ship_attack() -> void:
 	if not _ship_attack and not _latched:
 		return
+	if _latched:
+		# It stays something the ship passes through a moment longer, so the ship darting off doesn't
+		# ram the Zurd it just shook off, right in front of it.
+		_unlatch_pass_left = unlatch_pass_time
+		if director:
+			director.on_unlatched(self)
 	_ship_attack = false
 	_latched = false
 	_ship_attack_wait = latch_cooldown
@@ -1192,7 +1266,8 @@ func _set_state(hostile: bool) -> void:
 	is_calming = false
 	if hostile == is_hostile:
 		return
-	if not hostile:
+	# Calming down doesn't free the ship from a latched Zurd (plan 2026-12-12-latch-view).
+	if not hostile and not _latched:
 		_end_ship_attack()
 		_end_charge()
 	is_hostile = hostile

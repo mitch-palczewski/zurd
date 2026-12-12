@@ -90,6 +90,7 @@ func test_at_full_threat_a_hostile_zurd_latches_on_strains_and_bumps() -> void:
 	check(zurd.global_position.distance_to(ship.global_position) <= zurd.latch_distance + zurd.get_body_radius() + 0.5, "close to the ship")
 	var shook := await wait_until(func() -> bool: return ship.flight_controller.is_shaking(), 3.0)
 	check(shook, "it bumps the ship")
+	await wait_seconds(zurd.latch_settle_time + 0.1)
 	var offset := ship.to_local(zurd.global_position)
 	ship.global_position += Vector3(20.0, 0.0, 0.0)
 	await wait_physics(2)
@@ -98,26 +99,77 @@ func test_at_full_threat_a_hostile_zurd_latches_on_strains_and_bumps() -> void:
 	check(ship.stamina.value > 0.0, "it fills the launch stamina meter")
 
 
-func test_a_latched_zurd_lets_go_after_its_time_and_waits() -> void:
+func test_only_dodges_dashes_and_a_cloud_blast_free_the_ship() -> void:
 	await _setup()
 	_set_threat(5)
-	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0)
-	zurd.latch_time = 0.5
-	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
-		return
-	check(await wait_until(func() -> bool: return not zurd.is_latched(), 2.0), "it lets go after latch_time")
-	await wait_seconds(1.0)
-	check(not zurd.is_latched() and not zurd.is_attacking_ship(), "and doesn't come straight back")
-
-
-func test_a_swat_knocks_a_latched_zurd_off() -> void:
-	await _setup()
-	_set_threat(5)
+	ship.stamina.recover_rate = 1000.0
 	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0)
 	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
 		return
+	await wait_seconds(10.0)
+	check(zurd.is_latched(), "it doesn't let go by itself, even after a long while")
+	var swats := zurd.swats
 	zurd.take_swat(Vector3.RIGHT * 20.0)
-	check(not zurd.is_latched() and zurd.is_stunned(), "a swat knocks it off, stunned")
+	ship._on_flight_impact(zurd, 100.0, null)
+	check(zurd.is_latched() and zurd.swats == swats, "swats and the ship's ramming pass through it")
+	var obj := _launch()
+	await wait_physics(10)
+	check(zurd.is_latched() and zurd.get_target() != obj, "a launch passes through it: it isn't food")
+	zurd.set_hostile(false)
+	await wait_physics(2)
+	check(zurd.is_latched(), "calming down doesn't free the ship")
+	zurd.expel(ship.global_position)
+	check(not zurd.is_latched(), "a cloud's blast clears it")
+
+
+func test_the_first_latched_zurd_covers_the_middle_of_the_view() -> void:
+	await _setup()
+	_set_threat(5)
+	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0)
+	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
+		return
+	await wait_seconds(zurd.latch_settle_time + 0.2)
+	check_equal(zurd.get_latch_slot(), 0, "the first one latched takes the middle")
+	var camera := ship.camera
+	var size := camera.get_viewport().get_visible_rect().size
+	var middle := camera.unproject_position(zurd.global_position)
+	check_near(middle / size, Vector2(0.5, 0.5), 0.02, "it sits in the middle of the view")
+	var up := camera.global_basis.y * zurd.get_body_radius()
+	var cover := absf(camera.unproject_position(zurd.global_position + up).y - camera.unproject_position(zurd.global_position - up).y) / size.y
+	check_near(cover, zurd.latch_cover, 0.05, "covering latch_cover of the view's height (%.2f)" % cover)
+	check(camera.global_position.direction_to(zurd.global_position).dot(-zurd.global_basis.z) < -0.99, "facing the camera")
+	ship.rotate_y(0.8)
+	ship.global_position += Vector3(30.0, 5.0, 0.0)
+	await wait_physics(2)
+	check_near(camera.unproject_position(zurd.global_position) / size, Vector2(0.5, 0.5), 0.02, "and stays there as the ship moves and turns")
+
+
+func test_later_zurds_sit_at_the_edges_and_move_up() -> void:
+	await _setup()
+	_set_threat(5)
+	ship.stamina.recover_rate = 1000.0
+	var first := _hostile_zurd(Vector3(30.0, 0.0, -30.0), 1.0)
+	if not check(await wait_until(func() -> bool: return first.is_latched(), 10.0), "set-up: the first latched"):
+		return
+	first.shake_off_dodges = Vector2i(1, 1)
+	first._dodges_to_shake = 1
+	var second := _hostile_zurd(Vector3(-30.0, 0.0, -30.0), 1.0)
+	second.shake_off_dodges = Vector2i(3, 3)
+	if not check(await wait_until(func() -> bool: return second.is_latched(), 10.0), "set-up: a second latched"):
+		return
+	second._dodges_to_shake = 3
+	await wait_seconds(second.latch_settle_time + 0.2)
+	check_equal(second.get_latch_slot(), 1, "the second takes an edge")
+	var camera := ship.camera
+	var size := camera.get_viewport().get_visible_rect().size
+	var at := camera.unproject_position(second.global_position) / size
+	check(absf(at.x) < 0.03 and absf(at.y - 0.5) < 0.03, "its middle on the left edge of the view, so half of it shows (%.2f, %.2f)" % [at.x, at.y])
+	ship.flight_controller.dodge(1.0)
+	await wait_physics(2)
+	check(not first.is_latched(), "set-up: the first is shaken off")
+	await wait_seconds(second.latch_settle_time + 0.2)
+	check_equal(second.get_latch_slot(), 0, "the second moves up to the middle")
+	check_near(camera.unproject_position(second.global_position) / size, Vector2(0.5, 0.5), 0.02, "and slides there")
 
 
 func test_it_takes_two_or_three_dodges_to_shake_a_latched_zurd_off_with_a_swat() -> void:

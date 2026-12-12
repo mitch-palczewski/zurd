@@ -1,0 +1,106 @@
+# Latched Zurds: one over the view, the rest at its edges; only dodges and dashes free the ship
+
+Branch `EK_Test_Rogue` (local only). Status: **built** (2026-12-12). Also: after letting go, a Zurd stays passed-through for `unlatch_pass_time` (0.75 s), so the ship darting off doesn't ram the Zurd it just shook off.
+
+## Answers (2026-12-12)
+
+1. **Opaque, covering 60%** of the view's height (`latch_cover` 0.6).
+2. **The cap goes up to 5** (`max_ship_attackers`): one in the middle and four at the edges (left,
+   right, top, bottom).
+3. **(a) Swats pass through** latched Zurds.
+4. **The default:** calming doesn't free the ship.
+5. **Yes, a cloud blast clears them.**
+6. **Launches pass through** latched Zurds. Dodging and dashing are the only way to get free (apart
+   from a cloud blast).
+7. **It faces the camera.**
+
+## Goal
+
+1. **The view:**
+   - The first Zurd to latch onto the ship sits in the middle of the camera's view and blocks much of
+     what the players can see.
+   - Every Zurd that latches on after it sits at the edges of the view.
+2. **Getting free:** dodging (2–3 dodges, then the Zurd takes a swat) and dashing (all at once) become
+   the only ways to get rid of latched Zurds.
+
+## Today
+
+- **Where it rides:** a latched Zurd rides wherever it reached the ship (`_latch_offset`, up to
+  `latch_distance` 15 m away).
+- **How it leaves:** it lets go by itself after `latch_time` (8 s). A swat knocks it off, stunned. It
+  also lets go if it calms down.
+- **How many:** at most `max_ship_attackers` (3) attack the ship at once, latching and charging
+  together.
+
+## How it would work (defaults, open below)
+
+1. **Places in view:** the director keeps the latched Zurds in latch order. The first takes the
+   **middle** spot; the others take **edge** spots in turn: left, right, then top, bottom.
+2. **The middle spot:**
+   - It sits `latch_front_distance` ahead of the camera, sized so its head covers about
+     `latch_cover` (55%) of the view's height.
+   - It faces the camera.
+   - It fills over `latch_settle_time` (0.4 s) as it slides in.
+3. **The edge spots:** each sits so about half its head shows at that edge of the view, at the same
+   distance.
+4. **Moving up:** when the middle Zurd is shaken off, the next in line slides to the middle.
+5. **The ship's own hits:** a latched Zurd is never rammed by the ship. Today, flying into a Zurd counts
+   as a swat, and one held in front of the ship would be "rammed" every frame.
+6. **Only dodges and dashes free the ship:**
+   - Latched Zurds no longer let go after `latch_time`.
+   - A swat no longer knocks one off. See question 3 for what it does instead.
+   - They stay on while they calm down. See question 4.
+   - Dodges and dashes work as now: each latched Zurd counts every dodge since it latched on, so a
+     dodge counts for all of them at once.
+7. **Stamina:** latched Zurds still strain the meter and bump the ship. Their strain already stops
+   while the ship is exhausted (`LaunchStamina.add_strain`). So an exhausted ship's meter always drains
+   back to 0, and dodging and dashing come back: there is always a way out.
+
+## Tests
+
+In `tests/scene/test_zurd_attacks.gd`:
+- **The first Zurd:**
+  - It's in the middle of the camera's view, close, and covers about `latch_cover` of it.
+  - It stays there as the ship flies and turns.
+- **Later Zurds:** the second and third sit at the view's edges, partly on screen.
+- **Moving up:** shaking off the middle one moves the next to the middle.
+- **Not freed by time or swats:**
+  - A latched Zurd is still on after `latch_time` and more.
+  - A swat doesn't free it.
+- **Only dodges and dashes free it:** dodges (2–3) and a dash still free it.
+- **No ramming:** flying forward with one latched in front doesn't ram it.
+
+Existing tests that check letting go after `latch_time`, or a swat knocking one off, change to match.
+The full suite must pass.
+
+## Docs
+
+- Update CLAUDE.md: Ship attacks.
+- Copy this plan to the plan log.
+
+## Open questions
+
+1. **How much it blocks:**
+   - Should the middle Zurd cover about half the view (my default, 55% of its height)?
+   - Or nearly all of it, so the players fly almost blind?
+   - Should it be see-through at all (my default: no, fully solid)?
+2. **Edge order:** left, right, then top and bottom (my default)? `max_ship_attackers` is 3, so
+   usually just left and right. Should the cap stay at 3?
+3. **Swats on a latched Zurd:**
+   - (a) Swats pass through latched Zurds and hit nothing (my default).
+   - (b) A swat still damages it (stun, count toward dispatch) but doesn't free the ship.
+   - (c) Something else.
+   - This matters most for the swat straight ahead (A), which would hit the middle one every time.
+4. **Calming down:**
+   - A latched Zurd that calms down (the Threat drains, or a cloud's calm) stays on until dodged off (my
+     default).
+   - Or should calming still let it go?
+5. **Cloud blast:** a new cloud blasts away every Zurd near the ship. Should it still throw off latched
+   Zurds (my default: yes, the blast is the big payoff)? Or do only dodges and dashes count, even then?
+6. **Launching:** objects launch from the middle of the ship, straight ahead, into the middle Zurd. A
+   launched object hitting a Zurd is food: it catches and eats it, calming it a little.
+   - (a) Launches feed the middle Zurd (my default): you can still calm it, but you can't build while
+     blinded.
+   - (b) Launches pass through latched Zurds.
+7. **Facing:** should the middle Zurd face the camera, staring in (my default)? Or face away, showing
+   the back of its head?
