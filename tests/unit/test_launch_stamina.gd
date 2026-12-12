@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
 
 ## The launch stamina's rules (plan 2026-11-23-launch-stamina): a meter that starts at 0, fills with each
-## launch, falls steadily, and exhausts the ship for a set time when it reaches the maximum.
+## launch, falls steadily, and exhausts the ship when it reaches the maximum, until it is back at 0.
 
 var stamina: LaunchStamina
 
@@ -74,15 +74,17 @@ func test_a_dash_needs_its_cost_in_room_and_can_exhaust_the_ship() -> void:
 	check(not stamina.spend_dash(), "an exhausted ship can't dash")
 
 
-func test_exhaustion_lasts_for_its_time() -> void:
+func test_exhaustion_lasts_until_the_meter_is_back_at_zero() -> void:
 	while stamina.spend():
 		pass
-	stamina.update(stamina.exhaust_time * 0.9)
-	check(stamina.value < stamina.max_stamina, "set-up: the meter has fallen")
-	check(stamina.is_exhausted, "still exhausted before the time is up")
-	check(not stamina.spend(), "so it can't launch")
-	stamina.update(stamina.exhaust_time * 0.1 + 0.01)
-	check(not stamina.is_exhausted, "when the time is up it's over")
+	var empty_time := stamina.max_stamina / stamina.recover_rate
+	stamina.update(empty_time * 0.95)
+	check(stamina.value > 0.0 and stamina.value < stamina.max_stamina * 0.1, "set-up: the meter is nearly empty")
+	check(stamina.is_exhausted, "still exhausted while anything is left")
+	check(not stamina.spend() and not stamina.spend_dodge() and not stamina.spend_dash(), "so it can't launch, dodge or dash")
+	stamina.update(empty_time * 0.05 + 0.01)
+	check_equal(stamina.value, 0.0, "set-up: the meter is empty")
+	check(not stamina.is_exhausted, "back at 0 it's over")
 	check(stamina.spend(), "and it can launch again")
 
 

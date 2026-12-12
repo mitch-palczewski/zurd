@@ -3,17 +3,15 @@ extends Node
 
 ## The ship's launch stamina (plan 2026-11-23-launch-stamina): one meter shared by every launch button.
 ## It starts at 0, each launch fills it, and it falls steadily. A launch that fills it to the maximum
-## exhausts the ship: it can't launch for [member exhaust_time] seconds, while the meter keeps falling.
-## Swatting fills it too, by less, and is only slowed while exhausted (see [method spend_swat]).
-## Ramming doesn't use it.
+## exhausts the ship: it can't launch, dodge or dash until the meter has fallen all the way back to 0
+## (2026-12-12; it used to be a fixed 5 s). Swatting fills it too, by less, and is only slowed while
+## exhausted (see [method spend_swat]). Ramming doesn't use it.
 
 @export var max_stamina: float = 100.0
 ## How much one launch adds.
 @export var launch_cost: float = 13.0
-## How fast the meter falls, per second.
+## How fast the meter falls, per second. From full, an exhaustion lasts max_stamina / recover_rate.
 @export var recover_rate: float = 15.0
-## Seconds the ship can't launch after filling the meter.
-@export var exhaust_time: float = 5.0
 ## How fast the shown bar ticks up to the real value, per second.
 @export var display_rise_rate: float = 80.0
 
@@ -41,18 +39,19 @@ extends Node
 ## strongly it glows then.
 @export_range(0.0, 1.0) var lockout_strength: float = 0.55
 @export_range(0.0, 2.0) var lockout_glow: float = 0.3
-## Roughly how long one pulse (normal to red and back) takes. The lockout always holds a whole number
-## of pulses.
+## How long one pulse (normal to red and back) takes. The pulses fade out as the meter nears 0, so
+## the lockout ends at its own colour.
 @export var lockout_pulse_time: float = 1.25
 
 var value: float = 0.0
 ## What the bar shows: it ticks up to [member value] after a launch and follows it down as it falls.
 ## Launching always goes by [member value].
 var display_value: float = 0.0
-## True for [member exhaust_time] seconds after filling the meter.
+## True from filling the meter until it has fallen back to 0.
 var is_exhausted: bool = false
 
-var _exhaust_left: float = 0.0
+## Seconds since the ship was exhausted, for the lockout's pulse.
+var _exhausted_time: float = 0.0
 var _swat_wait_left: float = 0.0
 var _glow_material: StandardMaterial3D
 var _glow_base: Color = Color.WHITE
@@ -76,11 +75,12 @@ func _process(delta: float) -> void:
 
 ## How red the lockout glow is now: 0 (its own colour) to 1 (fully red). 0 while launching is allowed.
 func get_lockout_pulse() -> float:
-	if not is_exhausted or exhaust_time <= 0.0:
+	if not is_exhausted:
 		return 0.0
-	var pulses := maxf(roundf(exhaust_time / maxf(lockout_pulse_time, 0.01)), 1.0)
-	var elapsed := clampf(exhaust_time - _exhaust_left, 0.0, exhaust_time)
-	return 0.5 - 0.5 * cos(TAU * pulses * elapsed / exhaust_time)
+	var pulse := 0.5 - 0.5 * cos(TAU * _exhausted_time / maxf(lockout_pulse_time, 0.01))
+	# Fades over the last half pulse of the meter's fall, so it ends at the mesh's own colour.
+	var fade_room := maxf(recover_rate * lockout_pulse_time * 0.5, 0.001)
+	return pulse * clampf(value / fade_room, 0.0, 1.0)
 
 
 func _update_glow() -> void:
@@ -156,16 +156,16 @@ func _add(amount: float, swat_wait: bool = true) -> void:
 	if value >= max_stamina - 0.001:
 		value = max_stamina
 		is_exhausted = true
-		_exhaust_left = exhaust_time
+		_exhausted_time = 0.0
 		if swat_wait:
 			_swat_wait_left = exhausted_swat_interval
 
 
-## Advances the recovery by [param delta] seconds.
+## Advances the recovery by [param delta] seconds. The exhaustion ends once the meter is back at 0.
 func update(delta: float) -> void:
 	_swat_wait_left = maxf(_swat_wait_left - delta, 0.0)
-	if is_exhausted:
-		_exhaust_left -= delta
-		is_exhausted = _exhaust_left > 0.0
 	value = maxf(value - recover_rate * delta, 0.0)
+	if is_exhausted:
+		_exhausted_time += delta
+		is_exhausted = value > 0.0
 	display_value = minf(display_value + display_rise_rate * delta, value)
