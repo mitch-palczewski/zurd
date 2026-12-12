@@ -7,8 +7,8 @@ extends Node
 ## packs, and its Grazers wander around it, eating what they find. It keeps one Zurd per target and
 ## tells Zurds that see the ship launch. Each Zurd keeps its own anger and turns Hostile by itself.
 ## It keeps the world's Threat Level ([ZurdThreat]) and sends waves of Pursuit Zurds, which spawn near
-## the ship out of the camera's view and leave when the level falls. When a cloud forms, its blast
-## knocks the Zurds near the ship away. One per world, in GameSystems. Every Zurd in the
+## the ship out of the camera's view and leave when the level falls. When a cloud forms, the Zurds
+## near it chase it, and the Threat eases for a calm. One per world, in GameSystems. Every Zurd in the
 ## [constant Zurd.GROUP] group is directed, whoever spawned it.
 
 ## The group the world's director is in, for the cockpit's Threat gauge to find.
@@ -17,6 +17,8 @@ const GROUP := &"zurd_director"
 const GOLDEN_ANGLE := PI * (3.0 - sqrt(5.0))
 ## How often (seconds) the packs sniff for loose objects and check the ground under them.
 const PACK_SNIFF_INTERVAL := 0.5
+## How often (seconds) a rising cloud looks for Zurds it passes, to set them chasing it.
+const CHASE_PICKUP_INTERVAL := 0.25
 ## Seconds a roaming pack heads for one spot before it picks another.
 const PACK_ROAM_TIME := 90.0
 
@@ -114,24 +116,24 @@ class GrazerPack:
 ## How far from the ship a leaving Pursuit Zurd must be, out of view, before it despawns.
 @export var pursuit_leave_distance: float = 400.0
 
-@export_group("Cloud Blast")
-## A new cloud knocks the Zurds near the ship away and resets the Threat Level (plans
-## 2026-11-23-cloud-blast, 2026-11-24-gentle-cloud-blast). Zurds within this distance of the ship are
-## blasted; those farther away are left alone.
-@export var blast_radius: float = 300.0
-## Seconds with no new threats after a blast, at the most. A world that spawns its cast at start then
-## tops it up. A new cloud's calm grows with its size ([member blast_calm_sizes]); a blast called
-## directly ([method cloud_blast]) gets all of it.
-@export var blast_calm_time: float = 30.0
-## The cloud sizes (parts) between which a new cloud's calm grows from none to [member blast_calm_time]
+@export_group("After a Cloud")
+## A new cloud sets every Zurd within this distance of it chasing it, seen or not (Zurd Core Design
+## Doc §12.5, plan 2026-12-12-cloud-chase-returns); those farther away carry on. While it rises, it
+## also sets chasing any Zurd that sees it within this distance as it passes.
+@export var chase_radius: float = 300.0
+## Seconds with no new threats after a new cloud, at the most. A world that spawns its cast at start
+## then tops it up. A new cloud's calm grows with its size ([member cloud_calm_sizes]); a calm started
+## directly ([method cloud_calm]) gets all of it.
+@export var cloud_calm_time: float = 30.0
+## The cloud sizes (parts) between which a new cloud's calm grows from none to [member cloud_calm_time]
 ## (plan 2026-12-06-fluid-zurd-progression): small clouds come quickly and the Zurds carry on almost
 ## at once; a big one earns the players a grace period.
-@export var blast_calm_sizes: Vector2i = Vector2i(5, 100)
-## How much of the Threat score a blast keeps (plan 2026-12-06-fluid-zurd-progression): half, so
+@export var cloud_calm_sizes: Vector2i = Vector2i(5, 100)
+## How much of the Threat score a new cloud keeps (plan 2026-12-06-fluid-zurd-progression): half, so
 ## pressure builds across clouds that come quickly. 0 clears it.
-@export_range(0.0, 1.0, 0.05) var blast_threat_keep: float = 0.5
-## Seconds after a blast before missing Grazers start to return, out of view, during the calm (plan
-## 2026-11-24-never-alone-grazers). Calm Grazers ride out the blast; the others leave.
+@export_range(0.0, 1.0, 0.05) var cloud_threat_keep: float = 0.5
+## Seconds after a new cloud before missing Grazers (driven off, or lost some other way) start to
+## return, out of view, during the calm (plan 2026-11-24-never-alone-grazers).
 @export var grazer_return_delay: float = 5.0
 ## Seconds between returning Grazers.
 @export var grazer_return_interval: float = 2.0
@@ -165,7 +167,7 @@ class GrazerPack:
 ## [RoundKeeper] sets it as the round starts and, in Progression, steps it up after clouds (plan
 ## 2026-12-05-progression-mode). Tests call [method set_difficulty].
 var difficulty: DifficultyLevel
-## A level waiting for the cloud blast's calm to end ([method set_difficulty_after_calm]); null when
+## A level waiting for the calm after a cloud to end ([method set_difficulty_after_calm]); null when
 ## none is.
 var _pending_difficulty: DifficultyLevel
 
@@ -182,9 +184,11 @@ var threat: ZurdThreat
 var _reported_threat: int = 0
 var _wave_left: float = 0.0
 var _spawn_check_shape: SphereShape3D
-## Seconds left of the calm after a cloud's blast, and until the next Grazer returns during it.
+## Seconds left of the calm after a new cloud, and until the next Grazer returns during it.
 var _calm_left: float = 0.0
 var _grazer_return_left: float = 0.0
+## Seconds until rising clouds next look for Zurds they pass.
+var _pickup_left: float = 0.0
 
 
 func _ready() -> void:
@@ -206,6 +210,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_drop_stale_claims()
 	_update_packs(delta)
+	_pick_up_chasers(delta)
 	if _calm_left > 0.0:
 		_calm_left -= delta
 		_return_grazers(delta)
@@ -216,46 +221,78 @@ func _physics_process(delta: float) -> void:
 		_update_threat(delta)
 
 
-## A new cloud's blast (plans 2026-11-24-gentle-cloud-blast, 2026-11-24-never-alone-grazers): every
-## Zurd within [member blast_radius] of the ship is knocked away, tumbling. Calm Grazers then go back
-## to grazing; the rest drift off and despawn gradually out of view. The Threat score is cut to
-## [member blast_threat_keep] of itself (half), the level following, and no new threats come for [member blast_calm_time], though missing Grazers start to return after
-## [member grazer_return_delay]. Distant Zurds, loose objects and sculptures are left alone. A blast
-## during the calm restarts it. The calm lasts [param calm_time] seconds, or [member blast_calm_time]
-## when it's negative.
-func cloud_blast(calm_time: float = -1.0) -> void:
-	var ship := _get_ship()
-	var from := ship.global_position if ship else Vector3.ZERO
-	for zurd in get_zurds():
-		if zurd.global_position.distance_to(from) > blast_radius:
-			continue
-		if zurd.role == grazer_role and not zurd.is_hostile:
-			zurd.knock_away(from)
-		else:
-			zurd.expel(from)
+## The calm after a new cloud (plans 2026-11-24-never-alone-grazers, 2026-12-06-fluid-zurd-progression):
+## the Threat score is cut to [member cloud_threat_keep] of itself (half), the level following, and no
+## new threats come for the calm, though missing Grazers start to return after
+## [member grazer_return_delay]. Another cloud during the calm restarts it. The calm lasts
+## [param calm_time] seconds, or [member cloud_calm_time] when it's negative.
+func cloud_calm(calm_time: float = -1.0) -> void:
 	_drop_stale_claims()
 	_grazer_return_left = grazer_return_delay
 	if threat:
-		threat.cut(blast_threat_keep)
+		threat.cut(cloud_threat_keep)
 		_wave_left = pursuit_first_wave_delay
 		if _reported_threat != threat.level:
 			_reported_threat = threat.level
 			EventBus.threat_level_changed.emit(threat.level)
-	_calm_left = maxf(blast_calm_time if calm_time < 0.0 else calm_time, 0.001)
-	EventBus.cloud_blast.emit(from)
+	_calm_left = maxf(cloud_calm_time if calm_time < 0.0 else calm_time, 0.001)
+
+
+## A new cloud (Zurd Core Design Doc §12.5, plan 2026-12-12-cloud-chase-returns): every Zurd within
+## [member chase_radius] of it that isn't driven off chases it, seen or not, whatever its role. Returns
+## the chasers.
+func start_cloud_chase(mass: SculptureMass) -> Array[Zurd]:
+	var chasers: Array[Zurd] = []
+	var body := mass.get_cloud_body() if mass else null
+	if body == null:
+		return chasers
+	var radius := CloudSky.get_cloud_radius(body)
+	for zurd in get_zurds():
+		if zurd.is_driven_off() or zurd.global_position.distance_to(body.global_position) > chase_radius:
+			continue
+		zurd.start_cloud_chase(mass, radius)
+		chasers.append(zurd)
+	return chasers
+
+
+## A cloud still rising sweeps up Zurds as it passes (plan 2026-12-12-cloud-chase-returns): every
+## [constant CHASE_PICKUP_INTERVAL], each Zurd that sees a rising cloud within [member chase_radius]
+## (in 3D, so one far overhead doesn't count) and [method Zurd.may_chase] it starts chasing it. Once
+## a cloud has arrived in its orbit it picks up no one.
+func _pick_up_chasers(delta: float) -> void:
+	_pickup_left -= delta
+	if _pickup_left > 0.0:
+		return
+	_pickup_left = CHASE_PICKUP_INTERVAL
+	var sky := get_tree().get_first_node_in_group(CloudSky.GROUP) as CloudSky
+	if sky == null:
+		return
+	var zurds: Array[Zurd] = []
+	for cloud in sky.clouds:
+		if not cloud.has_mass or not is_instance_valid(cloud.mass) or sky.get_rise(cloud) >= 1.0:
+			continue
+		var body := cloud.mass.get_cloud_body()
+		if body == null:
+			continue
+		if zurds.is_empty():
+			zurds = get_zurds()
+		for zurd in zurds:
+			if (zurd.global_position.distance_to(body.global_position) <= chase_radius
+					and zurd.can_see(body.global_position) and zurd.may_chase(cloud.mass)):
+				zurd.start_cloud_chase(cloud.mass, cloud.radius)
 
 
 ## The calm after a new cloud of [param parts] objects: none up to the smaller of
-## [member blast_calm_sizes], growing evenly to [member blast_calm_time] at the larger and beyond.
-func get_blast_calm_time(parts: int) -> float:
-	var smallest := float(blast_calm_sizes.x)
-	var biggest := float(blast_calm_sizes.y)
+## [member cloud_calm_sizes], growing evenly to [member cloud_calm_time] at the larger and beyond.
+func get_cloud_calm_time(parts: int) -> float:
+	var smallest := float(cloud_calm_sizes.x)
+	var biggest := float(cloud_calm_sizes.y)
 	if biggest <= smallest:
-		return blast_calm_time if parts >= blast_calm_sizes.x else 0.0
-	return blast_calm_time * clampf(inverse_lerp(smallest, biggest, float(parts)), 0.0, 1.0)
+		return cloud_calm_time if parts >= cloud_calm_sizes.x else 0.0
+	return cloud_calm_time * clampf(inverse_lerp(smallest, biggest, float(parts)), 0.0, 1.0)
 
 
-## During the calm, from [member grazer_return_delay] after the blast, one missing Grazer every
+## During the calm, from [member grazer_return_delay] after the cloud, one missing Grazer every
 ## [member grazer_return_interval] returns just out of view and joins the nearest pack.
 func _return_grazers(delta: float) -> void:
 	if not spawn_at_start or _packs.is_empty():
@@ -279,14 +316,14 @@ func _return_grazers(delta: float) -> void:
 	join_pack(grazer, nearest)
 
 
-## True during the calm after a cloud's blast. Not to be confused with [method is_world_calm]: the
+## True during the calm after a new cloud. Not to be confused with [method is_world_calm]: the
 ## Threat at 0 and no Zurd Hostile.
-func is_post_blast_calm() -> bool:
+func is_post_cloud_calm() -> bool:
 	return _calm_left > 0.0
 
 
-## Seconds left of the calm after a cloud's blast.
-func get_post_blast_calm_left() -> float:
+## Seconds left of the calm after a new cloud.
+func get_post_cloud_calm_left() -> float:
 	return maxf(_calm_left, 0.0)
 
 
@@ -343,7 +380,7 @@ func get_threat_factor() -> float:
 func rally_packmate(zurd: Zurd) -> Zurd:
 	var nearest: Zurd = null
 	for member in get_pack_members(zurd.pack_index):
-		if member == zurd or member.is_hostile or member.is_driven_off():
+		if member == zurd or member.is_hostile or member.is_driven_off() or member.is_chasing_cloud():
 			continue
 		if nearest == null or member.global_position.distance_to(zurd.global_position) < nearest.global_position.distance_to(zurd.global_position):
 			nearest = member
@@ -493,10 +530,10 @@ func _on_zurd_driven_off(_zurd: Node3D) -> void:
 	_provoke(threat.driven_off_score)
 
 
-## Adds [param amount] to the Threat: a provocation. Ignored during the calm after a cloud's blast,
+## Adds [param amount] to the Threat: a provocation. Ignored during the calm after a new cloud,
 ## which promises no new threats.
 func _provoke(amount: float) -> void:
-	if threat and not is_post_blast_calm():
+	if threat and not is_post_cloud_calm():
 		threat.add(amount)
 
 
@@ -559,12 +596,12 @@ func spawn_zurd(at: Vector3, role: ZurdRole = null) -> Zurd:
 	return zurd
 
 
-## The Zurds it directs: every Zurd but those a cloud's blast has thrown, which are on their way out.
+## The Zurds it directs: every Zurd in the world.
 func get_zurds() -> Array[Zurd]:
 	var zurds: Array[Zurd] = []
 	for node in get_tree().get_nodes_in_group(Zurd.GROUP):
 		var zurd := node as Zurd
-		if zurd and not zurd.is_queued_for_deletion() and not zurd.is_expelled():
+		if zurd and not zurd.is_queued_for_deletion():
 			zurds.append(zurd)
 	return zurds
 
@@ -736,11 +773,12 @@ func _try_steal(obj: RigidBody3D, ship: Node3D) -> void:
 		thief.steal_object(obj)
 
 
-## A new cloud: its blast knocks the Zurds near the ship away ([method cloud_blast]), with a calm
-## that grows with the cloud's size ([method get_blast_calm_time]).
+## A new cloud: the Zurds near it chase it ([method start_cloud_chase]), and the calm begins
+## ([method cloud_calm]), growing with the cloud's size ([method get_cloud_calm_time]).
 func _on_cloud_formed(mass: SculptureMass) -> void:
 	clouds_made += 1
-	cloud_blast(get_blast_calm_time(mass.get_part_count()) if mass else -1.0)
+	start_cloud_chase(mass)
+	cloud_calm(get_cloud_calm_time(mass.get_part_count()) if mass else -1.0)
 
 
 ## A claim counts while its Zurd is alive and still going after that target.
@@ -955,7 +993,7 @@ func _assign_shadow_bearings() -> void:
 
 
 ## The world's cast, brought up to its starting counts (plan 2026-11-24-gentle-cloud-blast): at the
-## start that is the whole cast; after a blast's calm, only the Zurds the blast took. The Grazer packs
+## start that is the whole cast; after a cloud's calm, only the Zurds missing by then. The Grazer packs
 ## are spread over the disc (made once; new Grazers join the packs with the fewest), the Shadows go to
 ## their spots by the ship. Returns the new Zurds.
 func _spawn_cast() -> Array[Zurd]:
@@ -1000,7 +1038,7 @@ func _spawn_cast() -> Array[Zurd]:
 
 ## Sets the difficulty this world runs at, at once: for the Threat Level, for every Zurd flying now and
 ## every one spawned from now on. A cast that wants more Grazers at the new level is topped up when
-## the next cloud blast's calm ends, out of view; it never shrinks. Any level waiting for the calm is
+## the next cloud's calm ends, out of view; it never shrinks. Any level waiting for the calm is
 ## dropped.
 func set_difficulty(settings: DifficultyLevel) -> void:
 	_pending_difficulty = null
@@ -1012,9 +1050,9 @@ func set_difficulty(settings: DifficultyLevel) -> void:
 			zurd.set_difficulty(settings)
 
 
-## Sets the difficulty once the cloud blast's calm is over (plan 2026-12-05-progression-mode: the
-## Zurds step up after the blast), or at once when there's no calm. Called as a cloud forms, it waits
-## for that cloud's own blast: the check comes at the end of the frame. The last level asked for wins.
+## Sets the difficulty once the calm after a cloud is over (plan 2026-12-05-progression-mode: the
+## Zurds step up after the calm), or at once when there's no calm. Called as a cloud forms, it waits
+## for that cloud's own calm: the check comes at the end of the frame. The last level asked for wins.
 func set_difficulty_after_calm(settings: DifficultyLevel) -> void:
 	_pending_difficulty = settings
 	_apply_pending_difficulty.call_deferred()
@@ -1026,7 +1064,7 @@ func get_pending_difficulty() -> DifficultyLevel:
 
 
 func _apply_pending_difficulty() -> void:
-	if _pending_difficulty and not is_post_blast_calm():
+	if _pending_difficulty and not is_post_cloud_calm():
 		set_difficulty(_pending_difficulty)
 
 

@@ -63,7 +63,8 @@ func test_a_calm_zurd_with_food_shows_eating_until_anger_takes_over() -> void:
 
 func test_a_stunned_zurd_flashes() -> void:
 	var zurd := _spawn()
-	zurd.knock_away(zurd.global_position + Vector3.RIGHT)
+	zurd.drive_off_swats = 5
+	zurd.take_swat(Vector3.RIGHT * 10.0)
 	var alphas: Array[float] = []
 	for i in 12:
 		await wait_physics(2)
@@ -75,7 +76,7 @@ func test_a_stunned_zurd_flashes() -> void:
 	check(alphas.max() - alphas.min() > 0.2, "and it flashes")
 
 
-func test_a_driven_off_or_blasted_zurd_is_grey() -> void:
+func test_a_driven_off_zurd_is_grey() -> void:
 	var zurd := _spawn()
 	zurd.temperament.boldness = 0.0
 	zurd.drive_off_swats = 1
@@ -83,10 +84,6 @@ func test_a_driven_off_or_blasted_zurd_is_grey() -> void:
 	check(zurd.is_driven_off(), "set-up: one swat drives it off")
 	await wait_until(func() -> bool: return zurd._throw_left <= 0.0, 5.0)
 	check_equal(zurd.get_look_color(), zurd.driven_off_color, "driven off is grey")
-	var blasted := _spawn()
-	blasted.expel(blasted.global_position + Vector3.RIGHT)
-	await wait_until(func() -> bool: return blasted._expel_knock_left <= 0.0, 5.0)
-	check_equal(blasted.get_look_color(), blasted.driven_off_color, "drifting after a blast is grey")
 
 
 func test_the_dashboard_rail_pulses_red_during_a_lockout() -> void:

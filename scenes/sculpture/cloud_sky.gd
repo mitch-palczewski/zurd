@@ -27,6 +27,8 @@ const PUFF_TABLE_META := &"cloud_puff_table"
 ## On the way up, the climb lags the glide outward by this power, so the path is an arc: out
 ## first, then up.
 const CLIMB_LAG := 1.6
+## The group the world's cloud sky is in, for the Zurd director to find the rising clouds.
+const GROUP := &"cloud_sky"
 ## Slowest push, as a share of [member push_speed], so even clouds that barely touch part.
 const MIN_PUSH := 0.25
 ## The tumble's axis turns once every this many tumbles, so the tumble wanders in any direction.
@@ -153,6 +155,7 @@ class SkyCloud:
 
 
 func _ready() -> void:
+	add_to_group(GROUP)
 	_rng.randomize()
 	EventBus.cloud_formed.connect(_on_cloud_formed)
 

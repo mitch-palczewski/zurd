@@ -351,13 +351,20 @@ Each Zurd rolls a few traits within its role's ranges:
 Zurds grow as they eat and **stay big forever**, up to a cap (*proposed:* 4–5× their starting size).
 A bigger Zurd is **a little slower** and **takes more swats** to drive off.
 
-### 12.5 The cloud chase (2.1; replaced by the cloud blast, 12.9)
+### 12.5 The cloud chase (2.1; back since 2026-12-12)
 
-- **Who joins:** every Zurd that can see the new cloud (decided 2026-11-17).
+- **Who joins:** every Zurd within 300 m of the new cloud (`chase_radius`), seen or not, of every role,
+  except driven-off ones (decided 2026-12-12; until then, every Zurd that could see it, decided
+  2026-11-17). A Zurd latched onto the ship lets go. While the cloud rises (about 40 s), it also
+  sweeps up every Zurd that sees it within 300 m as it passes, and a Zurd that gave up on it may
+  join again after a 10 s rest (decided 2026-12-12).
 - **Hostile Zurds drop their hostility:** they stop what they're doing, their anger falls, and
   they join the chase.
 
-- When a cloud forms, Zurds that see it race up after it, snap at it and bounce off comically.
+- When a cloud forms, the Zurds near it race up after it, bite right into it (mouth 1.5 m into one
+  of its objects, decided 2026-12-12) with a snap (a squash-and-stretch of the body, a placeholder
+  for a jaw) and bounce off comically, tumbling on a random axis, for 14–18 s (rolled per Zurd and
+  per chase, decided 2026-12-12).
 - After a few seconds they give up and scatter back to their homes, which spreads them out again.
 - This answers the Cloud-Formation Design Doc's question of how the Zurds react to a new cloud.
 
@@ -453,7 +460,8 @@ all tunable:
 
 Before the EK test branch (`tinker/pursuit-zurds`) was merged into `main`, what it had left behind
 was cut (`claude/plans/archive/2026-12-01-pre-merge-prune-plan.md`). The branch's own additions (the Threat
-Level, Pursuit Zurds, ship attacks, the cloud blast, grazing, detaching) are described in CLAUDE.md
+Level, Pursuit Zurds, ship attacks, the cloud blast (since replaced by the chase again), grazing,
+detaching) are described in CLAUDE.md
 and its plans.
 - **Greed** (12.3) is gone. Calm Zurds graze every object that has been loose for 20 s, so a calm
   appetite no longer varies from Zurd to Zurd.
@@ -465,9 +473,8 @@ and its plans.
   stays: Grazers count sculptures in view as mess, and Hostile Grazers, Shadows and Pursuit Zurds eat
   sculptures. What goes: the only anger at a sculpture *growing* past the limit, so building one big
   sculpture is a little safer.
-- **The cloud chase** (12.5) is gone. The branch's cloud blast replaced it: a new cloud knocks the
-  Zurds near the ship away and gives the players a calm, so the chase only ran in tests that turned
-  the blast off.
+- **The cloud chase** (12.5) was gone from here until 2026-12-12, when it came back in place of the
+  branch's cloud blast (plan `2026-12-12-cloud-chase-returns`). The blast's calm and Threat cut stay.
 - **The anger bars** (12.8) are gone. Since the branch a Zurd's colour shows its anger (plan
   `2026-11-25-zurd-colour-only`), and the bars were already switched off.
 - **Dodging** (a branch feature, plan `2026-11-28-tougher-zurds-variants`) was cut: a bold Zurd
@@ -488,5 +495,5 @@ changes nothing.** Peaceful Zurds gain no anger and never turn Hostile, so there
 still graze and can be swatted. Easy and Hard scale anger, the Threat score, the Grazer count, Hostile
 hunting and bite speed and the swats that drive a bold Zurd off (Easy ×0.6 anger, ×0.5 Threat, top
 level 3, 9 Grazers, ×0.85 speed, one swat fewer; Hard ×1.4 anger, ×1.5 Threat, one more Pursuit Zurd
-per level, 15 Grazers, ×1.15 speed, one swat more). Shadows, the neighbour pack, the cloud blast and
-its calm are the same at every level. The values live in `data/difficulty/` and are starting points.
+per level, 15 Grazers, ×1.15 speed, one swat more). Shadows, the neighbour pack, the cloud chase and
+the calm after it are the same at every level. The values live in `data/difficulty/` and are starting points.

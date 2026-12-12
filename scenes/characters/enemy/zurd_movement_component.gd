@@ -3,7 +3,7 @@ extends Node
 
 ## Moves a Zurd (Zurd Core Design Doc §5, §6, §12): wandering around a point, hunting a target,
 ## holding its mouth on what it eats, hovering while it nibbles, the knock-back of a stun, retreating
-## from the ship, and flying to a point (a swoop back into view, a ship attack). Between targets it
+## from the ship, and flying to a point (a swoop back into view, a ship attack, the cloud chase). Between targets it
 ## keeps clear of the terrain (a height field, so climbing is enough), out of other Zurds' bubbles and
 ## out of the space around the ship (§12.7), and it knocks around the objects it bumps into.
 
@@ -151,7 +151,7 @@ func process_hunt(actor: CharacterBody3D, target: Node3D, delta: float, speed: f
 
 
 ## Flies straight at [param point] at [param speed], keeping clear of the terrain (a Shadow swooping
-## back, a ship attack). [param carry] is how fast the point itself moves; the speed is on top of it.
+## back, a ship attack, the cloud chase). [param carry] is how fast the point itself moves; the speed is on top of it.
 func process_fly_to(actor: CharacterBody3D, point: Vector3, speed: float, delta: float, carry: Vector3 = Vector3.ZERO) -> void:
 	_has_wander_target = false
 	_steer_with_carry(actor, actor.global_position.direction_to(point) * speed, carry, hunting_turn_speed, delta)
@@ -169,10 +169,11 @@ func process_eating(actor: CharacterBody3D, target: Node3D, mouth_position: Vect
 	_process_bobbing(actor, delta)
 
 
-## Drifts with the knock-back of a stun, easing to a stop.
-func process_stunned(actor: CharacterBody3D, delta: float) -> void:
+## Drifts with the knock-back of a stun, easing to a stop, or to [param carry] when what it was
+## knocked off is moving (a bounce off a rising cloud).
+func process_stunned(actor: CharacterBody3D, delta: float, carry: Vector3 = Vector3.ZERO) -> void:
 	_has_wander_target = false
-	actor.velocity = actor.velocity.lerp(Vector3.ZERO, _get_exp_decay_weight(stun_slowdown, delta))
+	actor.velocity = actor.velocity.lerp(carry, _get_exp_decay_weight(stun_slowdown, delta))
 	_move(actor, delta)
 	_process_bobbing(actor, delta)
 

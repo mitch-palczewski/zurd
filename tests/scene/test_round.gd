@@ -39,8 +39,8 @@ func test_progression_starts_small_and_peaceful() -> void:
 
 func test_a_cloud_steps_the_size_and_the_zurds_up_at_once() -> void:
 	await _setup()
-	# Far beyond the blast's reach, so it stays to take the new level.
-	var zurd := director.spawn_zurd(ship.global_position + Vector3(director.blast_radius + 300.0, 0.0, 0.0))
+	# Far from the new cloud, so it doesn't chase it.
+	var zurd := director.spawn_zurd(ship.global_position + Vector3(director.chase_radius + 300.0, 0.0, 0.0))
 	check(zurd.difficulty == Difficulty.settings_for(Difficulty.PEACEFUL), "set-up: a Peaceful Zurd")
 	manager.form_cloud_near(ship.global_position, ship.global_position + Vector3(0.0, 0.0, -40.0))
 	await wait_frames(2)

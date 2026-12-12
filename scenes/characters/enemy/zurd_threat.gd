@@ -56,7 +56,7 @@ func add(amount: float) -> void:
 		_below = 0.0
 
 
-## Keeps [param keep] of the score (a cloud's blast keeps half, plan
+## Keeps [param keep] of the score (a new cloud keeps half, plan
 ## 2026-12-06-fluid-zurd-progression), and the level drops to match at once, with no hold.
 func cut(keep: float) -> void:
 	score = clampf(score * keep, 0.0, max_score)

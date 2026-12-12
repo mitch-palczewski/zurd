@@ -27,8 +27,9 @@ into `main`. If you played before, this is what changed:
   sends Pursuit Zurds, hostile reinforcements that arrive out of view, and makes every Hostile
   Zurd tougher: faster, stealing launches, latching onto or charging the ship, harder to drive
   off, and sometimes coming back with a grudge.
-- **Cloud blast:** a new cloud knocks the Zurds near the ship away and gives you a 30 s calm,
-  while the whole world pulses super-saturated. It replaces the cloud chase.
+- **Cloud chase:** the Zurds near a new cloud chase it for 14–18 s each, snapping at it and bouncing off
+  tumbling, while the whole world pulses super-saturated and the Threat eases for a calm that
+  grows with the cloud's size (up to 30 s). It replaced the cloud blast on 2026-12-12.
 - **The world cleans itself up:** calm Zurds graze any object left loose for 20 s, and a sculpture
   nobody has touched for 30 s slowly sheds objects.
 - **A Zurd's colour shows what it's doing** (see Zurds below), in place of role tints and anger
@@ -146,7 +147,7 @@ instancing a scene. This project registers six (in `project.godot`):
 
 | Name | Script | Responsibility |
 |---|---|---|
-| `EventBus` | `scripts/autoload/event_bus.gd` | Central signal bus. Signals: `spawn_requested(Node3D)`, `object_eaten(actor, obj, mass)`, lidar/input `swat_requested(uv)` and `pointer_moved(uv)`, the sculpture-mass events `object_hit`, `object_fused`, `masses_merged`, `objects_broken_off`, `cloud_progress_changed`, `cloud_formed`, `launched_object_joined`, `object_joined`, `sculpture_target_hit`, the launch station's `launch_selection_changed`, and the Zurd events (`object_launched`, `zurd_state_changed`, `zurd_stunned`, `zurd_driven_off`, `threat_level_changed`, `cloud_blast`, …). |
+| `EventBus` | `scripts/autoload/event_bus.gd` | Central signal bus. Signals: `spawn_requested(Node3D)`, `object_eaten(actor, obj, mass)`, lidar/input `swat_requested(uv)` and `pointer_moved(uv)`, the sculpture-mass events `object_hit`, `object_fused`, `masses_merged`, `objects_broken_off`, `cloud_progress_changed`, `cloud_formed`, `launched_object_joined`, `object_joined`, `sculpture_target_hit`, the launch station's `launch_selection_changed`, and the Zurd events (`object_launched`, `zurd_state_changed`, `zurd_stunned`, `zurd_driven_off`, `threat_level_changed`, …). |
 | `SceneChanger` | `scripts/autoload/scene_changer.gd` | Synchronous and threaded/async scene loading + transitions. A failed async load fires `load_failed`, so the loading screen closes and the menu works again. |
 | `ObjectTracker` | `scripts/autoload/object_tracker.gd` | Tracks every Zurd target — loose launched `RigidBody3D`s **and** fused `MassPiece`s — and auto-cleans freed ones. API: `register_object`/`unregister_object`, `is_trackable`, `get_random_object`, `get_closest_object`, `get_loose_age` (how long a loose object has been loose), and an `object_registered` signal. |
 | `Controllers` | `scripts/autoload/controllers.gd` | Gives each connected controller a `ControllerProfile` (Standard gamepad, Arcade kit, or Off) and binds its buttons and axes to that controller only. Remembers choices and learned layouts in `user://controller_config.json`. API: `get_devices`, `set_profile`, `save_learned_profile`, `reset_profile`, and a `devices_changed` signal. |
@@ -331,8 +332,8 @@ through profiles.
   harder to drive off). Swats depend on boldness: a timid Zurd flees after one, a bolder one takes
   2–4 (more with the Threat and as it grows), each stunning it. A launched object that hits a Zurd
   is caught and eaten, which calms it. Zurds **grow** with every part they eat and slow down as
-  they get bigger. When a cloud forms, its **blast** knocks the Zurds near the ship away and gives
-  the players a 30 s calm. A Zurd's **colour** shows what it's doing: none while calm, orange to
+  they get bigger. When a cloud forms, the Zurds near it **chase** it, snapping at it and bouncing
+  off, and the players get a calm (up to 30 s). A Zurd's **colour** shows what it's doing: none while calm, orange to
   red as anger builds, purple while eating, red Hostile, pulsing red latched onto the ship, white
   flashes when stunned, grey driven off. The **`ZurdDirector`** (in `GameSystems`) spawns the cast,
   runs the packs and the Threat Level, and keeps one Zurd per target. `Zurd` (`class_name Zurd`, a
@@ -418,7 +419,7 @@ New contributors hit these — they are known and not yet fixed:
 
 1. **Lidar touches don't reach gameplay yet** (see Lidar input above). Use the mouse to swat.
 2. **Zurds are at iteration 2.1 plus the EK build.** Roles, anger, packs, growth, the Threat
-   Level, Pursuit Zurds, ship attacks and the cloud blast work, but there are still two states,
+   Level, Pursuit Zurds, ship attacks and the cloud chase work, but there are still two states,
    no killing, placeholder looks and no sounds. Their numbers are starting points to tune at
    playtests (the role resources and the director's Inspector). Rounds ramp the difficulty up as
    clouds are made (Progression); other objectives don't exist yet.
