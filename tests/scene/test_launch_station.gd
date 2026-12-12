@@ -303,7 +303,6 @@ func test_a_swat_that_cannot_fire_costs_nothing() -> void:
 func test_a_lockout_slows_swatting_but_doesnt_stop_it() -> void:
 	var stamina := ship.stamina
 	stamina.recover_rate = 0.0
-	stamina.exhausted_recover_rate = 0.0
 	while stamina.spend():
 		pass
 	check(stamina.is_exhausted, "set-up: the ship is locked out")
