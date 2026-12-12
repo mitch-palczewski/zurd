@@ -20,6 +20,9 @@ extends CharacterBody3D
 ## cloud's blast knocks it away from the ship ([method expel], [method knock_away]).
 
 const GROUP := &"zurds"
+## How many spots latched Zurds have around the middle of the view: the edges and corners
+## ([method get_latch_spot]).
+const LATCH_EDGE_SPOTS := 8
 ## Seconds between checks of the ground under a Shadow or Pursuit Zurd's spot.
 const CRUISE_GROUND_CHECK := 0.5
 

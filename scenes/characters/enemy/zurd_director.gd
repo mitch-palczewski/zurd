@@ -812,16 +812,28 @@ func get_ship_attacker_count() -> int:
 	return count
 
 
-## Notes that [param zurd] has latched onto the ship (plan 2026-12-12-latch-view). It takes the lowest
-## free slot: 0, the middle of the view, if it's free, else an edge. It keeps that slot until it lets go:
-## nobody moves into a slot another leaves, so a middle Zurd swatted off leaves the view clear.
+## Notes that [param zurd] has latched onto the ship (plan 2026-12-12-latch-view). It takes slot 0, the
+## middle of the view, if it's free, else a free edge or corner spot at random
+## ([constant Zurd.LATCH_EDGE_SPOTS] of them). It keeps that slot until it lets go: nobody moves into a
+## slot another leaves, so a middle Zurd swatted off leaves the view clear.
 func on_latched(zurd: Zurd) -> void:
 	_drop_stale_latches()
 	if _latch_slots.has(zurd):
 		return
+	var taken := _latch_slots.values()
 	var slot := 0
-	while _latch_slots.values().has(slot):
-		slot += 1
+	if taken.has(0):
+		var free: Array[int] = []
+		for spot in range(1, Zurd.LATCH_EDGE_SPOTS + 1):
+			if not taken.has(spot):
+				free.append(spot)
+		if free.is_empty():
+			# Every spot is taken: past the last, the spots are used again.
+			slot = Zurd.LATCH_EDGE_SPOTS + 1
+			while taken.has(slot):
+				slot += 1
+		else:
+			slot = free[_rng.randi_range(0, free.size() - 1)]
 	_latch_slots[zurd] = slot
 
 

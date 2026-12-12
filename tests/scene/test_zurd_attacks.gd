@@ -143,8 +143,9 @@ func test_the_swat_ahead_knocks_the_middle_zurd_off_with_a_swat() -> void:
 	check(not first.is_latched(), "the swat straight ahead knocks the middle Zurd off")
 	check_equal(first.swats, swats + 1, "and it takes a swat")
 	check(second.is_latched(), "an edge Zurd stays on")
+	var edge_slot := second.get_latch_slot()
 	await wait_seconds(second.latch_settle_time + 0.2)
-	check_equal(second.get_latch_slot(), 1, "and stays at its edge: the middle is left clear")
+	check_equal(second.get_latch_slot(), edge_slot, "and stays at its edge: the middle is left clear")
 	check(Zurd.get_middle_latched(get_tree()) == null, "nobody holds the middle")
 	var edge_swats := second.swats
 	EventBus.swat_requested.emit(ButtonSwatInput.VIEW_CENTER)
@@ -224,7 +225,7 @@ func test_the_first_latched_zurd_covers_the_middle_of_the_view() -> void:
 	check_near(camera.unproject_position(zurd.global_position) / size, Vector2(0.5, 0.5), 0.02, "and stays there as the ship moves and turns")
 
 
-func test_later_zurds_sit_at_the_edges_and_keep_their_spots() -> void:
+func test_later_zurds_sit_at_random_edge_spots_and_keep_them() -> void:
 	await _setup()
 	_set_threat(5)
 	ship.stamina.recover_rate = 1000.0
@@ -240,18 +241,29 @@ func test_later_zurds_sit_at_the_edges_and_keep_their_spots() -> void:
 	second._dodges_to_shake = 3
 	second.latch_jitter = Vector2.ZERO
 	await wait_seconds(second.latch_settle_time + 0.2)
-	check_equal(second.get_latch_slot(), 1, "the second takes an edge")
+	var slot := second.get_latch_slot()
+	check(slot >= 1 and slot <= Zurd.LATCH_EDGE_SPOTS, "the second takes an edge or corner spot (%d)" % slot)
 	var camera := ship.camera
 	var size := camera.get_viewport().get_visible_rect().size
 	var at := camera.unproject_position(second.global_position) / size
-	check(absf(at.x) < 0.03 and absf(at.y - 0.5) < 0.03, "its middle on the left edge of the view, so half of it shows (%.2f, %.2f)" % [at.x, at.y])
+	check(_on_border(at), "its middle on the view's border, so part of it shows (%.2f, %.2f)" % [at.x, at.y])
+	var seen := {}
+	for i in 30:
+		director.on_unlatched(second)
+		director.on_latched(second)
+		seen[director.get_latch_slot(second)] = true
+	check(seen.size() > 2 and seen.keys().all(func(s: int) -> bool: return s >= 1 and s <= Zurd.LATCH_EDGE_SPOTS), "which spot it takes is random: %s" % [seen.keys()])
+	director.on_unlatched(second)
+	director.on_latched(second)
+	slot = director.get_latch_slot(second)
+	await wait_seconds(second.latch_settle_time + 0.2)
+	at = camera.unproject_position(second.global_position) / size
 	ship.flight_controller.dodge(1.0)
 	await wait_physics(2)
 	check(not first.is_latched(), "set-up: the first is shaken off")
 	await wait_seconds(second.latch_settle_time + 0.2)
-	check_equal(second.get_latch_slot(), 1, "the second keeps its edge: nobody moves into the middle")
-	at = camera.unproject_position(second.global_position) / size
-	check(absf(at.x) < 0.03 and absf(at.y - 0.5) < 0.03, "and stays on the left edge (%.2f, %.2f)" % [at.x, at.y])
+	check_equal(second.get_latch_slot(), slot, "the second keeps its spot: nobody moves into the middle")
+	check(camera.unproject_position(second.global_position).distance_to(at * size) / size.y < 0.03, "and stays where it was")
 
 
 func test_it_takes_one_to_three_dodges_to_shake_a_latched_zurd_off_with_a_swat() -> void:
@@ -581,3 +593,8 @@ func _setup() -> void:
 	ship.global_position = Vector3(0.0, 100.0, 0.0)
 	director.start_threat()
 	await wait_physics(1)
+
+
+## True when [param at] (a point on screen, 0 to 1 across) is on the view's border.
+func _on_border(at: Vector2) -> bool:
+	return absf(at.x) < 0.03 or absf(at.x - 1.0) < 0.03 or absf(at.y) < 0.03 or absf(at.y - 1.0) < 0.03

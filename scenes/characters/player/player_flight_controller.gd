@@ -102,10 +102,10 @@ const DASH_BLUR_SHADER := preload("res://assets/shaders/dash_blur.gdshader")
 ## exhausted ship can't dodge.
 @export var dodge_tap_window: float = 0.3
 ## How far a dodge carries the ship sideways, on top of any strafe.
-@export var dodge_distance: float = 45.0
+@export var dodge_distance: float = 63.0
 ## How far a dodge carries the ship up or down, on top of any rise or sink. It stops at the altitude
 ## ceiling and the ground clearance.
-@export var vertical_dodge_distance: float = 25.0
+@export var vertical_dodge_distance: float = 35.0
 ## How far the cockpit interior's nose tilts into a vertical dodge: up dodging up, down dodging down.
 @export_range(0.0, 45.0, 0.1, "degrees") var vertical_dodge_tilt_degrees: float = 12.0
 ## How much further the camera pitches during a vertical dodge, on top of its rise and sink pitch.

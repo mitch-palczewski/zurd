@@ -27,6 +27,8 @@ The user asked for two changes after playing it:
 
 5. **Shake-offs and more spots** (asked later the same day): a latched Zurd takes 1–3 dodges (`shake_off_dodges`). Each new latcher picks, within that range, a count the fewest other latched Zurds have left (`_roll_dodges_to_shake`), so they tend to come off one dodge at a time. There are now eight spots around the middle: left, right, the top corners, top, bottom, the bottom corners. `max_ship_attackers` goes from 5 to 9 to fill them. Tests: `test_latched_zurds_tend_to_need_different_dodge_counts`, `test_latched_zurds_have_spots_on_every_edge_and_corner`; the 2–3 test is now `..._one_to_three_...`.
 
+6. **Random spots and longer dodges** (asked later the same day): the middle still goes to the first Zurd when it's free, but a later Zurd takes a random free spot of the eight around it (`ZurdDirector.on_latched`, `Zurd.LATCH_EDGE_SPOTS`), not the next one in order. Dodges go 40% further: `dodge_distance` 45 to 63 m, `vertical_dodge_distance` 25 to 35 m. Test: `test_later_zurds_sit_at_random_edge_spots_and_keep_them`.
+
 Tests (`tests/scene/test_zurd_attacks.gd`):
 - `test_the_swat_ahead_knocks_the_middle_zurd_off_with_a_swat`
 - `test_no_launching_while_a_zurd_is_latched_on`
