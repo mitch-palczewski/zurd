@@ -174,6 +174,14 @@ class GrazerPack:
 ## the middle of the view and eight around it (edges and corners).
 @export var max_ship_attackers: int = 9
 
+@export_group("Dispatch rewards")
+## Every this many Zurds dispatched (their last swat), the ship's stamina meter holds
+## [member dispatch_reward_stamina] more (plan 2026-12-12-dispatch-stamina-reward), up to
+## [member dispatch_reward_until] dispatched.
+@export var dispatch_reward_every: int = 10
+@export var dispatch_reward_stamina: float = 10.0
+@export var dispatch_reward_until: int = 50
+
 @export_group("Testing")
 ## Shows the testing HUD (the Zurds nearest the ship and their anger), for playtests.
 @export var show_testing_hud: bool = true
@@ -194,6 +202,8 @@ var _packs: Array[GrazerPack] = []
 var _sniff_timer: float = 0.0
 ## Clouds formed in this world so far, for the testing HUD.
 var clouds_made: int = 0
+## Zurds dispatched in this world so far (every role), for the stamina rewards and the testing HUD.
+var zurds_dispatched: int = 0
 ## The Threat Level; null until [method start_threat].
 var threat: ZurdThreat
 var _reported_threat: int = 0
@@ -322,6 +332,7 @@ func calm_hostiles() -> void:
 ## due after [member respawn_delay]. Pursuit Zurds aren't replaced: the Threat's waves send them, and
 ## none comes for [member pursuit_dispatch_wait].
 func _on_zurd_dispatched(zurd: Node3D) -> void:
+	_count_dispatch()
 	if threat:
 		_provoke(threat.dispatch_score)
 	var dispatched := zurd as Zurd
@@ -332,6 +343,25 @@ func _on_zurd_dispatched(zurd: Node3D) -> void:
 		return
 	if dispatched.role.home == ZurdRole.Home.SHIP or dispatched.role.home == ZurdRole.Home.PACK:
 		_respawns.append({"role": dispatched.role, "left": respawn_delay})
+
+
+## Counts a dispatched Zurd. Every [member dispatch_reward_every], up to
+## [member dispatch_reward_until], the ship's stamina meter grows by [member dispatch_reward_stamina].
+func _count_dispatch() -> void:
+	zurds_dispatched += 1
+	var every := maxi(dispatch_reward_every, 1)
+	if zurds_dispatched % every != 0 or zurds_dispatched > dispatch_reward_until:
+		return
+	var ship := _get_ship() as PlayerShip
+	if ship and ship.stamina:
+		ship.stamina.max_stamina += dispatch_reward_stamina
+
+
+## The dispatch count the next stamina reward comes at, or -1 once every reward is won.
+func get_next_dispatch_reward() -> int:
+	var every := maxi(dispatch_reward_every, 1)
+	var next := zurds_dispatched - zurds_dispatched % every + every
+	return next if next <= dispatch_reward_until else -1
 
 
 ## How many replacements of [param role] are on their way (all of them when null).

@@ -135,6 +135,28 @@ func test_new_packs_start_out_of_view_when_the_packs_get_crowded() -> void:
 	check(Vector2(center.x - director.grazing_center.x, center.z - director.grazing_center.y).length() <= director.grazing_radius + 0.01, "on the grazing disc")
 
 
+func test_every_ten_dispatched_grow_the_stamina_meter_up_to_fifty() -> void:
+	director.respawn_delay = 1000.0
+	var stamina := ship.stamina
+	var base := stamina.max_stamina
+	var every := director.dispatch_reward_every
+	var rewards := director.dispatch_reward_until / every
+	var zurd := director.spawn_zurd(ship.global_position + Vector3(0.0, 0.0, 600.0), director.grazer_role)
+	check_equal(director.zurds_dispatched, 0, "none dispatched at the start")
+	check_equal(director.get_next_dispatch_reward(), every, "the first reward comes at dispatch_reward_every")
+	for i in every - 1:
+		EventBus.zurd_dispatched.emit(zurd)
+	check_equal(director.zurds_dispatched, every - 1, "each dispatch counts (the testing HUD shows it)")
+	check_equal(stamina.max_stamina, base, "no reward before the count is reached")
+	EventBus.zurd_dispatched.emit(zurd)
+	check_equal(stamina.max_stamina, base + director.dispatch_reward_stamina, "reaching it grows the meter")
+	check_equal(director.get_next_dispatch_reward(), every * 2, "and the next reward is one step on")
+	for i in director.dispatch_reward_until + every * 2 - every:
+		EventBus.zurd_dispatched.emit(zurd)
+	check_equal(stamina.max_stamina, base + director.dispatch_reward_stamina * rewards, "rewards stop at dispatch_reward_until")
+	check_equal(director.get_next_dispatch_reward(), -1, "with none left to win")
+
+
 func _grazer_in(index: int) -> Zurd:
 	var zurd := director.spawn_zurd(director.get_pack_center(index), director.grazer_role)
 	director.join_pack(zurd, index)

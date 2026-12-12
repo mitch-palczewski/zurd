@@ -56,6 +56,7 @@ func _process(_delta: float) -> void:
 			_director.get_threat_level(), ZurdThreat.MAX_LEVEL, roundi(_director.get_threat_score()),
 			_director.get_pursuit_zurds().size(), _director.get_pursuit_cap()],
 		_stamina_line(ship as PlayerShip),
+		_dispatch_line(),
 		"nearby anger  %s %.2f" % [_bar(nearby), nearby],
 		"hostile  %d of %d" % [hostile, zurds.size()],
 		"cast  %d/%d%s" % [cast, _director.get_cast_count(), respawn_note],
@@ -79,6 +80,15 @@ func _stamina_line(ship: PlayerShip) -> String:
 	return "stamina  %s %d/%d%s" % [
 		_bar(stamina.display_value / stamina.max_stamina), floori(stamina.display_value), roundi(stamina.max_stamina),
 		"   EXHAUSTED" if stamina.is_exhausted else ""]
+
+
+## Zurds dispatched, and the count the next stamina reward comes at (plan
+## 2026-12-12-dispatch-stamina-reward).
+func _dispatch_line() -> String:
+	var next := _director.get_next_dispatch_reward()
+	if next < 0:
+		return "dispatched  %d   stamina rewards all won" % _director.zurds_dispatched
+	return "dispatched  %d/%d   then stamina +%d" % [_director.zurds_dispatched, next, roundi(_director.dispatch_reward_stamina)]
 
 
 func _bar(value: float) -> String:
