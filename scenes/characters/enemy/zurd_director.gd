@@ -170,9 +170,9 @@ class GrazerPack:
 ## Blend 1). The chance is the Threat factor.
 @export var steal_reach: float = 150.0
 ## At most this many Zurds attacking the ship at once, latched or charging, counting those on their way
-## (plan 2026-11-28-final-thieves-duelists). 5 since plan 2026-12-12-latch-view: one latched Zurd over
-## the middle of the view and four at its edges.
-@export var max_ship_attackers: int = 5
+## (plan 2026-11-28-final-thieves-duelists). 9 since plan 2026-12-12-latch-view: one latched Zurd over
+## the middle of the view and eight around it (edges and corners).
+@export var max_ship_attackers: int = 9
 
 @export_group("Testing")
 ## Shows the testing HUD (the Zurds nearest the ship and their anger), for playtests.

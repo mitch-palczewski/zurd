@@ -117,8 +117,9 @@ const CRUISE_GROUND_CHECK := 0.5
 ## How fast it pushes off when it lets go (m/s).
 @export var let_go_speed: float = 30.0
 ## How many dodges it takes to shake it off once latched: rolled in this range (inclusive) each time it
-## latches on (plan 2026-12-12-dash). Shaken off, it takes a swat. A dash throws it off at once.
-@export var shake_off_dodges: Vector2i = Vector2i(2, 3)
+## latches on (plan 2026-12-12-dash), favouring counts other latched Zurds don't have left. Shaken off,
+## it takes a swat. A dash throws it off at once.
+@export var shake_off_dodges: Vector2i = Vector2i(1, 3)
 ## Pulses per second of its red while latched.
 @export var latch_pulse_rate: float = 3.0
 
@@ -841,7 +842,33 @@ func _latch(ship: PlayerShip) -> void:
 	velocity = Vector3.ZERO
 	_latch_dodge_base = ship.flight_controller.dodge_count
 	_latch_dash_base = ship.flight_controller.dash_count
-	_dodges_to_shake = randi_range(shake_off_dodges.x, maxi(shake_off_dodges.x, shake_off_dodges.y))
+	_dodges_to_shake = _roll_dodges_to_shake(ship)
+
+
+## How many dodges will shake it off, from [member shake_off_dodges]. Among the counts in that range it
+## picks one that the fewest other latched Zurds have left, so they tend to fall off one dodge at a time
+## rather than all at once.
+func _roll_dodges_to_shake(ship: PlayerShip) -> int:
+	var low := shake_off_dodges.x
+	var high := maxi(low, shake_off_dodges.y)
+	var dodges := ship.flight_controller.dodge_count
+	var taken := {}
+	for node in get_tree().get_nodes_in_group(GROUP):
+		var other := node as Zurd
+		if other == null or other == self or not other.is_latched():
+			continue
+		var left := other._dodges_to_shake - (dodges - other._latch_dodge_base)
+		taken[left] = int(taken.get(left, 0)) + 1
+	var fewest := -1
+	var picks: Array[int] = []
+	for count in range(low, high + 1):
+		var used := int(taken.get(count, 0))
+		if fewest < 0 or used < fewest:
+			fewest = used
+			picks = [count]
+		elif used == fewest:
+			picks.append(count)
+	return picks.pick_random()
 
 
 ## Latched: it rides along at its place in the players' view ([method _ride_in_view]), fills the
@@ -897,9 +924,9 @@ func _ride_in_view(ship: PlayerShip, delta: float) -> void:
 
 
 ## Where a latched Zurd in [param slot] sits, in [param camera]'s space: slot 0 straight ahead, close
-## enough that its head covers [member latch_cover] of the view's height; slots 1 to 4 as far ahead,
-## their middles on the left, right, top and bottom edges of the view, so half of each shows. Past 4 the
-## edges are used again.
+## enough that its head covers [member latch_cover] of the view's height; slots 1 to 8 as far ahead,
+## their middles on the view's edges and corners (left, right, the top corners, top, bottom, the bottom
+## corners), so part of each shows. Past 8 the spots are used again.
 func get_latch_spot(camera: Camera3D, slot: int) -> Vector3:
 	var half_tan := tan(deg_to_rad(camera.fov) * 0.5)
 	var distance := get_body_radius() / (maxf(latch_cover, 0.01) * half_tan)
@@ -909,7 +936,13 @@ func get_latch_spot(camera: Camera3D, slot: int) -> Vector3:
 		return Vector3(shift.x, shift.y, -distance)
 	var viewport_size := camera.get_viewport().get_visible_rect().size
 	var aspect := viewport_size.x / maxf(viewport_size.y, 1.0)
-	var edges := [Vector2(-aspect, 0.0), Vector2(aspect, 0.0), Vector2(0.0, 1.0), Vector2(0.0, -1.0)]
+	# Left and right first, then the top corners, top, bottom and the bottom corners.
+	var edges := [
+		Vector2(-aspect, 0.0), Vector2(aspect, 0.0),
+		Vector2(-aspect, 1.0), Vector2(aspect, 1.0),
+		Vector2(0.0, 1.0), Vector2(0.0, -1.0),
+		Vector2(-aspect, -1.0), Vector2(aspect, -1.0),
+	]
 	var edge: Vector2 = edges[(slot - 1) % edges.size()]
 	var outward := edge.normalized()
 	var along := Vector2(-outward.y, outward.x)

@@ -254,7 +254,7 @@ func test_later_zurds_sit_at_the_edges_and_keep_their_spots() -> void:
 	check(absf(at.x) < 0.03 and absf(at.y - 0.5) < 0.03, "and stays on the left edge (%.2f, %.2f)" % [at.x, at.y])
 
 
-func test_it_takes_two_or_three_dodges_to_shake_a_latched_zurd_off_with_a_swat() -> void:
+func test_it_takes_one_to_three_dodges_to_shake_a_latched_zurd_off_with_a_swat() -> void:
 	await _setup()
 	_set_threat(5)
 	ship.stamina.recover_rate = 1000.0
@@ -262,7 +262,7 @@ func test_it_takes_two_or_three_dodges_to_shake_a_latched_zurd_off_with_a_swat()
 	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
 		return
 	var needed: int = zurd._dodges_to_shake
-	check(needed >= 2 and needed <= 3, "it rolls 2 or 3 dodges to shake off (%d)" % needed)
+	check(needed >= zurd.shake_off_dodges.x and needed <= zurd.shake_off_dodges.y, "it rolls its dodges to shake off within shake_off_dodges (%d)" % needed)
 	var flight := ship.flight_controller
 	for i in needed - 1:
 		flight.dodge(1.0 if i % 2 == 0 else -1.0)
@@ -276,6 +276,41 @@ func test_it_takes_two_or_three_dodges_to_shake_a_latched_zurd_off_with_a_swat()
 	check(zurd.is_stunned(), "stunned")
 	await wait_seconds(0.5)
 	check(not zurd.is_latched(), "it doesn't latch straight back on")
+
+
+func test_latched_zurds_tend_to_need_different_dodge_counts() -> void:
+	await _setup()
+	_set_threat(5)
+	ship.stamina.recover_rate = 1000.0
+	var first := _hostile_zurd(Vector3(30.0, 0.0, -30.0), 1.0)
+	first.shake_off_dodges = Vector2i(1, 2)
+	if not check(await wait_until(func() -> bool: return first.is_latched(), 10.0), "set-up: the first latched"):
+		return
+	var second := _hostile_zurd(Vector3(-30.0, 0.0, -30.0), 1.0)
+	second.shake_off_dodges = Vector2i(1, 2)
+	if not check(await wait_until(func() -> bool: return second.is_latched(), 10.0), "set-up: a second latched"):
+		return
+	check(first._dodges_to_shake != second._dodges_to_shake, "the second rolls a count the first doesn't have left")
+	ship.flight_controller.dodge(1.0)
+	await wait_physics(3)
+	check(first.is_latched() != second.is_latched(), "so one dodge shakes off one of them, not both")
+
+
+func test_latched_zurds_have_spots_on_every_edge_and_corner() -> void:
+	await _setup()
+	var zurd := _hostile_zurd(Vector3(300.0, 0.0, 0.0))
+	await wait_physics(1)
+	check(director.max_ship_attackers >= 9, "the cap leaves room for the middle and eight around it")
+	var camera := ship.camera
+	var size := camera.get_viewport().get_visible_rect().size
+	var seen: Array[Vector2] = []
+	for slot in range(1, 9):
+		var at := camera.unproject_position(camera.global_transform * zurd.get_latch_spot(camera, slot)) / size
+		var on_border := is_zero_approx(snappedf(at.x, 0.01)) or is_equal_approx(snappedf(at.x, 0.01), 1.0) \
+				or is_zero_approx(snappedf(at.y, 0.01)) or is_equal_approx(snappedf(at.y, 0.01), 1.0)
+		check(on_border, "slot %d sits on the view's border (%.2f, %.2f)" % [slot, at.x, at.y])
+		check(seen.all(func(other: Vector2) -> bool: return other.distance_to(at) > 0.1), "slot %d has a spot of its own" % slot)
+		seen.append(at)
 
 
 func test_vertical_dodges_count_toward_the_shake_off() -> void:

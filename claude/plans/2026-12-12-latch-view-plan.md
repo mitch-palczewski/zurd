@@ -25,6 +25,8 @@ The user asked for two changes after playing it:
 
 4. **Spots vary** (asked later the same day): each latch rolls `Zurd.latch_jitter` as it latches on and keeps it while it holds on. The middle Zurd sits up to `latch_middle_shift` (0.15 of half the view's height) off centre. An edge Zurd slides along its edge up to `latch_edge_slide` (0.4) and peeks in more or less by up to `latch_edge_peek` (0.2). Test: `test_each_latch_sits_a_little_differently`; the placement tests zero the roll.
 
+5. **Shake-offs and more spots** (asked later the same day): a latched Zurd takes 1–3 dodges (`shake_off_dodges`). Each new latcher picks, within that range, a count the fewest other latched Zurds have left (`_roll_dodges_to_shake`), so they tend to come off one dodge at a time. There are now eight spots around the middle: left, right, the top corners, top, bottom, the bottom corners. `max_ship_attackers` goes from 5 to 9 to fill them. Tests: `test_latched_zurds_tend_to_need_different_dodge_counts`, `test_latched_zurds_have_spots_on_every_edge_and_corner`; the 2–3 test is now `..._one_to_three_...`.
+
 Tests (`tests/scene/test_zurd_attacks.gd`):
 - `test_the_swat_ahead_knocks_the_middle_zurd_off_with_a_swat`
 - `test_no_launching_while_a_zurd_is_latched_on`
