@@ -786,7 +786,7 @@ func _process_ship_attack(delta: float) -> void:
 		_end_ship_attack()
 		_process_home(delta)
 		return
-	movement_component.process_fly_to(self, ship.global_position, get_hunting_speed(), delta, ship.velocity)
+	movement_component.process_fly_to(self, ship.global_position, get_hunting_speed(), delta, _get_ship_carry(ship))
 
 
 func _latch(ship: PlayerShip) -> void:
@@ -877,7 +877,7 @@ func _process_charge(delta: float) -> void:
 		if distance >= bounce_back_distance:
 			_bouncing_back = false
 			return
-		movement_component.process_fly_to(self, ship.global_position + away * (bounce_back_distance + 10.0), get_hunting_speed(), delta, ship.velocity)
+		movement_component.process_fly_to(self, ship.global_position + away * (bounce_back_distance + 10.0), get_hunting_speed(), delta, _get_ship_carry(ship))
 		return
 	if distance <= charge_reach + get_body_radius():
 		# A dodging ship makes the bump miss (plan 2026-12-10-dodge); the Zurd still bounces back.
@@ -892,7 +892,7 @@ func _process_charge(delta: float) -> void:
 		_end_charge()
 		_process_home(delta)
 		return
-	movement_component.process_fly_to(self, ship.global_position, get_hunting_speed(), delta, ship.velocity)
+	movement_component.process_fly_to(self, ship.global_position, get_hunting_speed(), delta, _get_ship_carry(ship))
 
 
 ## True when it should give up going for [param ship]: it has lost sight of the ship, or has been at it
@@ -1046,10 +1046,23 @@ func _process_pursuit(delta: float, travel: float) -> void:
 	movement_component.process_wander(self, spot, role.home_radius, delta, travel, _get_ship_flat_velocity())
 
 
-## The ship's velocity across the map, without its rising or sinking.
+## The ship's velocity across the map, without its rising or sinking, and without its dash.
 func _get_ship_flat_velocity() -> Vector3:
 	var ship := _get_ship() as CharacterBody3D
-	return Vector3(ship.velocity.x, 0.0, ship.velocity.z) if ship else Vector3.ZERO
+	if ship == null:
+		return Vector3.ZERO
+	var carry := _get_ship_carry(ship)
+	return Vector3(carry.x, 0.0, carry.z)
+
+
+## How fast [param ship] moves, for a Zurd moving along with it: its velocity without its dash, so a
+## dash leaves every Zurd behind (2026-12-12 playtest).
+func _get_ship_carry(ship: Node3D) -> Vector3:
+	var player := ship as PlayerShip
+	if player:
+		return player.flight_controller.get_velocity_without_dash()
+	var body := ship as CharacterBody3D
+	return body.velocity if body else Vector3.ZERO
 
 
 ## Moves its own height toward the one it picked. It picks a new one near the ship's every so often,

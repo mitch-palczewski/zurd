@@ -220,6 +220,8 @@ var dash_count: int = 0
 ## Seconds into the dash under way (INF: none), and its speed now as a share of [member dash_speed].
 var _dash_elapsed: float = INF
 var _dash_amount: float = 0.0
+## This frame's dash, as a velocity (zero with none).
+var _dash_velocity: Vector3 = Vector3.ZERO
 ## The full-screen rect that blurs the screen's edges during a dash.
 var _dash_blur: ColorRect
 
@@ -291,7 +293,8 @@ func _process_flight(delta: float) -> void:
 	ship.velocity += ship.global_basis.x * _strafe * max_strafe_speed
 	ship.velocity += Vector3(dodge_velocity.x, 0.0, dodge_velocity.z)
 	# A dash follows the nose: straight ahead, wherever the ship now faces.
-	ship.velocity += -ship.global_basis.z * _get_dash_speed(delta)
+	_dash_velocity = -ship.global_basis.z * _get_dash_speed(delta)
+	ship.velocity += _dash_velocity
 	ship.velocity += _knock_velocity
 	_knock_velocity *= exp(-knock_slowdown * delta)
 	_shake_left = maxf(_shake_left - delta, 0.0)
@@ -407,6 +410,12 @@ func is_dashing() -> bool:
 ## The dash's speed now as a share of [member dash_speed]: 0 with no dash, 1 at full speed.
 func get_dash_amount() -> float:
 	return _dash_amount
+
+
+## The ship's velocity without its dash: what Zurds that move along with the ship carry, so a dash
+## leaves them behind (2026-12-12 playtest).
+func get_velocity_without_dash() -> Vector3:
+	return ship.velocity - _dash_velocity if ship else Vector3.ZERO
 
 
 ## True while a dash is fast enough to break a sculpture apart ([member dash_break_speed]).

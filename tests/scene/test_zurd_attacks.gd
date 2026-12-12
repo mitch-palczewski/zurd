@@ -182,6 +182,25 @@ func test_a_dash_throws_every_latched_zurd_off_at_once() -> void:
 		check(zurd.global_position.distance_to(ship.global_position) > 40.0, "and leaves it behind")
 
 
+func test_a_dash_leaves_a_shadow_behind() -> void:
+	await _setup()
+	var shadow := director.spawn_zurd(ship.global_position + Vector3(0.0, 0.0, -60.0), director.shadow_role)
+	await wait_physics(2)
+	shadow.global_position = shadow.get_ship_spot()
+	await wait_seconds(1.0)
+	var shadow_start := shadow.global_position
+	var ship_start := ship.global_position
+	var ahead := -ship.global_basis.z
+	var flight := ship.flight_controller
+	check(flight.dash(), "the ship dashes")
+	while flight.is_dashing():
+		await wait_physics(1)
+	var ship_moved := (ship.global_position - ship_start).dot(ahead)
+	var shadow_moved := (shadow.global_position - shadow_start).dot(ahead)
+	check(shadow_moved < ship_moved - flight.dash_distance * 0.5,
+			"a Shadow moving along with the ship doesn't keep pace with a dash (ship %.0f m, Shadow %.0f m)" % [ship_moved, shadow_moved])
+
+
 func test_a_charge_misses_a_dodging_ship() -> void:
 	await _setup()
 	_set_threat(5)
