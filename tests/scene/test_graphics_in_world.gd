@@ -35,6 +35,7 @@ func test_settings_reach_the_world_and_high_gives_its_own_values_back() -> void:
 	var light := lights[0] as DirectionalLight3D
 	var own_shadows := light.shadow_enabled
 	var own_mode := light.directional_shadow_mode
+	var own_distance := light.directional_shadow_max_distance
 	var own_scale := reflection.resolution_scale
 
 	Graphics.set_setting(Graphics.SHADOWS, &"off")
@@ -42,6 +43,7 @@ func test_settings_reach_the_world_and_high_gives_its_own_values_back() -> void:
 	Graphics.set_setting(Graphics.SHADOWS, &"low")
 	check_equal(light.shadow_enabled, own_shadows, "Shadows Low: the sun keeps its shadows")
 	check(light.directional_shadow_mode <= DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "with at most two splits")
+	check(light.directional_shadow_max_distance < own_distance, "ending nearer the camera")
 
 	Graphics.set_setting(Graphics.REFLECTIONS, &"off")
 	check(not reflection.enabled, "Reflections Off: the pool doesn't reflect")
@@ -52,6 +54,7 @@ func test_settings_reach_the_world_and_high_gives_its_own_values_back() -> void:
 	Graphics.set_preset(Graphics.HIGH)
 	check_equal(light.shadow_enabled, own_shadows, "High gives the sun its own shadows back")
 	check_equal(light.directional_shadow_mode, own_mode, "and its own splits")
+	check_near(light.directional_shadow_max_distance, own_distance, 0.0001, "and its own shadow distance")
 	check(reflection.enabled, "and the pool its reflection")
 	check_near(reflection.resolution_scale, own_scale, 0.0001, "at its own resolution")
 

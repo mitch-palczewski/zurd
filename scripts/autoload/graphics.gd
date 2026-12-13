@@ -57,6 +57,9 @@ const PRESET_VALUES := {
 ## Low shadows: the sun's shadow map is this many pixels across, with at most two splits and hard
 ## edges.
 const LOW_SHADOW_ATLAS := 2048
+## Low shadows also end this many metres from the camera (or at the sun's own distance, if
+## nearer): fewer objects go into the shadow map, and the smaller area keeps it sharper.
+const LOW_SHADOW_DISTANCE := 150.0
 ## Low reflections render at this share of a reflection's own resolution.
 const LOW_REFLECTION_SCALE := 0.66
 ## A Simple sky canopy has at most this many shells.
@@ -258,12 +261,15 @@ func _apply_to(node: Node) -> void:
 
 
 func _apply_light(light: DirectionalLight3D) -> void:
-	var own := _original(light, ["shadow_enabled", "directional_shadow_mode"])
+	var own := _original(light, ["shadow_enabled", "directional_shadow_mode", "directional_shadow_max_distance"])
 	light.shadow_enabled = own["shadow_enabled"] and _values[SHADOWS] != &"off"
 	var mode: int = own["directional_shadow_mode"]
+	var distance: float = own["directional_shadow_max_distance"]
 	if _values[SHADOWS] == &"low":
 		mode = mini(mode, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS)
+		distance = minf(distance, LOW_SHADOW_DISTANCE)
 	light.directional_shadow_mode = mode
+	light.directional_shadow_max_distance = distance
 
 
 func _apply_reflection(reflection: PlanarReflection) -> void:
