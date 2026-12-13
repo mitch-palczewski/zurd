@@ -1,7 +1,8 @@
 extends "res://tests/test_case.gd"
 
 ## The neighbour pack (plan 2026-11-24-never-alone-grazers): one Grazer pack grazes around the ship
-## wherever it goes, off the grazing disc too, and catches up out of view when left far behind. The
+## wherever it goes, and catches up out of view when left far behind. Retired (off by default) since
+## plan 2026-12-13-retire-neighbour-pack; the other tests here make a pack the neighbour by hand. The
 ## world has no terrain. The ship hovers at 100 m.
 
 var world: Node3D
@@ -19,7 +20,22 @@ func before_each() -> void:
 	camera = get_viewport().get_camera_3d()
 
 
-func test_the_cast_has_one_neighbour_pack_nearest_the_ship() -> void:
+func test_the_neighbour_pack_is_retired_by_default() -> void:
+	# Plan 2026-12-13-retire-neighbour-pack: the sculpture lure brings packs to the players instead.
+	check(not director.neighbour_pack_enabled, "the neighbour pack is off by default")
+	director.spawn_at_start = true
+	director.grazer_count = 6
+	director.pack_count = 3
+	director.shadow_count = 0
+	director.blast_calm_time = 0.1
+	director.cloud_blast()
+	await wait_until(func() -> bool: return not director.is_post_blast_calm(), 1.0)
+	check(director.get_pack_count() > 0, "the cast has packs")
+	check_equal(director.get_neighbour_pack(), -1, "but none of them follows the ship")
+
+
+func test_turned_on_the_cast_has_one_neighbour_pack_nearest_the_ship() -> void:
+	director.neighbour_pack_enabled = true
 	director.spawn_at_start = true
 	director.grazer_count = 6
 	director.pack_count = 3

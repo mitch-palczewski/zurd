@@ -173,8 +173,10 @@ class GrazerPack:
 
 @export_group("Neighbour Pack")
 ## One pack grazes around the ship wherever it goes, so the players are never alone (plan
-## 2026-11-24-never-alone-grazers): the pack nearest the ship when the cast spawns.
-@export var neighbour_pack_enabled: bool = true
+## 2026-11-24-never-alone-grazers): the pack nearest the ship when the cast spawns. Retired (off) since
+## plan 2026-12-13-retire-neighbour-pack: the sculpture lure brings packs to the players instead, and
+## the Shadows keep them company. The code stays, so it can be turned back on.
+@export var neighbour_pack_enabled: bool = false
 ## How far from the ship (min, max) the neighbour pack picks its roam spots.
 @export var neighbour_range: Vector2 = Vector2(150.0, 400.0)
 ## Left this far behind, with none of its members in view or busy, the neighbour pack moves to a
