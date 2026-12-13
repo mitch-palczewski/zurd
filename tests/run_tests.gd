@@ -285,7 +285,8 @@ func _end(is_test: bool) -> void:
 	for entry in _log.since(_current_log_start):
 		if entry["type"] == WARNING_TYPE or _is_allowed(entry["text"]):
 			continue
-		_record_failure("unexpected error: %s" % entry["text"])
+		# Where it was raised too: an engine error with no script stack is otherwise hard to trace.
+		_record_failure("unexpected error: %s [in %s, %s:%d]" % [entry["text"], entry["function"], String(entry["file"]).get_file(), entry["line"]])
 	if is_test and _current_checks == 0 and not _current_failed:
 		_record_failure("it made no checks.")
 	if not is_test and not _current_failed:
