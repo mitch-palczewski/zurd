@@ -210,9 +210,9 @@ and 12.8.
 | zurd\_stunned(zurd) | A swat stuns a Zurd |
 | zurd\_driven\_off(zurd) | A Zurd is driven off |
 
-**Testing HUD (placeholder):** an anger indicator on the screen (the shared anger, and the number
-of Hostile Zurds), for playtests only. How players learn what angers the Zurds is a later design
-question.
+**Testing HUD (placeholder; removed 2026-12-13, see 12.1):** an anger indicator on the screen (the
+shared anger, and the number of Hostile Zurds), for playtests only. How players learn what angers the
+Zurds is a later design question.
 
 ## 10. Later (from the idea bank, when playtests ask for it)
 
@@ -303,6 +303,10 @@ unless changed here.
   - a shared background mood for the difficulty ramp.
 - **Testing HUD:** the role, state and anger of the few Zurds nearest the ship, and their
   average as "nearby anger". It replaces the shared-anger HUD (decided 2026-11-17).
+  **Removed 2026-12-13** (plan `2026-12-13-remove-testing-hud`): what players need from it is on the
+  cockpit (the Threat Level, launch stamina, clouds made), and the Zurds' colours show anger and
+  hostility one by one. The rest (Threat score, Pursuit counts, anger per Zurd, role counts, the calm
+  after a cloud) was for tuning and isn't shown anywhere now.
 
 ### 12.2 Roles
 

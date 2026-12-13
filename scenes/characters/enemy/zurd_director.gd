@@ -158,11 +158,6 @@ class GrazerPack:
 ## (plan 2026-11-28-final-thieves-duelists).
 @export var max_ship_attackers: int = 3
 
-@export_group("Testing")
-## Shows the testing HUD (the Zurds nearest the ship and their anger), for playtests.
-@export var show_testing_hud: bool = true
-@export var testing_hud_scene: PackedScene
-
 ## The difficulty this world runs at (plan 2026-12-01-difficulty-setting): Normal unless the world's
 ## [RoundKeeper] sets it as the round starts and, in Progression, steps it up after clouds (plan
 ## 2026-12-05-progression-mode). Tests call [method set_difficulty].
@@ -177,8 +172,6 @@ var _rng := RandomNumberGenerator.new()
 var _claims: Dictionary = {}
 var _packs: Array[GrazerPack] = []
 var _sniff_timer: float = 0.0
-## Clouds formed in this world so far, for the testing HUD.
-var clouds_made: int = 0
 ## The Threat Level; null until [method start_threat].
 var threat: ZurdThreat
 var _reported_threat: int = 0
@@ -198,8 +191,6 @@ func _ready() -> void:
 		difficulty = Difficulty.settings_for(Difficulty.NORMAL)
 	EventBus.object_launched.connect(_on_object_launched)
 	EventBus.cloud_formed.connect(_on_cloud_formed)
-	if show_testing_hud and testing_hud_scene:
-		add_child(testing_hud_scene.instantiate())
 	if spawn_at_start and threat_enabled:
 		start_threat()
 	if spawn_at_start:
@@ -776,7 +767,6 @@ func _try_steal(obj: RigidBody3D, ship: Node3D) -> void:
 ## A new cloud: the Zurds near it chase it ([method start_cloud_chase]), and the calm begins
 ## ([method cloud_calm]), growing with the cloud's size ([method get_cloud_calm_time]).
 func _on_cloud_formed(mass: SculptureMass) -> void:
-	clouds_made += 1
 	start_cloud_chase(mass)
 	cloud_calm(get_cloud_calm_time(mass.get_part_count()) if mass else -1.0)
 

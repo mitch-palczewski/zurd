@@ -50,22 +50,21 @@ func test_a_cloud_steps_the_size_and_the_zurds_up_at_once() -> void:
 	check(director.difficulty == easy, "and the Zurds are Easy at once")
 	check(zurd.difficulty == easy, "the Zurd already flying too")
 	check_near(zurd.anger.temper, zurd.temperament.temper * easy.anger_gain, 0.0001, "its temper takes Easy's anger gain")
-	check_equal(keeper.get_intensity_text(), "1.00 (Easy)", "the testing HUD's text")
+	check_near(keeper.intensity, 1.0, 0.0001, "the intensity is Easy's")
 
 
 func test_each_cloud_is_a_step_part_way_between_levels() -> void:
 	await _setup()
 	var zurd := director.spawn_zurd(ship.global_position + Vector3(0.0, 0.0, -500.0))
-	check_equal(keeper.get_intensity_text(), "0.00 (Peaceful)", "set-up: Peaceful before any cloud")
+	check_near(keeper.intensity, 0.0, 0.0001, "set-up: Peaceful before any cloud")
 	keeper._on_cloud_formed(null)
 	keeper._on_cloud_formed(null)
 	check_near(keeper.intensity, 1.75, 0.0001, "a second cloud is three quarters of the way from Easy to Normal")
 	var part_way := director.difficulty
 	check_near(part_way.anger_gain, 0.9, 0.0001, "with the numbers three quarters of the way")
 	check(zurd.difficulty == part_way, "taken at once by the Zurd flying")
-	check_equal(keeper.get_intensity_text(), "1.75 (Easy → Normal)", "the testing HUD's text")
 	keeper._on_cloud_formed(null)
-	check_equal(keeper.get_intensity_text(), "2.50 (Normal → Hard)", "a third is halfway from Normal to Hard")
+	check_near(keeper.intensity, 2.5, 0.0001, "a third is halfway from Normal to Hard")
 	keeper._on_cloud_formed(null)
 	check(director.difficulty == Difficulty.settings_for(Difficulty.HARD), "and a fourth is exactly Hard")
 

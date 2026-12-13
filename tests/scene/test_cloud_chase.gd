@@ -440,16 +440,6 @@ func test_the_cast_is_topped_up_after_the_calm_out_of_view() -> void:
 		check(hidden, "every new Zurd starts out of view")
 
 
-func test_the_director_counts_the_clouds_made() -> void:
-	check_equal(director.clouds_made, 0, "none at the start")
-	for i in 2:
-		var mass := await _make_sculpture(_ahead(40.0 + i * 30.0) + Vector3(0.0, -30.0, 0.0))
-		_add_to(mass, THIRD)
-		await wait_physics(2)
-		check(mass.is_cloud, "set-up: cloud %d formed" % (i + 1))
-	check_equal(director.clouds_made, 2, "each cloud adds one (the testing HUD shows it)")
-
-
 # ==============================================================================
 # HELPERS
 # ==============================================================================

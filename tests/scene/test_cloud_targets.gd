@@ -271,7 +271,7 @@ func test_the_round_counts_it_and_drops_the_next_size() -> void:
 	await wait_frames(2)
 	check(mass.is_cloud, "set-up: a cloud from a cloud target")
 	check_equal(keeper.clouds_made, 1, "it counts for the round")
-	check_equal(keeper.get_intensity_text(), "1.00 (Easy)", "and steps the Zurds up, as in Progression")
+	check_near(keeper.intensity, 1.0, 0.0001, "and steps the Zurds up, as in Progression")
 
 
 # ==============================================================================

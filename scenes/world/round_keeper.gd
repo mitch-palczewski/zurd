@@ -160,19 +160,6 @@ func _on_cloud_formed(mass: SculptureMass) -> void:
 		director.set_difficulty(Difficulty.settings_at(intensity))
 
 
-## The Zurds' difficulty for the testing HUD. In Progression, the intensity and where it is:
-## "1.50 (Easy → Normal)", "2.00 (Normal)". Fixed, the level's name.
-func get_intensity_text() -> String:
-	if not zurds_progress:
-		return get_level_name()
-	var steps: Array[StringName] = ProgressionTable.LEVELS
-	var low := mini(floori(intensity + 0.0001), steps.size() - 1)
-	var low_name: String = Difficulty.LEVELS.get(steps[low], "")
-	if intensity - low < 0.0001 or low == steps.size() - 1:
-		return "%.2f (%s)" % [intensity, low_name]
-	return "%.2f (%s → %s)" % [intensity, low_name, Difficulty.LEVELS.get(steps[low + 1], "")]
-
-
 func _apply_cloud_size() -> void:
 	cloud_size = ProgressionTable.get_cloud_size(clouds_made) if sizes_progress else Difficulty.get_cloud_size()
 	if mass_manager:
