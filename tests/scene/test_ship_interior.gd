@@ -26,6 +26,26 @@ func test_it_sits_in_the_leaning_cockpit_and_holds_the_lockout_rail() -> void:
 	check_equal(interior.threat_pips.size(), 5, "and the Threat gauge five pips")
 
 
+func test_everything_in_the_cockpit_is_on_the_cockpit_layer() -> void:
+	await _setup()
+	var cockpit := ship.get_node(^"Cockpit/Interior")
+	var layer := 1 << (ShipInteriorScript.COCKPIT_LAYER - 1)
+	var visuals := cockpit.find_children("*", "VisualInstance3D", true, false)
+	check(visuals.size() > 10, "the cockpit has its parts (%d)" % visuals.size())
+	var wrong := visuals.filter(func(node: VisualInstance3D) -> bool: return node.layers != layer)
+	check(wrong.is_empty(), "every part is on the cockpit layer alone (not: %s)" % ", ".join(wrong.map(func(node: Node) -> String: return str(cockpit.get_path_to(node)))))
+	var casting := visuals.filter(func(node: VisualInstance3D) -> bool:
+		return node is GeometryInstance3D and (node as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	check(casting.is_empty(), "and none casts shadows")
+
+	# Something added later, as the pedestal does with each object it shows.
+	var later := MeshInstance3D.new()
+	later.mesh = BoxMesh.new()
+	(cockpit.get_node(^"StationPreview") as Node).add_child(later)
+	check_equal(later.layers, layer, "a part added later goes on the cockpit layer too")
+	check_equal(later.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "and casts no shadows")
+
+
 func test_the_stamina_bar_follows_the_meter() -> void:
 	await _setup()
 	var stamina := ship.stamina

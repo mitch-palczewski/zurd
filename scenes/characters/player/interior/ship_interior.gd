@@ -15,6 +15,12 @@ extends Node3D
 ##   clock, clouds made and the next cloud's size) and the Threat Level (right, five pips; the Zurds'
 ##   level shows in it).
 
+## The render layer everything in the cockpit is on (Project Settings: Cockpit; Lighting Design
+## Doc §8): in the game, every visual under the cockpit's Interior (this, the object pedestal and
+## the objects it shows, as they come) goes on it alone and casts no shadows. The cockpit's own
+## light lights only this layer, and the world's sun and the reflection camera leave it out, so
+## the dashboard looks the same whichever way the ship turns.
+const COCKPIT_LAYER := 19
 const LIT := Color(0.92, 0.92, 0.92)
 const UNLIT := Color(0.2, 0.2, 0.2)
 const WARNING := Color(1.0, 0.22, 0.15)
@@ -55,6 +61,8 @@ var stamina_cells: Array[MeshInstance3D] = []
 var threat_pips: Array[MeshInstance3D] = []
 
 var _built: Node3D
+# The cockpit's Interior, whose visuals go on the cockpit layer (in the game).
+var _cockpit: Node3D
 var _keeper: Node
 var _director: Node
 var _time: float = 0.0
@@ -63,6 +71,33 @@ var _materials: Dictionary = {}
 
 func _ready() -> void:
 	_build()
+	if Engine.is_editor_hint():
+		# Not in the editor: the saved nodes (the rail, the pedestal) would be saved with the layer.
+		return
+	_cockpit = get_parent() as Node3D if get_parent() is Node3D else self
+	put_on_cockpit_layer(_cockpit)
+	get_tree().node_added.connect(_on_node_added)
+
+
+## Puts every visual in [param root]'s subtree (itself included) on the cockpit layer alone, casting
+## no shadows.
+static func put_on_cockpit_layer(root: Node) -> void:
+	var nodes: Array[Node] = [root]
+	nodes.append_array(root.find_children("*", "VisualInstance3D", true, false))
+	for node in nodes:
+		_put_on_cockpit_layer(node)
+
+
+static func _put_on_cockpit_layer(node: Node) -> void:
+	if node is VisualInstance3D:
+		(node as VisualInstance3D).layers = 1 << (COCKPIT_LAYER - 1)
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _on_node_added(node: Node) -> void:
+	if node is VisualInstance3D and is_instance_valid(_cockpit) and _cockpit.is_ancestor_of(node):
+		_put_on_cockpit_layer(node)
 
 
 func _process(delta: float) -> void:

@@ -129,6 +129,7 @@ dev_target_hit={
 
 [layer_names]
 
+3d_render/layer_19="Cockpit"
 3d_render/layer_20="No reflection"
 3d_physics/layer_1="Environment"
 3d_physics/layer_2="Player"

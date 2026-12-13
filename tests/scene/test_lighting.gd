@@ -32,6 +32,25 @@ func test_each_world_has_lighting_of_its_own_with_agx_and_fog() -> void:
 		check(not environment.volumetric_fog_enabled, "%s has no volumetric fog (too costly)" % what)
 
 
+func test_the_cockpit_has_a_light_of_its_own_and_the_sun_leaves_it_out() -> void:
+	var cockpit_layer := 1 << (ShipInterior.COCKPIT_LAYER - 1)
+	check_equal(ProjectSettings.get_setting("layer_names/3d_render/layer_%d" % ShipInterior.COCKPIT_LAYER), "Cockpit", "the cockpit's render layer is named Cockpit")
+	check_equal(PlanarReflection.COCKPIT_LAYER, ShipInterior.COCKPIT_LAYER, "the reflection knows the same layer")
+	var world := await load_world(false)
+	var sun := world.get_node(^"Environment/DirectionalLight3D") as DirectionalLight3D
+	check(sun.light_cull_mask & cockpit_layer == 0, "the world's sun leaves out the cockpit layer")
+	check(sun.light_cull_mask & 1 != 0, "but lights the world")
+	var light := get_ship(world).get_node_or_null(^"Cockpit/Interior/CockpitLight") as DirectionalLight3D
+	if check(light != null, "the cockpit has its own light, turning with it"):
+		check_equal(light.light_cull_mask, cockpit_layer, "which lights only the cockpit layer")
+		check(not light.shadow_enabled, "casts no shadows")
+		check(light.global_basis.z.normalized().dot(light.get_parent_node_3d().global_basis.y) > 0.5, "shines down onto the dashboard")
+		check_equal(light.sky_mode, DirectionalLight3D.SKY_MODE_LIGHT_ONLY, "and isn't the sky's sun (the disc follows the world's sun)")
+	var reflection := PlanarReflection.new()
+	check(reflection.cull_mask & cockpit_layer == 0, "the reflection camera leaves out the cockpit")
+	reflection.free()
+
+
 func test_the_fashion_show_uses_agx_like_the_worlds() -> void:
 	var show := (load(FASHION_SHOW) as PackedScene).instantiate()
 	var stages := show.find_children("*", "WorldEnvironment", true, false)

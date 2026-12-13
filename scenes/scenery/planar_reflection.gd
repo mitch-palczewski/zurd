@@ -6,16 +6,19 @@ extends Node
 ## (assets/shaders/reflecting_pool_water.gdshader) shows. It renders only while the water is on
 ## screen, at [member resolution_scale] of the screen's size. Its camera leaves out
 ## [constant NO_REFLECTION_LAYER], where anything below the water goes (a basin seen from below
-## would hide the reflection: a camera can't clip at the water). Runs in the game only.
+## would hide the reflection: a camera can't clip at the water), and [constant COCKPIT_LAYER] (the
+## ship's cockpit is in front of the camera, not in the world). Runs in the game only.
 
 ## Render layer the reflection camera leaves out.
 const NO_REFLECTION_LAYER := 20
+## The cockpit's render layer ([constant ShipInterior.COCKPIT_LAYER]), also left out.
+const COCKPIT_LAYER := 19
 
 ## The water surface. Its mesh is flat and faces up; the plane is its height.
 @export var water_mesh: MeshInstance3D
 ## Size of the reflection picture as a share of the screen's.
 @export_range(0.1, 1.0, 0.05) var resolution_scale: float = 0.5
-@export_flags_3d_render var cull_mask: int = 0xFFFFF & ~(1 << (NO_REFLECTION_LAYER - 1))
+@export_flags_3d_render var cull_mask: int = 0xFFFFF & ~(1 << (NO_REFLECTION_LAYER - 1)) & ~(1 << (COCKPIT_LAYER - 1))
 @export var enabled: bool = true
 
 var _viewport: SubViewport

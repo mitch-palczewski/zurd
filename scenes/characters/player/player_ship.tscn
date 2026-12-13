@@ -35,6 +35,12 @@ stamina = NodePath("../../../LaunchStamina")
 [node name="StationPreview" parent="Cockpit/Interior" unique_id=1540481031 instance=ExtResource("10_lprev")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.91, -0.7, -0.77)
 
+[node name="CockpitLight" type="DirectionalLight3D" parent="Cockpit/Interior" unique_id=1384950217]
+transform = Transform3D(1, 0, 0, 0, 0.5736, 0.8192, 0, -0.8192, 0.5736, 0, 0, 0)
+light_energy = 1.5
+light_cull_mask = 262144
+sky_mode = 1
+
 [node name="Camera3D" type="Camera3D" parent="Cockpit" unique_id=660655444]
 current = true
 fov = 90.0
