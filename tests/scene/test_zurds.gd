@@ -213,8 +213,8 @@ func test_hostile_zurds_eat_fresh_objects_too() -> void:
 
 
 func test_a_grown_object_is_tougher_to_chew() -> void:
-	# Plan 2026-12-07-tough-big-objects: a bite of an object grown from copies of one asset takes its
-	# parts ^ big_bite_exponent times as long, and still takes one part.
+	# Plans 2026-12-07-tough-big-objects, 2026-12-12-shrink-while-chewed: a bite of an object grown from
+	# copies of one asset takes its copies left ^ big_bite_exponent (0.5) times as long, and takes one copy.
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
 	_raise_level()
@@ -224,23 +224,112 @@ func test_a_grown_object_is_tougher_to_chew() -> void:
 	var single_speed := zurd.mouth_component.get_eat_speed()
 	single.queue_free()
 	await wait_physics(2)
-	var grown := spawn_object(SLAB, AREA + Vector3(20.0, 0.0, 0.0), SMALL)
+	var grown := _grow(spawn_object(SLAB, AREA + Vector3(20.0, 0.0, 0.0), SMALL), 4)
 	var parts := ObjectParts.of(grown)
-	for i in 3:
-		parts.absorb(ObjectParts.new(SMALL), ObjectParts.SizeMode.ADD_VOLUMES)
 	aimed = await wait_until(func() -> bool: return zurd.get_target() == grown, 2.0)
-	check(aimed, "set-up: then for an object grown to 4 parts")
-	check_near(zurd.mouth_component.get_eat_speed(), single_speed / 4.0, 0.001,
-			"it chews the 4-part object 4 times slower (exponent 1)")
+	check(aimed, "set-up: then for an object grown to 4 copies")
+	check_near(zurd.mouth_component.get_eat_speed(), single_speed / 2.0, 0.001,
+			"it chews the 4-copy object twice as slowly (exponent 0.5)")
 	check_equal(zurd.get_toughness(single if is_instance_valid(single) else null), 1.0, "anything else is as tough as a single object")
 	zurd.big_bite_exponent = 0.0
 	check_equal(zurd.get_toughness(grown), 1.0, "exponent 0 turns it off")
-	zurd.big_bite_exponent = 1.0
+	zurd.big_bite_exponent = 0.5
 	zurd.mouth_component.eat_duration = 0.05
 	var eaten := watch(EventBus.object_eaten)
 	var bitten := await wait_until(func() -> bool: return eaten.size() > 0, 10.0)
 	check(bitten, "it takes a bite")
-	check(is_instance_valid(grown) and parts.count() == 3, "of one part, the object still there (%d parts)" % parts.count())
+	check(is_instance_valid(grown) and parts.count() == 3, "of one copy, the object still there (%d copies)" % parts.count())
+
+
+func test_a_grown_object_shrinks_a_step_every_bite() -> void:
+	# Plan 2026-12-12-shrink-while-chewed.
+	await _setup()
+	var zurd := _spawn_still_zurd(AREA)
+	_raise_level()
+	zurd.mouth_component.eat_duration = 0.3
+	var grown := _grow(spawn_object(SLAB, AREA + Vector3(20.0, 0.0, 0.0), SMALL), 3)
+	var parts := ObjectParts.of(grown)
+	var sizes: Array[float] = [parts.get_size()]
+	var counts: Array[int] = [parts.count()]
+	var id := grown.get_instance_id()
+	listen(EventBus.object_eaten, func(_eater: Node3D, obj: Node3D, _mass: Variant) -> void:
+		if is_instance_valid(obj) and obj.get_instance_id() == id:
+			counts.append(parts.count())
+			sizes.append(parts.get_size()))
+	var gone := await wait_until(func() -> bool: return _is_gone(id), 20.0)
+	check(gone, "the Zurd eats the whole grown object")
+	await wait_physics(1)
+	check_equal(sizes.size(), 4, "in three bites, one per copy")
+	# Each object_eaten fires before its copy goes, so the record lags a step: compare the sizes between.
+	var shrank := true
+	for i in range(2, sizes.size()):
+		shrank = shrank and sizes[i] < sizes[i - 1]
+	check(shrank, "getting smaller with every bite (%s)" % [sizes])
+
+
+func test_zurds_share_a_grown_object_by_its_copies() -> void:
+	# Plan 2026-12-12-shrink-while-chewed: a grown object has room for one Zurd per copy left, at most
+	# max_chewers (3); a single object takes one.
+	await _setup()
+	var zurds: Array[Zurd] = []
+	for offset in [Vector3(-25.0, 0.0, 0.0), Vector3(0.0, 0.0, 25.0), Vector3(0.0, 0.0, -25.0), Vector3(25.0, 0.0, 0.0)]:
+		var zurd := _spawn_still_zurd(AREA + offset)
+		zurd.mouth_component.eat_duration = 1000.0
+		zurd.large_first_chance = 0.0
+		zurds.append(zurd)
+	_raise_level()
+	var grown := _grow(spawn_object(SLAB, AREA, SMALL), 5)
+	check_equal(director.get_chewer_room(grown), 3, "a 5-copy object has room for max_chewers (3)")
+	var three := await wait_until(func() -> bool: return director.get_chewers(grown).size() == 3, 3.0)
+	check(three, "three of the four Zurds go after it (%d)" % director.get_chewers(grown).size())
+	var both := await wait_until(func() -> bool:
+		return director.get_chewers(grown).filter(func(z: Zurd) -> bool: return z.mouth_component.is_eating()).size() >= 2, 15.0)
+	check(both, "and several chew on it at once")
+	var fx := world.find_child("SculptureFx", true, false) as SculptureFx
+	check(fx.is_bite_pulsing(grown), "it pulses red")
+	# It shrinks to 2 copies: the room falls to 2 and the last to come leaves.
+	var order := director.get_chewers(grown)
+	var parts := ObjectParts.of(grown)
+	while parts.count() > 2:
+		parts.remove_last()
+	check_equal(director.get_chewer_room(grown), 2, "a 2-copy object has room for two")
+	var two := await wait_until(func() -> bool: return director.get_chewers(grown).size() == 2, 3.0)
+	check(two, "so one Zurd leaves it (%d left)" % director.get_chewers(grown).size())
+	var kept := director.get_chewers(grown)
+	check(order[2] not in kept, "the last to come, not the first")
+	# A chewer swatted off: the pulse holds while another still bites.
+	var biting := kept.filter(func(z: Zurd) -> bool: return z.mouth_component.is_eating())
+	if biting.size() == 2:
+		(biting[0] as Zurd).take_swat(Vector3.RIGHT * 10.0)
+		await wait_physics(2)
+		check(fx.is_bite_pulsing(grown), "the pulse holds until the last chewer stops")
+	check_equal(director.get_chewer_room(spawn_object(OTHER, AREA + Vector3(0.0, 200.0, 0.0))), 1, "a single object has room for one")
+
+
+func test_the_last_copy_is_eaten_once_by_two_chewers() -> void:
+	# Plan 2026-12-12-shrink-while-chewed: two Zurds biting the last copies together don't eat more than
+	# there is.
+	await _setup()
+	var first := _spawn_still_zurd(AREA + Vector3(-12.0, 0.0, 0.0))
+	var second := _spawn_still_zurd(AREA + Vector3(12.0, 0.0, 0.0))
+	_raise_level()
+	var grown := _grow(spawn_object(SLAB, AREA, SMALL), 2)
+	for zurd in [first, second]:
+		zurd.mouth_component.eat_duration = 1000.0
+	var both := await wait_until(func() -> bool: return first.mouth_component.is_eating() and second.mouth_component.is_eating(), 15.0)
+	if not check(both, "set-up: both Zurds chew on the 2-copy object"):
+		return
+	var eaten: Array = []
+	var id := grown.get_instance_id()
+	listen(EventBus.object_eaten, func(_eater: Node3D, obj: Node3D, _mass: Variant) -> void:
+		if is_instance_valid(obj) and obj.get_instance_id() == id:
+			eaten.append(id))
+	for zurd in [first, second]:
+		zurd.mouth_component.eat_duration = 0.05
+	var gone := await wait_until(func() -> bool: return _is_gone(id), 10.0)
+	check(gone, "they finish it")
+	await wait_physics(3)
+	check(eaten.size() <= 2, "in no more bites than it had copies (%d)" % eaten.size())
 
 
 func test_a_zurd_bites_a_large_object_from_its_surface_while_it_pulses_red() -> void:
@@ -741,3 +830,19 @@ func _bearing_from_ship(zurd: Node3D) -> float:
 	var forward := -ship.global_basis.z
 	var offset := zurd.global_position - ship.global_position
 	return absf(rad_to_deg(Vector2(forward.x, forward.z).angle_to(Vector2(offset.x, offset.z))))
+
+
+## Grows [param body] to [param copies] copies of itself, resizing it as the MassManager would.
+func _grow(body: RigidBody3D, copies: int) -> RigidBody3D:
+	var parts := ObjectParts.of(body)
+	while parts.count() < copies:
+		var old_size := parts.get_size()
+		parts.absorb(ObjectParts.new(SMALL), ObjectParts.SizeMode.ADD_VOLUMES)
+		ObjectParts.resize_children(body, old_size, parts.get_size())
+	return body
+
+
+## True once the object with [param id] has been eaten (freed or on its way).
+func _is_gone(id: int) -> bool:
+	var obj := instance_from_id(id) as Node
+	return obj == null or obj.is_queued_for_deletion()

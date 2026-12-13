@@ -159,6 +159,11 @@ class GrazerPack:
 ## spot just out of view, [member grazer_return_distance] from the ship.
 @export var neighbour_catch_up_distance: float = 600.0
 
+@export_group("Feeding")
+## The most Zurds chewing on one object grown from copies of one asset at once, one per copy it has left
+## (plan 2026-12-12-shrink-while-chewed). A single object takes one Zurd.
+@export var max_chewers: int = 3
+
 @export_group("Thieves")
 ## A Hostile Zurd this close to the ship may steal a launch (plan 2026-11-28-tougher-zurds-variants,
 ## Blend 1), from the wanted level that unlocks stealing (2): the nearest one always does.
@@ -182,8 +187,9 @@ class GrazerPack:
 var difficulty: DifficultyLevel
 
 var _rng := RandomNumberGenerator.new()
-## Who is going after what: target (a loose object or a sculpture's piece) -> the Zurd that claimed
-## it. Untyped, because a target may have been freed.
+## Who is going after what: target (a loose object or a sculpture's piece) -> the Zurds that claimed
+## it (several share a grown object; plan 2026-12-12-shrink-while-chewed). Untyped, because a target
+## may have been freed.
 var _claims: Dictionary = {}
 ## The Zurds latched onto the ship -> the slot each holds (0 the middle of the view, 1 and on its edges).
 ## Untyped keys: one may have been freed.
@@ -701,27 +707,60 @@ func get_loose_objects() -> Array[RigidBody3D]:
 	return loose
 
 
-## Claims [param target] for [param zurd], so other Zurds leave it alone, and drops its other
-## claims. Returns false when another Zurd already has it, unless [param take_over].
+## Claims [param target] for [param zurd] and drops its other claims. Returns false when the target has
+## no room left for it ([method get_chewer_room]), unless [param take_over], which makes it the only one
+## (a thief, or food thrown to it).
 func claim(zurd: Zurd, target: Node3D, take_over := false) -> bool:
 	if not take_over and is_claimed_by_other(target, zurd):
 		return false
+	if not take_over and zurd in _claims.get(target, []):
+		return true  # Already on it: keeps its place in the queue.
 	release(zurd)
-	_claims[target] = zurd
+	if take_over:
+		_claims[target] = [zurd]
+	else:
+		(_claims.get_or_add(target, []) as Array).append(zurd)
 	return true
 
 
 ## Drops every claim of [param zurd].
 func release(zurd: Zurd) -> void:
 	for target in _claims.keys():
-		if _claims[target] == zurd:
+		var holders: Array = _claims[target]
+		holders.erase(zurd)
+		if holders.is_empty():
 			_claims.erase(target)
 
 
-## True when a Zurd other than [param zurd] is going after [param target].
+## True when [param target] has no room for [param zurd]: the other Zurds going after it fill its room
+## ([method get_chewer_room]). A Zurd already on it counts only those that came before it, so as a grown
+## object shrinks the last to come leaves first.
 func is_claimed_by_other(target: Node3D, zurd: Zurd) -> bool:
-	var holder: Variant = _claims.get(target)
-	return holder != null and holder != zurd and _still_holds(holder, target)
+	var holders: Array = _claims.get(target, [])
+	var others := 0
+	for holder: Variant in holders:
+		if holder == zurd:
+			break
+		if _still_holds(holder, target):
+			others += 1
+	return others >= get_chewer_room(target)
+
+
+## How many Zurds may go after [param target] at once (plan 2026-12-12-shrink-while-chewed): one for a
+## single object; for one grown from copies of one asset, one per copy it has left, at most
+## [member max_chewers].
+func get_chewer_room(target: Node3D) -> int:
+	var parts := ObjectParts.count_for(target)
+	return clampi(parts, 1, maxi(max_chewers, 1)) if parts > 1 else 1
+
+
+## The Zurds going after [param target] now.
+func get_chewers(target: Node3D) -> Array[Zurd]:
+	var chewers: Array[Zurd] = []
+	for holder: Variant in _claims.get(target, []):
+		if _still_holds(holder, target):
+			chewers.append(holder)
+	return chewers
 
 
 ## Starts a pack of Grazers whose middle is at [param center]; it drifts around that height. Returns
@@ -910,8 +949,11 @@ func _still_holds(holder: Variant, target: Variant) -> bool:
 
 func _drop_stale_claims() -> void:
 	for target in _claims.keys():
-		if not _still_holds(_claims[target], target):
+		var holders: Array = (_claims[target] as Array).filter(func(holder: Variant) -> bool: return _still_holds(holder, target))
+		if holders.is_empty():
 			_claims.erase(target)
+		else:
+			_claims[target] = holders
 
 
 ## Moves each pack's middle (Zurd Core Design Doc §12.7): toward the loose object it smells (rising

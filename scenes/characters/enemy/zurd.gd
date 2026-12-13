@@ -55,10 +55,12 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var object_hit_speed: float = 8.0
 ## How much faster than a Hostile bite it eats an object thrown to it.
 @export var catch_eat_speed: float = 4.0
-## How much longer each bite of a combined object takes (grown from copies of one asset; plan
-## 2026-12-07-tough-big-objects): bite time × its parts ^ this. 1 makes a bite as long as the object
-## has parts; 0 makes every bite the same. Applies to grazing, Hostile bites and caught food alike.
-@export_range(0.0, 3.0, 0.01) var big_bite_exponent: float = 1.0
+## How much longer each bite of a combined object takes (grown from copies of one asset; plans
+## 2026-12-07-tough-big-objects, 2026-12-12-shrink-while-chewed): bite time × its copies left ^ this.
+## Each bite takes one copy off, so the object shrinks a step every bite; 0.5 makes a bite of a 4-copy
+## object twice as long as a normal one, 0 makes every bite the same. Up to the director's max_chewers
+## Zurds may chew on one at once. Applies to grazing, Hostile bites and caught food alike.
+@export_range(0.0, 3.0, 0.01) var big_bite_exponent: float = 0.5
 
 @export_group("Threat")
 ## Seconds a Hostile bite takes at Threat 5; at Threat 0 it takes the mouth's eat_duration (plan
