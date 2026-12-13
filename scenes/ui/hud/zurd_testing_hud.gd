@@ -63,6 +63,11 @@ func _process(_delta: float) -> void:
 			"   next cloud  %d objects" % _mass_manager.get_cloud_threshold() if _mass_manager else ""],
 		"",
 	])
+	# Packs lured by half-built sculptures (plan 2026-12-13-sculpture-lure).
+	for lured in _director.get_lured_packs():
+		lines.insert(lines.size() - 1, "zurds alerted  pack %d -> sculpture %d%%  %s" % [
+			lured.index + 1, roundi(lured.progress * 100.0),
+			"arrived" if lured.arrived else "%d m" % roundi(lured.distance)])
 	if _director.is_post_blast_calm():
 		lines.insert(3, "calm after cloud blast  %d s" % ceili(_director.get_post_blast_calm_left()))
 	for zurd in near:

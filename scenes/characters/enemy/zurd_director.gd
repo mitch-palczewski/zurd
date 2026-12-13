@@ -19,6 +19,8 @@ const GOLDEN_ANGLE := PI * (3.0 - sqrt(5.0))
 const PACK_SNIFF_INTERVAL := 0.5
 ## Seconds a roaming pack heads for one spot before it picks another.
 const PACK_ROAM_TIME := 90.0
+## How close to its spot a lured pack's middle counts as arrived.
+const LURE_ARRIVE_SLACK := 20.0
 
 
 ## A pack of Grazers (Zurd Core Design Doc §12.7). Its middle roams; its members wander around it.
@@ -41,6 +43,11 @@ class GrazerPack:
 	## The neighbour pack: it roams around the ship instead of the disc, and catches up when left
 	## behind (plan 2026-11-24-never-alone-grazers).
 	var follows_ship: bool = false
+	## The sculpture luring it (plan 2026-12-13-sculpture-lure), or null; the speed it travels there at, and
+	## whether it has arrived.
+	var lure: SculptureMass
+	var lure_speed: float = 0.0
+	var lure_arrived: bool = false
 
 
 @export var zurd_scene: PackedScene
@@ -93,6 +100,18 @@ class GrazerPack:
 @export var pack_height_speed: float = 3.0
 ## Seconds between picking a new height to drift to (min, max).
 @export var pack_height_interval: Vector2 = Vector2(8.0, 20.0)
+
+@export_group("Sculpture Lure")
+## A sculpture this far to a cloud (its cloud progress) lures the nearest free Grazer pack, however far:
+## the neighbour pack and packs already lured stay put (plan 2026-12-13-sculpture-lure).
+@export_range(0.0, 1.0) var lure_start: float = 0.5
+## A lured pack travels at least this fast, and faster when far, so it arrives within
+## [member lure_arrive_time].
+@export var lure_speed: float = 30.0
+@export var lure_arrive_time: float = 12.0
+## A lured pack's middle stops this far short of the sculpture. Arriving raises the wanted level to at
+## least 1.
+@export var lure_standoff: float = 60.0
 
 @export_group("Calm Patrol")
 ## While the world is calm (Threat 0, no Zurd Hostile; plan 2026-11-28-strafe-and-calm-patrol), packs
@@ -966,11 +985,15 @@ func _update_packs(delta: float) -> void:
 	if _sniff_timer <= 0.0:
 		_sniff_timer = PACK_SNIFF_INTERVAL
 		var loose := get_loose_objects()
+		_update_lures()
 		for i in _packs.size():
 			var pack := _packs[i]
 			if pack.follows_ship:
 				_keep_neighbour_near(i)
-			_sniff(pack, loose)
+			if pack.lure:
+				_head_for_lure(pack)
+			else:
+				_sniff(pack, loose)
 			var lowest := _get_ground_height(pack.center) + spawn_ground_clearance
 			pack.center.y = maxf(pack.center.y, lowest)
 			pack.height = maxf(pack.height, lowest)
@@ -980,25 +1003,27 @@ func _update_packs(delta: float) -> void:
 		pack.roam_left -= delta
 		if not pack.smells_food and speed > 0.0:
 			_drift_height(pack, delta)
+		var pack_speed_now := pack.lure_speed if pack.lure else speed
 		var to_goal := pack.goal - pack.center
 		var move := Vector3.ZERO
-		if to_goal.length() > maxf(speed * delta, 1.0):
+		if to_goal.length() > maxf(pack_speed_now * delta, 1.0):
 			move = to_goal.normalized()
 		elif not pack.smells_food:
 			# Reached the spot it roamed to: it picks another at the next sniff.
 			pack.has_goal = false
 		for other in _packs:
 			# The neighbour pack goes where the ship goes: no spacing between it and the others.
-			if other == pack or other.follows_ship or pack.follows_ship:
+			# Nor for a lured pack, which goes where its sculpture is.
+			if other == pack or other.follows_ship or pack.follows_ship or pack.lure:
 				continue
 			var offset := Vector3(pack.center.x - other.center.x, 0.0, pack.center.z - other.center.z)
 			var distance := offset.length()
 			if distance < pack_spacing:
 				var away := offset / distance if distance > 0.01 else Vector3.RIGHT.rotated(Vector3.UP, _rng.randf() * TAU)
 				move += away * (1.0 - distance / pack_spacing) * 4.0
-		pack.center = pack.center + move.limit_length(1.0) * speed * delta
-		if not pack.follows_ship:
-			pack.center = _onto_disc(pack.center)
+		pack.center = pack.center + move.limit_length(1.0) * pack_speed_now * delta
+		# Every pack stays on the disc, the play area (plan 2026-12-13-sculpture-lure, Q6).
+		pack.center = _onto_disc(pack.center)
 	for zurd in get_zurds_with_role(grazer_role):
 		if zurd.pack_index >= 0 and zurd.pack_index < _packs.size():
 			zurd.pack_center = _packs[zurd.pack_index].center
@@ -1014,6 +1039,73 @@ func _drift_height(pack: GrazerPack, delta: float) -> void:
 	pack.height = move_toward(pack.height, pack.height_goal, pack_height_speed * delta)
 	pack.center.y = move_toward(pack.center.y, pack.height, pack_height_speed * 2.0 * delta)
 	pack.goal.y = pack.center.y
+
+
+## Matches luring sculptures to packs (plan 2026-12-13-sculpture-lure): a pack whose sculpture stopped
+## luring (a cloud now, back below [member lure_start], or gone) goes back to roaming; each luring
+## sculpture without a pack draws the nearest free one (not the neighbour pack, not one lured
+## elsewhere), however far.
+func _update_lures() -> void:
+	for pack in _packs:
+		if pack.lure and not is_luring(pack.lure):
+			pack.lure = null
+			pack.lure_arrived = false
+			pack.smells_food = false
+			pack.has_goal = false
+	for node in get_tree().get_nodes_in_group(SculptureMass.GROUP):
+		var mass := node as SculptureMass
+		if mass == null or not is_luring(mass) or _packs.any(func(other: GrazerPack) -> bool: return other.lure == mass):
+			continue
+		var nearest: GrazerPack = null
+		var nearest_distance := INF
+		for pack in _packs:
+			if pack.follows_ship or pack.lure:
+				continue
+			var distance := _flat_distance(pack.center, mass.global_position)
+			if distance < nearest_distance:
+				nearest = pack
+				nearest_distance = distance
+		if nearest:
+			nearest.lure = mass
+			nearest.lure_arrived = false
+			nearest.lure_speed = maxf(lure_speed, nearest_distance / maxf(lure_arrive_time, 0.1))
+			nearest.smells_food = true
+			nearest.has_goal = true
+
+
+## True while [param mass] lures a pack: a sculpture, not a cloud, at least [member lure_start] of the way
+## to one.
+func is_luring(mass: SculptureMass) -> bool:
+	return (is_instance_valid(mass) and not mass.is_queued_for_deletion() and not mass.is_cloud
+			and mass.cloud_progress >= lure_start)
+
+
+## Heads a lured [param pack] for a spot [member lure_standoff] short of its sculpture, at the sculpture's
+## height. Arriving raises the wanted level to at least 1, so its Zurds turn Hostile.
+func _head_for_lure(pack: GrazerPack) -> void:
+	var at := pack.lure.global_position
+	var away := Vector3(pack.center.x - at.x, 0.0, pack.center.z - at.z)
+	away = away.normalized() if away.length() > 0.01 else Vector3.RIGHT
+	pack.goal = _onto_disc(at + away * lure_standoff)
+	pack.has_goal = true
+	pack.smells_food = true
+	if not pack.lure_arrived and _flat_distance(pack.center, pack.goal) <= LURE_ARRIVE_SLACK:
+		pack.lure_arrived = true
+		if threat and threat.get_level_for(threat.score) < 1:
+			_provoke(maxf(threat.level_scores[1] - threat.score, 0.0) + 0.01)
+
+
+## The lured packs now, for the testing HUD and tests: {index, mass, progress, distance, arrived}.
+func get_lured_packs() -> Array[Dictionary]:
+	var lured: Array[Dictionary] = []
+	for i in _packs.size():
+		var pack := _packs[i]
+		if pack.lure and is_instance_valid(pack.lure):
+			lured.append({
+				"index": i, "mass": pack.lure, "progress": pack.lure.cloud_progress,
+				"distance": _flat_distance(pack.center, pack.lure.global_position), "arrived": pack.lure_arrived,
+			})
+	return lured
 
 
 ## Picks where [param pack] heads: the nearest of the [param loose] objects within its scent that no

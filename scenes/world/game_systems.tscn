@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scenes/sculpture/cloud_sky.gd" id="7_csky"]
 [ext_resource type="Script" path="res://scenes/world/dev_cheats.gd" id="8_cheat"]
 [ext_resource type="Script" path="res://scenes/sculpture/sculpture_jiggle.gd" id="9_jiggle"]
+[ext_resource type="Script" path="res://scenes/world/play_area_bounds.gd" id="10_bounds"]
 
 [node name="GameSystems" type="Node" unique_id=976592037]
 
@@ -44,3 +45,7 @@ testing_hud_scene = ExtResource("6_zhud")
 [node name="DevCheats" type="Node" parent="." unique_id=1742066193 node_paths=PackedStringArray("mass_manager")]
 script = ExtResource("8_cheat")
 mass_manager = NodePath("../MassManager")
+
+[node name="PlayAreaBounds" type="Node" parent="." unique_id=1739402277 node_paths=PackedStringArray("director")]
+script = ExtResource("10_bounds")
+director = NodePath("../ZurdDirector")
