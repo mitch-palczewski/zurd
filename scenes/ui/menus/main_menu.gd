@@ -35,6 +35,9 @@ var round_length_option: OptionButton
 ## [method _setup_sculpture_targets].
 var sculpture_targets_box: CheckBox
 var cloud_targets_box: CheckBox
+## The Lighting dropdown under them, right above the world buttons, made in code by
+## [method _setup_lighting].
+var lighting_option: OptionButton
 
 var _buttons: Array[Button] = []
 var _preset_ids: Array[StringName] = []
@@ -46,6 +49,7 @@ func _ready() -> void:
 	_setup_performance()
 	_setup_round()
 	_setup_sculpture_targets()
+	_setup_lighting()
 	for entry in scenes:
 		# Sandbox scenes are left out of exported builds, so their entries are skipped there.
 		if not ResourceLoader.exists(entry.path):
@@ -134,6 +138,13 @@ func _setup_sculpture_targets() -> void:
 			func(on: bool) -> void: Difficulty.set_shape_targets(on))
 	cloud_targets_box = _add_checkbox("CloudTargets", "Cloud targets", Difficulty.get_cloud_targets(),
 			func(on: bool) -> void: Difficulty.set_cloud_targets(on))
+
+
+## The Lighting row right above the world buttons (plan 2026-12-13-lighting-presets): the lighting the
+## next world starts with, World default or a preset, saved per computer by the `Lighting` autoload.
+func _setup_lighting() -> void:
+	lighting_option = _add_choice_row("Lighting", "lighting", Lighting.get_choice(), Lighting.get_choices(),
+			func(choice: Variant) -> void: Lighting.set_choice(choice))
 
 
 func _add_checkbox(box_name: String, text: String, on: bool, on_toggled: Callable) -> CheckBox:

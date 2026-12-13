@@ -5,13 +5,15 @@ extends Node
 ## command line (the headless renderer draws no pixels):
 ##     <godot> --path . res://scenes/tools/lighting_shots/lighting_shots.tscn -- --quit
 ## Options after `--`: `--out=<folder>` (default user://lighting_shots/<date-time>/),
-## `--worlds=zurd_world01,zurd_world04` (file names without .tscn) and `--quit` (quit when done).
+## `--worlds=zurd_world01,zurd_world04` (file names without .tscn), `--lighting=gloom` (a Lighting
+## choice: world_default or a preset id; default: the one chosen on the main menu, which isn't
+## changed) and `--quit` (quit when done).
 ## Zurds, the round and the fashion show are off, time-driven shader movement is frozen and the ship
 ## stands still, so every shot but the cloud repeats exactly and can be pixel-diffed. The cloud is
 ## made of random catalog objects, settles at a random spot in the sky and keeps moving: compare
 ## cloud shots side by side. In the cockpit shot, the pedestal's object is random too, and in
 ## zurd_world01 the caustics on the seabed move (terrain.gdshader runs them on TIME). The
-## Performance settings in use go into settings.txt beside the shots.
+## Performance settings and the lighting in use go into settings.txt beside the shots.
 
 const MENU_PATH := "uid://68dobhnbf23d" # main_menu.tscn
 const CATALOG_PATH := "res://data/object_catalog.tres"
@@ -43,6 +45,8 @@ const CLOUD_SETTLE_TIME := 5.0
 var _out_dir := ""
 var _worlds: Array[String] = WORLDS.duplicate()
 var _quit_when_done := false
+## The main menu's Lighting choice before the run, given back when it ends.
+var _lighting_before: StringName
 var _camera: Camera3D
 var _ui: CanvasLayer
 var _label: Label
@@ -78,6 +82,9 @@ func _read_arguments() -> void:
 			_worlds.clear()
 			for world_name in argument.trim_prefix("--worlds=").split(",", false):
 				_worlds.append("res://scenes/world/%s.tscn" % world_name.strip_edges())
+		elif argument.begins_with("--lighting="):
+			_lighting_before = Lighting.get_choice()
+			Lighting.set_choice(StringName(argument.trim_prefix("--lighting=").strip_edges()), false)
 		elif argument == "--quit":
 			_quit_when_done = true
 
@@ -327,6 +334,7 @@ func _write_settings() -> void:
 		"Taken %s with Godot %s" % [Time.get_datetime_string_from_system(), Engine.get_version_info()["string"]],
 		"Window %s" % str(get_viewport().get_visible_rect().size),
 		"Preset %s" % Graphics.get_preset(),
+		"Lighting %s" % Lighting.get_choice(),
 	]
 	for setting in Graphics.SETTINGS:
 		lines.append("%s: %s" % [setting, Graphics.get_setting(setting)])
@@ -362,6 +370,8 @@ func _show(text: String) -> void:
 
 func _finish(text: String) -> void:
 	_show(text)
+	if not _lighting_before.is_empty():
+		Lighting.set_choice(_lighting_before, false)
 	if _quit_when_done:
 		get_tree().quit()
 		return

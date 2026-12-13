@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LightingPreset" format=3]
+
+[ext_resource type="Script" path="res://scripts/lighting/lighting_preset.gd" id="1_preset"]
+[ext_resource type="Environment" path="res://assets/lighting/toy_box.tres" id="2_env"]
+
+[resource]
+script = ExtResource("1_preset")
+display_name = "Toy box"
+environment = ExtResource("2_env")
+sun_color = Color(1, 1, 0.97, 1)
+sun_energy = 0.6
+sun_elevation_degrees = 60.0
+sun_shadows = true
+shadow_opacity = 0.45
+shadow_blur = 2.0
+cockpit_light_scale = 1.0

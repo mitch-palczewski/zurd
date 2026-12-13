@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LightingPreset" format=3]
+
+[ext_resource type="Script" path="res://scripts/lighting/lighting_preset.gd" id="1_preset"]
+[ext_resource type="Environment" path="res://assets/lighting/arcade.tres" id="2_env"]
+
+[resource]
+script = ExtResource("1_preset")
+display_name = "Arcade"
+environment = ExtResource("2_env")
+sun_color = Color(1, 0.97, 0.85, 1)
+sun_energy = 0.9
+sun_elevation_degrees = 70.0
+sun_shadows = true
+shadow_opacity = 1.0
+shadow_blur = 0.0
+cockpit_light_scale = 1.0

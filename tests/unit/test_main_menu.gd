@@ -4,8 +4,8 @@ extends "res://tests/test_case.gd"
 ## missing scene are skipped, the Controllers section sets profiles, the Performance section sets the
 ## Graphics settings, the round's dropdowns above the world buttons (Zurds, cloud size, round length)
 ## set the next round, the Sculpture targets and Cloud targets checkboxes under them turn each kind of
-## target on and off, and a failed
-## load gives the buttons back.
+## target on and off, the Lighting dropdown right above the world buttons picks the next world's
+## lighting, and a failed load gives the buttons back.
 
 const MENU_PATH := "res://scenes/ui/menus/main_menu.tscn"
 const NOT_A_SCENE := "res://assets/shaders/sculpture_mass.gdshader"
@@ -23,6 +23,7 @@ func after_each() -> void:
 	Difficulty.set_round_minutes(Difficulty.DEFAULT_ROUND_MINUTES)
 	Difficulty.set_shape_targets(false)
 	Difficulty.set_cloud_targets(false)
+	Lighting.set_choice(Lighting.DEFAULT_CHOICE)
 	for action: StringName in _saved_events:
 		InputMap.action_erase_events(action)
 		for event: InputEvent in _saved_events[action]:
@@ -160,6 +161,26 @@ func test_target_checkboxes_sit_under_the_round_choices() -> void:
 	check(Difficulty.get_shape_targets() and not Difficulty.get_cloud_targets(), "unticking Cloud targets turns only them off")
 	shape_box.button_pressed = false
 	check(not Difficulty.get_shape_targets(), "and Sculpture targets go off by themselves too")
+
+
+func test_lighting_choice_sits_right_above_the_world_buttons() -> void:
+	var menu := await _make_menu()
+	var lighting := menu.get(&"lighting_option") as OptionButton
+	if not check(lighting != null, "the menu has a Lighting dropdown"):
+		return
+	check_equal(lighting.get_item_text(lighting.selected), "Overcast", "it shows the current choice, Overcast by default")
+	check_equal(lighting.item_count, Lighting.get_choices().size(), "World default and every preset are offered")
+	check_equal(lighting.get_item_text(0), "World default", "World default first")
+	var first_world := _find_button(menu, (menu.get(&"scenes") as Array)[0].label)
+	var cloud_box := menu.get(&"cloud_targets_box") as CheckBox
+	if check(first_world != null, "set-up: the first world's button"):
+		var row := lighting.get_parent()
+		check(row.get_parent() == first_world.get_parent() and row.get_index() == first_world.get_index() - 1, "right above the world buttons")
+		check(row.get_index() == cloud_box.get_index() + 1, "under the target checkboxes")
+	_pick(lighting, "Gloom")
+	check_equal(Lighting.get_choice(), Lighting.GLOOM, "picking a preset sets it for the next world")
+	_pick(lighting, "World default")
+	check_equal(Lighting.get_choice(), Lighting.WORLD_DEFAULT, "and World default too")
 
 
 func test_failed_load_gives_the_buttons_back() -> void:

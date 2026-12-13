@@ -2,7 +2,8 @@
 
 Zurd game · Godot 4.7 (Forward+) · **Built 2026-12-13** (build plan:
 `claude/plans/archive/2026-12-12-lighting-pass-plan.md`). The numbers are first tries, tuned on a
-monitor; they are judged and retuned on the projector (§11).
+monitor; they are judged and retuned on the projector (§11). **Lighting presets** chosen on the
+main menu were added 2026-12-13 (§12; plan `claude/plans/2026-12-13-lighting-presets-plan.md`).
 
 ## 1. Purpose
 
@@ -268,3 +269,53 @@ Nothing is open.
   `CLAUDE.md` (fog and AgX should be about free, the sky about the same as the panorama).
 - A fill light (§5) if shade looks flat; per-world sun directions and colours once the worlds
   should differ.
+
+## 12. Lighting Presets (2026-12-13)
+
+### 12.1 Why
+
+Tuning the midday look on 2026-12-13 kept ending in "washed out" or "not what I want". Trials on
+`zurd_world01` showed the environment can give quite different moods, and that the objects (what
+the game is about) read best with light from a clear direction and a muted world around them. The
+favourite was an overcast, misty look inspired by Tarkovsky's *Stalker*. Rather than pick one, the
+main menu offers a few, each a mood inspired by a reference, not a copy of it.
+
+### 12.2 How it works
+
+- **A preset** is a `LightingPreset` resource (`scripts/lighting/lighting_preset.gd`) in
+  `data/lighting/`: a display name, an `Environment` in a file of its own under `assets/lighting/`
+  (sky, ambient, tonemapper, fog, SSAO; tune it in the editor like the worlds' files), the sun's
+  colour, energy, height above the horizon, shadows (on, opacity, blur), and a scale for the
+  cockpit light.
+- **The choice** is the `Lighting` autoload's: *World default* (each world's own lighting, §9.1)
+  or a preset, **Overcast by default**, saved per computer in `user://lighting_config.json`. The
+  main menu's *Lighting* dropdown sits right above the world buttons.
+- **Applying it:** `WorldLighting`, the script on `environment.tscn`'s root, puts the preset on the
+  world as that node enters the tree, before its children, in the game only. Anything that reads
+  the lighting as it enters or gets ready sees the preset's: the Graphics settings, and the sky
+  canopy's colours (§3). The sun keeps the world's compass direction and takes the preset's
+  height. The editor always shows the world's own lighting.
+- **SSAO** (contact shading, used by Overcast and Gloom) goes with the Graphics *Shadows*
+  setting: on with High, off with Low or Off, so the Low preset doesn't pay for it.
+- **Lighting Shots** takes `--lighting=<id>` (`world_default` or a preset id) without changing
+  the saved choice, and writes the lighting into `settings.txt`.
+
+### 12.3 The presets (starting values, monitor-tuned)
+
+| Preset | Inspired by | Sky | Ambient | Tonemapper | Fog | Sun | Shadows |
+|---|---|---|---|---|---|---|---|
+| **Overcast** | *Stalker* | grey-green overcast, pale horizon, dark ground | from the sky, 0.9 | Linear | 0.0004, misty | warm-neutral 0.35, 60° | soft, 50%; SSAO |
+| **Arcade** | 1980s arcade rail shooters | deep teal-green to a bright lime horizon | flat purple, 0.5 (purple shade) | Linear | 0.00008, lime | warm-white 0.9, 70° | hard, full |
+| **Toy box** | Katamari Damacy | pastel blue, near-white horizon | flat near-white, 0.48 | Linear | 0.00025, pastel | white 0.6, 60° | soft, 45% |
+| **Gloom** | Dark Souls | dark slate, grey horizon | from the sky, 0.8 | AgX (exposure 2, contrast 1.4) | 0.0006, cold grey | pale cold 0.7, 25° | 85%; SSAO; cockpit light 60% |
+
+No preset shows a sun disc. Linear keeps the objects' colours exact, so the light is kept low
+enough that lit objects don't blow out to white. Gloom is dim but readable (brightness about 100
+of 255), since projectors muddy dark scenes.
+
+### 12.4 Still to do
+
+- Judge each preset on the projector, in all three worlds (the ocean's water keeps its own colours).
+- Measure SSAO's frame time with F3.
+- The distant clouds of Space Harrier, for the Arcade look (later).
+- Object materials with more definition (rim light, banded shading), which no environment can give.

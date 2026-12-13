@@ -27,6 +27,7 @@ ObjectTracker="*uid://wcc6noo546rd"
 Controllers="*res://scripts/autoload/controllers.gd"
 Graphics="*res://scripts/autoload/graphics.gd"
 Difficulty="*res://scripts/autoload/difficulty.gd"
+Lighting="*res://scripts/autoload/lighting.gd"
 
 [display]
 

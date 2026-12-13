@@ -6,8 +6,9 @@ extends Node
 ## Settings for the whole screen go on the root viewport, the RenderingServer and the window.
 ## Settings for particular nodes reach every node of that kind as it enters the tree, so worlds and
 ## scenery need nothing of their own: each [DirectionalLight3D] for shadows, each
-## [PlanarReflection] for reflections, each [SkyCanopy] for the canopy, each [Ocean] for the sea. A node's own values from
-## its scene are kept as meta the first time it's seen, and High gives them back, so tuning a scene
+## [PlanarReflection] for reflections, each [SkyCanopy] for the canopy, each [Ocean] for the sea, each
+## [WorldEnvironment]'s environment for contact shading (SSAO, off with Low or no shadows). A node's own values from
+## its scene (an environment's from its file) are kept as meta the first time it's seen, and High gives them back, so tuning a scene
 ## in the editor still counts.[br]
 ## Until a setting is changed (and so saved), the default preset applies: [constant MEDIUM] on an
 ## integrated GPU (no reflections), else [constant HIGH].
@@ -258,6 +259,8 @@ func _apply_to(node: Node) -> void:
 		_apply_canopy(node)
 	elif node is Ocean:
 		_apply_ocean(node)
+	elif node is WorldEnvironment:
+		_apply_environment(node)
 
 
 func _apply_light(light: DirectionalLight3D) -> void:
@@ -297,8 +300,18 @@ func _apply_ocean(ocean: Ocean) -> void:
 		ocean.simple = simple
 
 
+## Contact shading (SSAO, which some lighting presets use) goes with the shadows: off when they're
+## Low or Off. Kept on the environment itself, since a lighting preset's is shared by every world.
+func _apply_environment(holder: WorldEnvironment) -> void:
+	var environment := holder.environment
+	if environment == null:
+		return
+	var own := _original(environment, ["ssao_enabled"])
+	environment.ssao_enabled = own["ssao_enabled"] and _values[SHADOWS] == &"high"
+
+
 ## [param node]'s own values of [param properties], as they were the first time it was seen here.
-func _original(node: Node, properties: Array) -> Dictionary:
+func _original(node: Object, properties: Array) -> Dictionary:
 	if not node.has_meta(ORIGINAL_META):
 		var values := {}
 		for property: String in properties:
