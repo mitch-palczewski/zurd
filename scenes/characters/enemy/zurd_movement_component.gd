@@ -159,11 +159,14 @@ func process_fly_to(actor: CharacterBody3D, point: Vector3, speed: float, delta:
 
 
 ## Holds the mouth on [param target] while the Zurd eats it: match the target's velocity and pull
-## the mouth onto it, so the target stays in the mouth for the whole eat duration.
-func process_eating(actor: CharacterBody3D, target: Node3D, mouth_position: Vector3, delta: float) -> void:
+## the mouth onto [param hold_point] (the spot where it first touched the target; its middle when not
+## given), so the target stays in the mouth for the whole eat duration and the Zurd stays outside a
+## large object (plan 2026-12-12-zurd-feeding-large-objects).
+func process_eating(actor: CharacterBody3D, target: Node3D, mouth_position: Vector3, delta: float, hold_point := Vector3.INF) -> void:
+	var hold := hold_point if hold_point.is_finite() else target.global_position
 	_turn_towards(actor, actor.global_position.direction_to(target.global_position), hunting_turn_speed, delta)
 	_level_roll(actor, delta)
-	var hold_velocity := _get_target_velocity(target) + (target.global_position - mouth_position) * hold_strength
+	var hold_velocity := _get_target_velocity(target) + (hold - mouth_position) * hold_strength
 	actor.velocity = actor.velocity.lerp(hold_velocity, _get_exp_decay_weight(10.0, delta))
 	_move(actor, delta)
 	_process_bobbing(actor, delta)

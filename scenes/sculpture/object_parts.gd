@@ -43,6 +43,24 @@ static func of(body: RigidBody3D) -> ObjectParts:
 	return parts
 
 
+## The parts record of [param obj]: a fused [MassPiece]'s own, or a loose body's ([method of]). Null
+## for anything else.
+static func get_for(obj: Node3D) -> ObjectParts:
+	var piece := obj as MassPiece
+	if piece:
+		return piece.parts
+	var body := obj as RigidBody3D
+	if body and not body is SculptureMass:
+		return of(body)
+	return null
+
+
+## How many parts [param obj] holds: 2 or more for a large object grown from copies of one asset.
+static func count_for(obj: Node3D) -> int:
+	var parts := get_for(obj)
+	return parts.count() if parts else 1
+
+
 ## Changes [param node]'s 3D children from [param old_size] to [param new_size]. Their positions
 ## scale too, so off-centre children (like collision boxes) stay lined up with the rest.
 static func resize_children(node: Node, old_size: float, new_size: float) -> void:

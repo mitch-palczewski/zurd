@@ -34,6 +34,14 @@ const PUNCH_TWEEN_META := &"fx_punch_tween"
 @export var merge_flash_color: Color = Color(1.0, 1.0, 1.0)
 @export var eaten_flash_color: Color = Color(1.0, 0.0, 0.0)
 
+@export_group("Being Eaten")
+## While a Zurd's mouth is biting an object (loose, large or one piece of a sculpture), that object
+## pulses this colour, [member bite_pulse_rate] times a second, between [member bite_pulse_min] and full
+## (plan 2026-12-12-zurd-feeding-large-objects).
+@export var bite_color: Color = Color(1.0, 0.0, 0.0, 0.85)
+@export var bite_pulse_rate: float = 4.0
+@export_range(0.0, 1.0) var bite_pulse_min: float = 0.15
+
 @export_group("Cloud")
 ## How much each object puffs up the moment its mass becomes a cloud (0.5 is half again as big),
 ## together with the mass's white burst.
@@ -68,6 +76,10 @@ const PUNCH_TWEEN_META := &"fx_punch_tween"
 
 var _payoff_environment: Environment
 var _payoff_tween: Tween
+## Objects being bitten -> {"bites": how many Zurds are biting it, "overlay": its red overlay,
+## "meshes": the meshes wearing it}. Untyped keys: an object may have been freed.
+var _bitten: Dictionary = {}
+var _bite_time: float = 0.0
 
 
 func _ready() -> void:
@@ -80,6 +92,60 @@ func _ready() -> void:
 	EventBus.cloud_formed.connect(_on_cloud_formed)
 	EventBus.cloud_blast.connect(_on_cloud_blast)
 	EventBus.launched_object_joined.connect(_on_launched_object_joined)
+	EventBus.bite_started.connect(_on_bite_started)
+	EventBus.bite_stopped.connect(_on_bite_stopped)
+
+
+func _process(delta: float) -> void:
+	if _bitten.is_empty():
+		return
+	_bite_time += delta
+	var pulse := 0.5 + 0.5 * cos(TAU * bite_pulse_rate * _bite_time)
+	var alpha := bite_color.a * lerpf(bite_pulse_min, 1.0, pulse)
+	for obj in _bitten.keys():
+		if not is_instance_valid(obj):
+			_end_bite_pulse(obj)
+			continue
+		(_bitten[obj].overlay as StandardMaterial3D).albedo_color.a = alpha
+
+
+## A Zurd starts biting [param obj]: it pulses red until every bite on it stops.
+func _on_bite_started(_zurd: Node3D, obj: Node3D) -> void:
+	if not is_instance_valid(obj):
+		return
+	if _bitten.has(obj):
+		_bitten[obj].bites += 1
+		return
+	var overlay := StandardMaterial3D.new()
+	overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	overlay.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	overlay.albedo_color = bite_color
+	var meshes: Array = obj.find_children("*", "MeshInstance3D", true, false)
+	for mesh: MeshInstance3D in meshes:
+		mesh.material_overlay = overlay
+	if _bitten.is_empty():
+		_bite_time = 0.0
+	_bitten[obj] = {"bites": 1, "overlay": overlay, "meshes": meshes}
+
+
+func _on_bite_stopped(_zurd: Node3D, obj: Node3D) -> void:
+	if not _bitten.has(obj):
+		return
+	_bitten[obj].bites -= 1
+	if _bitten[obj].bites <= 0:
+		_end_bite_pulse(obj)
+
+
+func _end_bite_pulse(obj: Variant) -> void:
+	var entry: Dictionary = _bitten[obj]
+	_bitten.erase(obj)
+	_clear_overlay(entry.meshes, entry.overlay)
+
+
+## True while [param obj] pulses red because a Zurd is biting it.
+func is_bite_pulsing(obj: Node3D) -> bool:
+	return _bitten.has(obj)
 
 
 func _on_launched_object_joined(mass: SculptureMass) -> void:

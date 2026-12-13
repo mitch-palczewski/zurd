@@ -142,6 +142,15 @@ signal zurd_stunned(zurd: Node3D)
 signal zurd_dispatched(zurd: Node3D)
 
 
+## Fired when a Zurd's mouth starts biting [param obj] (a loose object or a fused [MassPiece]), and
+## when that bite stops, done or interrupted (plan 2026-12-12-zurd-feeding-large-objects). The object
+## pulses red in between.
+@warning_ignore("unused_signal")
+signal bite_started(zurd: Node3D, obj: Node3D)
+@warning_ignore("unused_signal")
+signal bite_stopped(zurd: Node3D, obj: Node3D)
+
+
 ## Fired when the world's Threat Level (0 to 5) changes.
 @warning_ignore("unused_signal")
 signal threat_level_changed(level: int)

@@ -21,10 +21,21 @@ var _excepted_body: PhysicsBody3D = null
 var _is_eating: bool = false
 var _eat_time: float = 0.0
 var _eat_speed: float = 1.0
+## Where the mouth first touched the target, in the target's own space, and the target's size then
+## (plan 2026-12-12-zurd-feeding-large-objects): the Zurd holds its mouth there while it bites, on the
+## surface, rather than sinking to a large object's middle.
+var _bite_anchor: Vector3 = Vector3.ZERO
+var _bite_size: float = 1.0
+## The object the current bite is on, for [signal EventBus.bite_stopped].
+var _bitten: Node3D = null
 
 func _ready() -> void:
 	if not owner_body:
 		owner_body = get_parent() as CharacterBody3D
+
+
+func _exit_tree() -> void:
+	cancel_eating()
 
 
 func _physics_process(delta: float) -> void:
@@ -32,7 +43,12 @@ func _physics_process(delta: float) -> void:
 		cancel_eating()
 		return
 
-	_is_eating = true
+	if not _is_eating:
+		_is_eating = true
+		_bitten = active_target
+		_bite_anchor = active_target.to_local(get_mouth_position())
+		_bite_size = _get_target_size()
+		EventBus.bite_started.emit(owner_body, active_target)
 	_eat_time += delta * _eat_speed
 	if _eat_time >= eat_duration:
 		_eat_target()
@@ -60,6 +76,10 @@ func is_eating() -> bool:
 
 ## Interrupts eating; the target is unharmed.
 func cancel_eating() -> void:
+	if _is_eating:
+		var bitten: Node3D = _bitten if is_instance_valid(_bitten) else null
+		_bitten = null
+		EventBus.bite_stopped.emit(owner_body, bitten)
 	_is_eating = false
 	_eat_time = 0.0
 
@@ -67,6 +87,20 @@ func cancel_eating() -> void:
 func get_mouth_position() -> Vector3:
 	var mouth_shape := _get_mouth_shape()
 	return mouth_shape.global_position if mouth_shape else global_position
+
+
+## Where the mouth is held while it bites: the spot on the target where it first touched, moving and
+## turning with the target and growing or shrinking with it. The target's position when not biting.
+func get_hold_point() -> Vector3:
+	if not _is_eating or not is_instance_valid(active_target):
+		return active_target.global_position if is_instance_valid(active_target) else global_position
+	var ratio := _get_target_size() / maxf(_bite_size, 0.001)
+	return active_target.to_global(_bite_anchor * ratio)
+
+
+func _get_target_size() -> float:
+	var parts := ObjectParts.get_for(active_target)
+	return parts.get_size() if parts else 1.0
 
 
 func _eat_target() -> void:

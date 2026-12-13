@@ -57,6 +57,10 @@ const CRUISE_GROUND_CHECK := 0.5
 ## A Passive Zurd grazes every loose object it sees once the object has been loose this long (plan
 ## 2026-11-28-detach-grazing-markers-strafe), so fresh launches have time to join a sculpture.
 @export var graze_delay: float = 20.0
+## How often a Zurd picking food goes for a large object (grown from copies of one asset) over a
+## single one, when one is near enough (plan 2026-12-12-zurd-feeding-large-objects;
+## [member ZurdSightComponent.large_reach]). Rolled for each new meal.
+@export_range(0.0, 1.0) var large_first_chance: float = 0.8
 
 @export_group("Feeding")
 ## Least speed a launched object needs, flying into the Zurd, to count as thrown to it. Food the Zurd
@@ -306,6 +310,8 @@ var _latch_settle: float = 1.0
 ## This latch's roll for where it sits ([method get_latch_spot]), each part from -1 to 1. Zero sits
 ## exactly in the middle or on the edge.
 var latch_jitter: Vector2 = Vector2.ZERO
+## This meal's roll of [member large_first_chance].
+var _prefers_large: bool = false
 ## Its collision layers while latched are off (so the ship, launches and swats pass through), kept here.
 var _latch_saved_layer: int = 0
 ## Seconds left before its collision layers come back after it let go (-1: not waiting).
@@ -541,7 +547,7 @@ func _physics_process(delta: float) -> void:
 	if _stealing and (not caught or mouth_component.is_eating()):
 		_stealing = false
 	if _target and mouth_component.is_eating():
-		movement_component.process_eating(self, _target, mouth_component.get_mouth_position(), delta)
+		movement_component.process_eating(self, _target, mouth_component.get_mouth_position(), delta, mouth_component.get_hold_point())
 	elif _target:
 		var hunt_speed := movement_component.feeding_speed
 		if _stealing:
@@ -1134,13 +1140,16 @@ func _choose_target() -> Node3D:
 		if ObjectTracker.is_trackable(_target):
 			return _target
 		_set_state(false)
+	# Each new meal rolls whether it goes for a large object first, kept until that target is gone.
+	if not ObjectTracker.is_trackable(_target):
+		_prefers_large = randf() < large_first_chance
 	var is_free := func(obj: Node3D) -> bool: return director == null or not director.is_claimed_by_other(obj, self)
 	var target: Node3D
 	if is_hostile:
 		target = _find_hostile_target(is_free)
 	else:
 		var appealing := func(obj: Node3D) -> bool: return is_free.call(obj) and wants_to_eat(obj)
-		target = sight_component.find_loose_target(global_position, appealing)
+		target = sight_component.find_loose_target(global_position, appealing, _prefers_large)
 	if director:
 		if target:
 			director.claim(self, target)
@@ -1157,9 +1166,9 @@ func _find_hostile_target(is_free: Callable) -> Node3D:
 		ZurdRole.Home.SHIP, ZurdRole.Home.PURSUIT:
 			var ship := _get_ship()
 			var near := ship.global_position if ship else global_position
-			return sight_component.find_hostile_target(global_position, tolerated, is_free, near)
+			return sight_component.find_hostile_target(global_position, tolerated, is_free, near, _prefers_large)
 		_:
-			return sight_component.find_area_target(global_position, pack_center, maxf(hunt_radius, pack_radius), is_free)
+			return sight_component.find_area_target(global_position, pack_center, maxf(hunt_radius, pack_radius), is_free, _prefers_large)
 
 
 ## With nothing to eat: a Shadow keeps to its spot by the ship (moving along with the ship, and

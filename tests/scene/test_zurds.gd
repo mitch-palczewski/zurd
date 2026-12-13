@@ -245,6 +245,98 @@ func test_a_grown_object_is_tougher_to_chew() -> void:
 	check(is_instance_valid(grown) and parts.count() == 3, "of one part, the object still there (%d parts)" % parts.count())
 
 
+func test_a_zurd_bites_a_large_object_from_its_surface_while_it_pulses_red() -> void:
+	# Plan 2026-12-12-zurd-feeding-large-objects: the mouth holds where it first touched, so the Zurd
+	# doesn't sink into a large object, and the object pulses red while the bite is under way.
+	await _setup()
+	var zurd := _spawn_still_zurd(AREA)
+	zurd.anger.decay_rate = 0.0
+	zurd.anger.value = 1.0
+	zurd.big_bite_exponent = 0.0
+	zurd.mouth_component.eat_duration = 1.5
+	var grown := spawn_object(SLAB, AREA + Vector3(30.0, 0.0, 0.0), 1.0)
+	var parts := ObjectParts.of(grown)
+	for i in 26:
+		parts.absorb(ObjectParts.new(1.0), ObjectParts.SizeMode.ADD_VOLUMES)
+	ObjectParts.resize_children(grown, 1.0, parts.get_size())
+	var bounds := get_body_bounds(grown)
+	var fx := world.find_child("SculptureFx", true, false) as SculptureFx
+	var started := await wait_until(func() -> bool: return zurd.mouth_component.is_eating(), 10.0)
+	if not check(started, "set-up: it starts biting the large object"):
+		return
+	check(fx.is_bite_pulsing(grown), "the object pulses red while the bite is under way")
+	var meshes := grown.find_children("*", "MeshInstance3D", true, false)
+	check(not meshes.is_empty() and meshes.all(func(m: MeshInstance3D) -> bool: return m.material_overlay != null), "on its meshes")
+	var eaten := watch(EventBus.object_eaten)
+	var deepest := -INF
+	var body_inside := false
+	for frame in 240:
+		if not eaten.is_empty() or not is_instance_valid(grown):
+			break
+		await wait_physics(1)
+		if not zurd.mouth_component.is_eating():
+			continue
+		deepest = maxf(deepest, _depth_inside(bounds, grown.to_local(zurd.mouth_component.get_mouth_position())))
+		body_inside = body_inside or _depth_inside(bounds, grown.to_local(zurd.global_position)) > 0.0
+	check(not eaten.is_empty(), "it takes a bite")
+	check(deepest < 0.5, "its mouth stays at the surface, not in the middle (%.2f m deep, the object's half-thickness %.2f m)" % [deepest, bounds.size[bounds.get_shortest_axis_index()] * 0.5])
+	check(not body_inside, "its body never sinks inside the object")
+	await wait_physics(2)
+	check(not fx.is_bite_pulsing(grown) or zurd.mouth_component.is_eating(), "the pulse ends with the bite")
+
+
+func test_the_red_pulse_stops_when_a_bite_is_interrupted() -> void:
+	await _setup()
+	var zurd := _spawn_still_zurd(AREA)
+	zurd.anger.decay_rate = 0.0
+	zurd.anger.value = 1.0
+	zurd.mouth_component.eat_duration = 100.0
+	var single := spawn_object(SLAB, AREA + Vector3(20.0, 0.0, 0.0), SMALL)
+	var other := spawn_object(SLAB, AREA + Vector3(-60.0, 0.0, 0.0), SMALL)
+	var fx := world.find_child("SculptureFx", true, false) as SculptureFx
+	if not check(await wait_until(func() -> bool: return zurd.mouth_component.is_eating(), 10.0), "set-up: biting"):
+		return
+	check(fx.is_bite_pulsing(single), "a single object pulses red too")
+	check(not fx.is_bite_pulsing(other), "only the object being bitten")
+	single.global_position += Vector3(0.0, 80.0, 0.0)
+	single.linear_velocity = Vector3.UP * 100.0
+	await wait_physics(3)
+	check(not zurd.mouth_component.is_eating(), "set-up: the bite is interrupted")
+	check(not fx.is_bite_pulsing(single), "the pulse stops")
+	var meshes := single.find_children("*", "MeshInstance3D", true, false)
+	check(meshes.all(func(m: MeshInstance3D) -> bool: return m.material_overlay == null), "and its meshes are back to normal")
+
+
+func test_zurds_prefer_large_objects_within_twice_the_distance() -> void:
+	await _setup()
+	var zurd := _spawn_still_zurd(AREA)
+	var sight := zurd.sight_component
+	var single := spawn_object(SLAB, AREA + Vector3(20.0, 0.0, 0.0), SMALL)
+	var large := spawn_object(SLAB, AREA + Vector3(0.0, 0.0, 35.0), SMALL)
+	ObjectParts.of(large).absorb(ObjectParts.new(SMALL), ObjectParts.SizeMode.ADD_VOLUMES)
+	await wait_physics(1)
+	check(sight.find_loose_target(AREA, Callable(), true) == large, "preferring large, it takes a large object less than twice as far")
+	check(sight.find_loose_target(AREA, Callable(), false) == single, "otherwise the nearest")
+	check(sight.find_hostile_target(AREA, 100, Callable(), Vector3.INF, true) == large, "a Hostile Shadow's pick too")
+	check(sight.find_area_target(AREA, AREA, 200.0, Callable(), true) == large, "and a Hostile Grazer's")
+	large.global_position = AREA + Vector3(0.0, 0.0, 45.0)
+	check(sight.find_loose_target(AREA, Callable(), true) == single, "but not one more than twice as far")
+	large.global_position = AREA + Vector3(0.0, 0.0, 35.0)
+	zurd.large_first_chance = 1.0
+	zurd.anger.decay_rate = 0.0
+	zurd.anger.value = 1.0
+	check(await wait_until(func() -> bool: return zurd.get_target() == large, 2.0), "a Zurd with large_first_chance 1 goes for it")
+
+
+## How far [param point] is inside [param box] (both in the object's space), to its nearest face;
+## negative outside.
+func _depth_inside(box: AABB, point: Vector3) -> float:
+	var depth := INF
+	for axis in 3:
+		depth = minf(depth, minf(point[axis] - box.position[axis], box.end[axis] - point[axis]))
+	return depth
+
+
 # ==============================================================================
 # EACH ZURD'S OWN ANGER
 # ==============================================================================
