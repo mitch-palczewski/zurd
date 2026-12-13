@@ -1,0 +1,21 @@
+[gd_resource type="Environment" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/sky.gdshader" id="1_sky"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
+shader = ExtResource("1_sky")
+shader_parameter/zenith_color = Color(0.16, 0.38, 0.8, 1)
+shader_parameter/horizon_color = Color(0.66, 0.8, 0.94, 1)
+shader_parameter/ground_color = Color(0.52, 0.6, 0.68, 1)
+shader_parameter/zenith_curve = 0.6
+shader_parameter/sky_energy = 1.0
+
+[sub_resource type="Sky" id="Sky_world"]
+sky_material = SubResource("ShaderMaterial_sky")
+
+[resource]
+background_mode = 2
+sky = SubResource("Sky_world")
+ambient_light_source = 3
+ambient_light_energy = 1.0
+reflected_light_source = 2

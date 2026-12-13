@@ -7,15 +7,23 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabl
 // so the canopy only exists over the trees and thins out raggedly at its edge.
 // The shape is domain-warped fractal noise, with time as its third axis so the outline morphs
 // instead of sliding; the whole pattern also drifts slowly with the wind. Its colour starts from
-// the sky behind it (sky_match) and leans toward cloud_tint, so it always sits in the sky.
+// the sky behind it (sky_gradient, with the world sky's colours, which SkyCanopy copies into the
+// sky_* instance uniforms) and leans toward cloud_tint, so it always sits in the sky.
 // Note: TIME rolls over every hour (Project Settings: rendering/limits/time), when the shape
 // jumps once.
 
-#include "res://assets/shaders/sky_match.gdshaderinc"
+#include "res://assets/shaders/sky_gradient.gdshaderinc"
 #include "res://assets/shaders/noise.gdshaderinc"
 
 // Which shell this is, 0 the lowest. Set by SkyCanopy.
 instance uniform float layer = 0.0;
+// The world sky's colours (sky.gdshader's uniforms of the same names without sky_), set by
+// SkyCanopy. The defaults are sky.gdshader's, for a canopy with no world sky (its own scene).
+instance uniform vec4 sky_zenith_color : source_color = vec4(0.16, 0.38, 0.8, 1.0);
+instance uniform vec4 sky_horizon_color : source_color = vec4(0.66, 0.8, 0.94, 1.0);
+instance uniform vec4 sky_ground_color : source_color = vec4(0.52, 0.6, 0.68, 1.0);
+instance uniform float sky_zenith_curve = 0.6;
+instance uniform float sky_energy = 1.0;
 
 group_uniforms shape;
 // Metres across one big lump of canopy.
@@ -77,7 +85,8 @@ void fragment() {
 	float density = smoothstep(threshold - edge_softness, threshold + edge_softness, n);
 	float thickness = clamp((n - threshold) / 0.25, 0.0, 1.0);
 
-	vec3 sky = sky_color(world_pos - CAMERA_POSITION_WORLD);
+	vec3 sky = sky_gradient(world_pos - CAMERA_POSITION_WORLD, sky_horizon_color.rgb, sky_zenith_color.rgb,
+			sky_ground_color.rgb, sky_zenith_curve) * sky_energy;
 	float brightness = max(sky.r, max(sky.g, sky.b));
 	vec3 cloud = brightness * cloud_tint.rgb * cloud_brightness
 			* mix(1.0 - thickness_shade, 1.0 + thickness_shade, thickness);

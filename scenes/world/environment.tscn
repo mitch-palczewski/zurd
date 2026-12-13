@@ -1,21 +1,6 @@
 [gd_scene format=3 uid="uid://bkhrrs0778r1k"]
 
-[ext_resource type="Texture2D" uid="uid://bqwcx5o4ofubv" path="res://assets/_misc/citrus_orchard_road.hdr" id="1_s1lny"]
-
-[sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_sxtq4"]
-panorama = ExtResource("1_s1lny")
-energy_multiplier = 0.4
-
-[sub_resource type="Sky" id="Sky_oh0aj"]
-sky_material = SubResource("PanoramaSkyMaterial_sxtq4")
-
-[sub_resource type="Environment" id="Environment_s1lny"]
-background_mode = 2
-background_energy_multiplier = 0.25
-sky = SubResource("Sky_oh0aj")
-ambient_light_energy = 3.92
-volumetric_fog_density = 0.0
-volumetric_fog_albedo = Color(0.7254902, 1, 1, 1)
+[ext_resource type="Environment" path="res://assets/lighting/default.tres" id="1_light"]
 
 [node name="Environment" type="Node3D" unique_id=1975508464]
 
@@ -24,4 +9,4 @@ transform = Transform3D(0.29243976, 0.8660162, -0.4055798, -0.49999997, 0.499999
 shadow_enabled = true
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1561718671]
-environment = SubResource("Environment_s1lny")
+environment = ExtResource("1_light")

@@ -48,7 +48,20 @@ extends Node3D
 		_rebuild_if_ready()
 @export_tool_button("Refresh", "Reload") var refresh_button := rebuild
 
+## The world sky's uniforms (sky.gdshader) the shells copy, each to its instance uniform in
+## sky_canopy.gdshader, so the canopy takes its colour from the sky it stands in (Lighting Design
+## Doc §3). Without a world sky (the canopy's own scene) the shader's defaults stay.
+const SKY_UNIFORMS := {
+	&"zenith_color": &"sky_zenith_color",
+	&"horizon_color": &"sky_horizon_color",
+	&"ground_color": &"sky_ground_color",
+	&"zenith_curve": &"sky_zenith_curve",
+	&"sky_energy": &"sky_energy",
+}
+
 var _shells: Array[MeshInstance3D] = []
+# The sky material the shells' colours come from, watched for changes.
+var _sky_material: ShaderMaterial
 # The shells' middle (world X, Z): over the middle of the trees.
 var _middle := Vector2.ZERO
 
@@ -102,6 +115,38 @@ func rebuild() -> void:
 		add_child(shell, false, Node.INTERNAL_MODE_BACK)
 		_shells.append(shell)
 	_place_shells()
+	_apply_sky()
+
+
+## The world sky's material (sky.gdshader), or null: no WorldEnvironment, or another kind of sky.
+func get_sky_material() -> ShaderMaterial:
+	var world := get_world_3d()
+	var environment := world.environment if world else null
+	if environment == null or environment.sky == null:
+		return null
+	return environment.sky.sky_material as ShaderMaterial
+
+
+## Copies the world sky's colours onto every shell, and watches the sky material, so tuning the
+## sky in the Inspector shows on the canopy too (if it doesn't, press Refresh).
+func _apply_sky() -> void:
+	var material := get_sky_material()
+	if material != _sky_material:
+		if _sky_material and _sky_material.changed.is_connected(_apply_sky):
+			_sky_material.changed.disconnect(_apply_sky)
+		_sky_material = material
+		if material:
+			material.changed.connect(_apply_sky)
+	if material == null or material.shader == null:
+		return
+	for uniform: StringName in SKY_UNIFORMS:
+		var value: Variant = material.get_shader_parameter(uniform)
+		if value == null:
+			value = RenderingServer.shader_get_parameter_default(material.shader.get_rid(), uniform)
+		if value == null:
+			continue
+		for shell in _shells:
+			shell.set_instance_shader_parameter(SKY_UNIFORMS[uniform], value)
 
 
 func _rebuild_if_ready() -> void:
