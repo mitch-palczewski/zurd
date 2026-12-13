@@ -8,18 +8,13 @@ extends Resource
 
 @export var level_name: String = "Normal"
 
-@export_group("Anger")
-## False: Zurds never turn Hostile (Peaceful). They still graze and can be swatted.
-@export var zurds_turn_hostile: bool = true
-## Multiplies the anger every Zurd gains (it scales each Zurd's temper).
-@export var anger_gain: float = 1.0
-
 @export_group("Threat")
 ## Multiplies the Threat score every provocation adds.
 @export var threat_gain: float = 1.0
-## The highest Threat Level the world reaches (0 to 5).
+## The highest Threat Level (the wanted level) the world reaches (0 to 5). 0: Zurds never turn Hostile
+## (Peaceful); they still graze and can be swatted.
 @export_range(0, 5) var max_threat_level: int = 5
-## Added to the Pursuit Zurds allowed at each Threat Level above 0.
+## Added to the Pursuit Zurds allowed at each Threat Level that sends them.
 @export var extra_pursuit_zurds: int = 0
 
 @export_group("Cast")

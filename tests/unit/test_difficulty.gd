@@ -40,12 +40,12 @@ func test_the_levels_run_from_peaceful_to_hard() -> void:
 	var easy := Difficulty.settings_for(Difficulty.EASY)
 	var normal := Difficulty.settings_for(Difficulty.NORMAL)
 	var hard := Difficulty.settings_for(Difficulty.HARD)
-	check(not peaceful.zurds_turn_hostile and peaceful.threat_gain == 0.0 and peaceful.max_threat_level == 0,
-			"Peaceful: no Hostile Zurds and no Threat")
-	check(easy.zurds_turn_hostile and normal.zurds_turn_hostile and hard.zurds_turn_hostile, "from Easy up, Zurds turn Hostile")
-	for knob: StringName in [&"anger_gain", &"threat_gain", &"max_threat_level", &"extra_pursuit_zurds", &"grazer_count_scale", &"hostile_speed_scale"]:
+	check(peaceful.threat_gain == 0.0 and peaceful.max_threat_level == 0,
+			"Peaceful: no Threat, so no Hostile Zurds")
+	check(easy.max_threat_level > 0 and normal.max_threat_level > 0, "from Easy up, Zurds can turn Hostile")
+	for knob: StringName in [&"threat_gain", &"max_threat_level", &"extra_pursuit_zurds", &"grazer_count_scale", &"hostile_speed_scale"]:
 		check(easy.get(knob) <= normal.get(knob) and normal.get(knob) <= hard.get(knob), "%s rises from Easy to Normal to Hard" % knob)
-	check(easy.anger_gain < normal.anger_gain and hard.anger_gain > normal.anger_gain, "Easy is calmer than Normal, Hard angrier")
+	check(easy.threat_gain < normal.threat_gain and hard.threat_gain > normal.threat_gain, "Easy is calmer than Normal, Hard angrier")
 	check_equal(hard.max_threat_level, ZurdThreat.MAX_LEVEL, "Hard keeps Threat 5 as the top")
 
 
@@ -62,9 +62,9 @@ func test_the_threat_level_takes_a_levels_numbers() -> void:
 	var hard_threat := ZurdThreat.new()
 	hard_threat.apply_difficulty(hard)
 	check_equal(hard_threat.get_pursuit_cap(), hard_threat.pursuit_caps[0], "no extra Pursuit Zurds at Threat 0")
-	hard_threat.add(hard_threat.level_scores[1] / hard.threat_gain)
-	check_equal(hard_threat.level, 1, "set-up: Threat 1")
-	check_equal(hard_threat.get_pursuit_cap(), hard_threat.pursuit_caps[1] + hard.extra_pursuit_zurds, "Hard allows extra Pursuit Zurds above Threat 0")
+	hard_threat.add(hard_threat.level_scores[3] / hard.threat_gain)
+	check_equal(hard_threat.level, 3, "set-up: Threat 3, the first that sends Pursuit Zurds")
+	check_equal(hard_threat.get_pursuit_cap(), hard_threat.pursuit_caps[3] + hard.extra_pursuit_zurds, "Hard allows extra Pursuit Zurds where they come")
 
 	var peaceful_threat := ZurdThreat.new()
 	peaceful_threat.apply_difficulty(Difficulty.settings_for(Difficulty.PEACEFUL))

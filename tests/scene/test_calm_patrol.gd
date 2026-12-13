@@ -28,7 +28,6 @@ func test_the_world_is_calm_at_threat_0_with_no_hostile_zurd() -> void:
 	var zurd := director.spawn_zurd(ship.global_position + Vector3(300.0, 0.0, 0.0))
 	await wait_physics(1)
 	check(director.is_world_calm(), "Threat 0 and nobody Hostile: calm")
-	zurd.anger.value = 1.0
 	zurd.set_hostile(true)
 	check(not director.is_world_calm(), "one Hostile Zurd ends the calm")
 	zurd.queue_free()
@@ -61,7 +60,6 @@ func test_calm_packs_smell_food_farther_away() -> void:
 	check(pack.smells_food and pack.goal.is_equal_approx(food.global_position), "while calm a pack smells food %.0f m away" % distance)
 	var hostile := director.spawn_zurd(ship.global_position + Vector3(0.0, 0.0, 1400.0))
 	await wait_physics(1)
-	hostile.anger.value = 1.0
 	hostile.set_hostile(true)
 	pack.smells_food = false
 	pack.has_goal = false

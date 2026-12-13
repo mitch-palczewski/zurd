@@ -32,7 +32,7 @@ func test_a_new_cloud_throws_every_zurd_away_from_the_ship() -> void:
 	var zurds: Array[Zurd] = []
 	for role in [director.grazer_role, director.shadow_role, director.pursuit_role]:
 		zurds.append(director.spawn_zurd(_ahead(80.0) + Vector3(randf_range(-20.0, 20.0), 0.0, 0.0), role))
-	zurds[0].anger.value = 1.0
+	_raise_level()
 	await wait_physics(3)
 	var mass := await _make_sculpture(_ahead(40.0) + Vector3(0.0, -30.0, 0.0))
 	_add_to(mass, THIRD)
@@ -171,7 +171,7 @@ func test_a_calm_grazer_rides_out_the_blast() -> void:
 
 func test_a_hostile_grazer_is_thrown_out() -> void:
 	var grazer := director.spawn_zurd(_ahead(80.0), director.grazer_role)
-	grazer.anger.value = 1.0
+	_raise_level()
 	await wait_until(func() -> bool: return grazer.is_hostile, 1.0)
 	check(grazer.is_hostile, "set-up: it is Hostile")
 	director.cloud_blast()
@@ -345,3 +345,10 @@ func _add_to(mass: SculptureMass, path: String) -> void:
 func _hit(body: RigidBody3D, other: Node) -> void:
 	for i in get_mass_manager(world).hits_to_fuse:
 		body.body_entered.emit(other)
+
+
+## Raises the wanted level to 1, so every Zurd turns Hostile (plan 2026-12-12-zurd-wanted-level).
+func _raise_level() -> void:
+	director.start_threat()
+	director.threat.quiet_time = 1000.0
+	director.threat.add(director.threat.level_scores[1])

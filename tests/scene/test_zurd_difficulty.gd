@@ -2,7 +2,7 @@ extends "res://tests/test_case.gd"
 
 ## The difficulty reaching the Zurds (plan 2026-12-01-difficulty-setting): a world takes the level it
 ## starts at and keeps it, Normal changes nothing, Peaceful Zurds keep grazing but never turn Hostile,
-## and Easy and Hard turn the cast, anger, speeds and the Threat down or up. The world has no
+## and Easy and Hard turn the cast, speeds and the Threat (the wanted level) down or up. The world has no
 ## terrain; the ship hovers at 100 m.
 
 const AREA := Vector3(150.0, 100.0, 0.0)
@@ -30,7 +30,6 @@ func test_normal_changes_nothing() -> void:
 	await _setup()
 	check(director.difficulty == Difficulty.settings_for(Difficulty.NORMAL), "set-up: the world is at Normal")
 	var zurd := director.spawn_zurd(AREA)
-	check_equal(zurd.anger.temper, zurd.temperament.temper, "anger builds at the Zurd's own temper")
 	check_equal(zurd.get_hunting_speed(), zurd.movement_component.hunting_speed, "it hunts at its own speed (Threat 0)")
 	check_equal(zurd.get_hostile_eat_speed(), 1.0, "and bites at the mouth's own pace")
 	check_equal(zurd.dispatch_swats, 5, "five swats dispatch it")
@@ -46,12 +45,9 @@ func test_peaceful_zurds_graze_but_never_turn_hostile() -> void:
 	director.start_threat()
 	var zurd := director.spawn_zurd(AREA)
 	zurd.movement_component.wander_speed = 0.0
-	zurd.anger.decay_rate = 0.0
-	zurd.anger.value = 1.0
+	director.threat.add(1000.0)
 	await wait_physics(3)
-	check(not zurd.is_hostile, "a Peaceful Zurd at full anger stays Passive")
-	zurd.provoke()
-	check(not zurd.is_hostile, "even provoked")
+	check(not zurd.is_hostile, "a Peaceful Zurd stays Passive, however provoked")
 	EventBus.zurd_stunned.emit(zurd)
 	EventBus.zurd_dispatched.emit(zurd)
 	check(director.get_threat_level() == 0 and director.get_pursuit_cap() == 0, "the Threat stays at 0, so no Pursuit Zurds come")
@@ -72,9 +68,7 @@ func test_easy_and_hard_turn_the_zurds_down_and_up() -> void:
 		director.set_difficulty(Difficulty.settings_for(level))
 		var zurd := director.spawn_zurd(AREA + Vector3(0.0, 0.0, offset))
 		offset += 100.0
-		zurd.anger.value = 0.0
-		zurd.anger.on_attacked()
-		gained[level] = zurd.anger.value / zurd.temperament.temper
+		gained[level] = director.threat.gain
 		speed[level] = zurd.get_hunting_speed() / zurd.movement_component.hunting_speed
 		grazers[level] = director.get_cast_grazer_count()
 	for measure: Dictionary in [gained, speed, grazers]:
@@ -86,7 +80,7 @@ func test_easy_and_hard_turn_the_zurds_down_and_up() -> void:
 	check_equal(director.get_threat_level(), Difficulty.settings_for(Difficulty.EASY).max_threat_level, "Easy's Threat stops at its top level")
 	director.threat.reset()
 	director.set_difficulty(Difficulty.settings_for(Difficulty.HARD))
-	director.threat.add(director.threat.level_scores[1])
+	director.threat.add(director.threat.level_scores[3])
 	check(director.get_pursuit_cap() > director.threat.pursuit_caps[director.get_threat_level()], "Hard sends more Pursuit Zurds at a level")
 
 

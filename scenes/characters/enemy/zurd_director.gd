@@ -4,10 +4,10 @@ extends Node
 ## Runs the Zurds as a cast (Zurd Core Design Doc §12). It spawns them by role when the world starts:
 ## Shadows around the ship and Grazers in packs spread over the map. It moves the packs: each pack's
 ## middle roams the grazing disc, heads for loose objects it smells and keeps away from the other
-## packs, and its Grazers wander around it, eating what they find. It keeps one Zurd per target and
-## tells Zurds that see the ship launch. Each Zurd keeps its own anger and turns Hostile by itself.
-## It keeps the world's Threat Level ([ZurdThreat]) and sends waves of Pursuit Zurds, which spawn near
-## the ship out of the camera's view and leave when the level falls. When a cloud forms, its blast
+## packs, and its Grazers wander around it, eating what they find. It keeps one Zurd per target.
+## It keeps the world's Threat Level ([ZurdThreat]), the wanted level: every Zurd's mood (calm at 0,
+## Hostile from 1; plan 2026-12-12-zurd-wanted-level) and what Hostile Zurds may do. It sends waves of
+## Pursuit Zurds, which spawn near the ship out of the camera's view and leave when the level falls. When a cloud forms, its blast
 ## knocks the Zurds near the ship away. A dispatched Grazer or Shadow is replaced after
 ## [member respawn_delay], near the ship and out of view, and the cast grows with the clouds made
 ## (plan 2026-12-05-dispatch-and-respawn). One per world, in GameSystems. Every Zurd in the
@@ -80,8 +80,6 @@ class GrazerPack:
 @export var pack_count: int = 3
 ## How far around its pack's middle a Grazer wanders.
 @export var pack_radius: float = 60.0
-## How far around its pack's middle a Hostile Grazer hunts: loose objects first, then sculptures.
-@export var pack_hunt_radius: float = 250.0
 ## A pack smells loose objects this far from its middle and heads for the nearest. With none, it roams
 ## to a spot within this distance.
 @export var pack_scent: float = 600.0
@@ -101,10 +99,6 @@ class GrazerPack:
 ## roam anywhere on the grazing disc at this speed and smell loose objects this far away.
 @export var patrol_pack_speed: float = 12.0
 @export var patrol_scent: float = 1200.0
-
-@export_group("Sculptures")
-## Parts a sculpture may have before a Hostile Shadow or Pursuit Zurd goes after it.
-@export var tolerated_sculpture_size: int = 15
 
 @export_group("Spawning")
 ## Least height above the ground (Environment layer) where Zurds start.
@@ -167,12 +161,8 @@ class GrazerPack:
 
 @export_group("Thieves")
 ## A Hostile Zurd this close to the ship may steal a launch (plan 2026-11-28-tougher-zurds-variants,
-## Blend 1). The chance is the Threat factor.
+## Blend 1), from the wanted level that unlocks stealing (2): the nearest one always does.
 @export var steal_reach: float = 150.0
-## At most this many Zurds attacking the ship at once, latched or charging, counting those on their way
-## (plan 2026-11-28-final-thieves-duelists). 9 since plan 2026-12-12-latch-view: one latched Zurd over
-## the middle of the view and eight around it (edges and corners).
-@export var max_ship_attackers: int = 9
 
 @export_group("Dispatch rewards")
 ## Every this many Zurds dispatched (their last swat), the ship's stamina meter holds
@@ -470,7 +460,6 @@ func start_threat() -> void:
 	if difficulty:
 		threat.apply_difficulty(difficulty)
 	_wave_left = pursuit_first_wave_delay
-	EventBus.zurd_state_changed.connect(_on_zurd_state_changed)
 	EventBus.zurd_stunned.connect(_on_zurd_stunned)
 
 
@@ -614,13 +603,7 @@ func _is_spot_blocked(at: Vector3) -> bool:
 	return not world.direct_space_state.intersect_shape(query, 1).is_empty()
 
 
-## A Zurd turning Hostile raises the Threat, unless it's a Pursuit Zurd: reinforcements would
-## otherwise summon more reinforcements.
-func _on_zurd_state_changed(zurd: Node3D, hostile: bool) -> void:
-	if hostile and zurd is Zurd and not (zurd as Zurd).is_pursuit():
-		_provoke(threat.hostile_score)
-
-
+## A swat or the ship ramming stunned a Zurd: it raises the wanted level.
 func _on_zurd_stunned(_zurd: Node3D) -> void:
 	_provoke(threat.stun_score)
 
@@ -679,7 +662,6 @@ func spawn_zurd(at: Vector3, role: ZurdRole = null) -> Zurd:
 	zurd.global_position = at
 	zurd.pack_center = at
 	zurd.pack_radius = pack_radius
-	zurd.hunt_radius = pack_hunt_radius
 	match zurd.role.home:
 		ZurdRole.Home.SHIP, ZurdRole.Home.PURSUIT:
 			var ship_distance := zurd.role.ship_distance
@@ -760,7 +742,6 @@ func join_pack(zurd: Zurd, index: int) -> void:
 	zurd.pack_index = index
 	zurd.pack_center = _packs[index].center
 	zurd.pack_radius = pack_radius
-	zurd.hunt_radius = pack_hunt_radius
 
 
 func get_pack_count() -> int:
@@ -826,8 +807,8 @@ func _on_object_launched(obj: RigidBody3D) -> void:
 	var seen := false
 	for zurd in get_zurds():
 		if zurd.can_see(ship.global_position):
-			zurd.on_launch_seen()
 			seen = true
+			break
 	if seen and threat:
 		_provoke(threat.launch_score)
 	_try_steal(obj, ship)
@@ -885,18 +866,22 @@ func _drop_stale_latches() -> void:
 			_latch_slots.erase(other)
 
 
-## True while another Zurd may attack the ship: the Threat has risen and fewer than
-## [member max_ship_attackers] are attacking it.
+## True while another Zurd may attack the ship: the wanted level has unlocked charges (3) and fewer
+## than its cap ([method ZurdThreat.get_ship_attacker_cap]) are attacking it.
 func may_attack_ship() -> bool:
-	return get_threat_factor() > 0.0 and get_ship_attacker_count() < max_ship_attackers
+	return threat != null and threat.can_charge() and get_ship_attacker_count() < threat.get_ship_attacker_cap()
 
 
-## A launch may be stolen (plan 2026-11-28-tougher-zurds-variants, Blend 1): with a chance of the
-## Threat factor, the nearest Hostile Zurd within [member steal_reach] of the ship goes for it. One
-## thief per object.
+## True once the wanted level has unlocked latching onto the ship (4).
+func may_latch() -> bool:
+	return threat != null and threat.can_latch()
+
+
+## A launch is stolen (plan 2026-11-28-tougher-zurds-variants, Blend 1) once the wanted level has
+## unlocked stealing (2): the nearest Hostile Zurd within [member steal_reach] of the ship goes for it.
+## One thief per object.
 func _try_steal(obj: RigidBody3D, ship: Node3D) -> void:
-	var factor := get_threat_factor()
-	if not is_instance_valid(obj) or factor <= 0.0 or randf() >= factor:
+	if not is_instance_valid(obj) or threat == null or not threat.can_steal():
 		return
 	var thief: Zurd = null
 	var nearest := steal_reach

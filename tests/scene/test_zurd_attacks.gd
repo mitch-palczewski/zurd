@@ -1,10 +1,10 @@
 extends "res://tests/test_case.gd"
 
 ## The tougher Zurds of the EK build (plan 2026-11-28-final-thieves-duelists, combining the Thieves and
-## Duelists blends of plan 2026-11-28-tougher-zurds-variants), all rising with the Threat Level: faster
-## hunting and bites, launch stealing, ship attacks (latching on or charging, one shared cap) and
-## shorter stuns. Hostile Zurds stay Hostile until the Threat drains to 0 (plan
-## 2026-12-05-dispatch-and-respawn). The world has no terrain; the ship hovers at a height of 100 m.
+## Duelists blends of plan 2026-11-28-tougher-zurds-variants), all unlocked or rising with the wanted
+## level (plan 2026-12-12-zurd-wanted-level): every Zurd Hostile from level 1, launch stealing from 2,
+## charges from 3, latching from 4 (one shared cap by level), and faster hunting, bites and shorter
+## stuns toward 5. The world has no terrain; the ship hovers at a height of 100 m.
 
 var world: Node3D
 var director: ZurdDirector
@@ -62,21 +62,20 @@ func test_a_stunned_zurd_does_not_steal() -> void:
 	check(not zurd.is_stealing(), "a stunned Zurd can't go for a launch")
 
 
-func test_at_threat_0_launches_are_not_stolen() -> void:
+func test_below_level_2_launches_are_not_stolen() -> void:
 	await _setup()
 	var zurd := _hostile_zurd(Vector3(60.0, 0.0, -40.0))
 	await wait_physics(2)
 	_launch()
-	check(not zurd.is_stealing(), "no steal at Threat 0")
-
-
-func test_a_calm_zurd_never_steals() -> void:
-	await _setup()
-	_set_threat(5)
-	var zurd := director.spawn_zurd(ship.global_position + Vector3(60.0, 0.0, -40.0))
+	check(not zurd.is_hostile and not zurd.is_stealing(), "at level 0 every Zurd is calm and none steals")
+	_set_threat(1)
 	await wait_physics(2)
 	_launch()
-	check(not zurd.is_hostile and not zurd.is_stealing(), "only Hostile Zurds steal")
+	check(zurd.is_hostile and not zurd.is_stealing(), "at level 1 Hostile Zurds hunt but don't steal yet")
+	_set_threat(2)
+	await wait_physics(2)
+	var obj := _launch()
+	check(zurd.is_stealing() and zurd.get_target() == obj, "from level 2 the nearest one always steals")
 
 
 func test_at_full_threat_a_hostile_zurd_latches_on_strains_and_bumps() -> void:
@@ -99,7 +98,7 @@ func test_at_full_threat_a_hostile_zurd_latches_on_strains_and_bumps() -> void:
 	check(ship.stamina.value > 0.0, "it fills the launch stamina meter")
 
 
-func test_a_latched_zurd_holds_on_through_swats_rams_launches_and_calm() -> void:
+func test_a_latched_zurd_holds_on_through_swats_rams_and_launches() -> void:
 	await _setup()
 	_set_threat(5)
 	ship.stamina.recover_rate = 1000.0
@@ -115,9 +114,6 @@ func test_a_latched_zurd_holds_on_through_swats_rams_launches_and_calm() -> void
 	var obj := _launch()
 	await wait_physics(10)
 	check(zurd.is_latched() and zurd.get_target() != obj, "a launch passes through it: it isn't food")
-	zurd.set_hostile(false)
-	await wait_physics(2)
-	check(zurd.is_latched(), "calming down doesn't free the ship")
 	zurd.expel(ship.global_position)
 	check(not zurd.is_latched(), "a cloud's blast clears it")
 
@@ -312,7 +308,7 @@ func test_latched_zurds_have_spots_on_every_edge_and_corner() -> void:
 	await _setup()
 	var zurd := _hostile_zurd(Vector3(300.0, 0.0, 0.0))
 	await wait_physics(1)
-	check(director.max_ship_attackers >= 9, "the cap leaves room for the middle and eight around it")
+	check(director.threat.ship_attacker_caps[ZurdThreat.MAX_LEVEL] >= 9, "the top cap leaves room for the middle and eight around it")
 	var camera := ship.camera
 	var size := camera.get_viewport().get_visible_rect().size
 	var seen: Array[Vector2] = []
@@ -344,7 +340,7 @@ func test_vertical_dodges_count_toward_the_shake_off() -> void:
 func test_a_dash_throws_every_latched_zurd_off_at_once() -> void:
 	await _setup()
 	_set_threat(5)
-	director.max_ship_attackers = 2
+	director.threat.ship_attacker_caps[5] = 2
 	ship.stamina.recover_rate = 1000.0
 	var zurds: Array[Zurd] = [_hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0), _hostile_zurd(Vector3(-40.0, 0.0, -40.0), 1.0)]
 	for zurd in zurds:
@@ -398,11 +394,27 @@ func test_a_charge_misses_a_dodging_ship() -> void:
 	check(not flight.is_shaking(), "but the bump misses: no shake")
 
 
-func test_at_threat_0_zurds_leave_the_ship_alone() -> void:
+func test_below_level_3_zurds_leave_the_ship_alone() -> void:
 	await _setup()
-	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0))
-	await wait_seconds(3.0)
-	check(not zurd.is_attacking_ship() and not zurd.is_latched() and not zurd.is_charging(), "no ship attack at Threat 0")
+	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0)
+	for level in [0, 1, 2]:
+		_set_threat(level)
+		await wait_seconds(2.5)
+		check(not zurd.is_attacking_ship() and not zurd.is_latched() and not zurd.is_charging(), "no ship attack at level %d" % level)
+
+
+func test_level_3_unlocks_charges_and_level_4_latching() -> void:
+	await _setup()
+	_set_threat(3)
+	var zurd := _hostile_zurd(Vector3(60.0, 0.0, -60.0), 1.0)
+	var charged := await wait_until(func() -> bool: return zurd.is_charging(), 5.0)
+	check(charged, "at level 3 it charges the ship")
+	check(not zurd.is_attacking_ship() and not zurd.is_latched(), "but doesn't latch on, even with latch_chance 1")
+	check_equal(director.threat.get_ship_attacker_cap(), 2, "and at most 2 attack the ship at once")
+	_set_threat(4)
+	var other := _hostile_zurd(Vector3(-60.0, 0.0, -60.0), 1.0)
+	var latching := await wait_until(func() -> bool: return other.is_attacking_ship() or other.is_latched(), 5.0)
+	check(latching, "from level 4 one may latch on")
 
 
 func test_stuns_get_shorter_as_the_threat_rises() -> void:
@@ -417,36 +429,42 @@ func test_stuns_get_shorter_as_the_threat_rises() -> void:
 	check_equal(zurd.sight_component.sight_radius, zurd.role.sight_radius, "its sight doesn't widen (the Raiders blend was dropped)")
 
 
-func test_a_hostile_zurd_stays_hostile_until_the_threat_drains_to_0() -> void:
+func test_every_zurd_follows_the_wanted_level() -> void:
 	await _setup()
-	_set_threat(2)
 	var zurd := director.spawn_zurd(ship.global_position + Vector3(300.0, 0.0, 0.0))
-	var other := director.spawn_zurd(ship.global_position + Vector3(-300.0, 0.0, 0.0))
-	for hostile in [zurd, other]:
-		hostile.hostile_cooldown = 0.0
-		hostile.anger.value = 1.0
-		hostile.set_hostile(true)
-	zurd.anger.value = 0.0
-	other.anger.value = 0.0
-	await wait_seconds(1.0)
-	check(zurd.is_hostile and other.is_hostile, "with the Threat above 0, its anger gone doesn't calm a Hostile Zurd")
+	var shadow := director.spawn_zurd(ship.global_position + Vector3(-300.0, 0.0, 0.0), director.shadow_role)
+	await wait_physics(2)
+	check(not zurd.is_hostile and not shadow.is_hostile, "at level 0 every Zurd is calm")
+	zurd.set_hostile(true)
+	await wait_physics(2)
+	check(not zurd.is_hostile, "and one can't stay Hostile by itself")
+	_set_threat(1)
+	await wait_physics(2)
+	check(zurd.is_hostile and shadow.is_hostile, "from level 1 every Zurd is Hostile, whatever its role")
+	var late := director.spawn_zurd(ship.global_position + Vector3(0.0, 0.0, 300.0))
+	await wait_physics(2)
+	check(late.is_hostile, "a Zurd spawned while the level is up arrives Hostile")
 	director.threat.quiet_time = 0.0
 	director.threat.drop_hold = 0.0
 	director.threat.decay_rate = 1000.0
 	var calmed := await wait_until(func() -> bool: return director.get_threat_level() == 0 and not zurd.is_hostile, 2.0)
-	check(calmed, "when the Threat drains to 0, it calms")
-	check(not other.is_hostile, "and so does every other Hostile Zurd")
+	check(calmed, "when the level drains to 0, it calms")
+	check(not shadow.is_hostile and not late.is_hostile, "and so does every other Zurd, together")
 
 
-func test_without_threat_a_hostile_zurd_calms_as_its_anger_falls() -> void:
+func test_a_latched_zurd_lets_go_when_the_level_drains_to_0() -> void:
 	await _setup()
-	var zurd := director.spawn_zurd(ship.global_position + Vector3(300.0, 0.0, 0.0))
-	zurd.hostile_cooldown = 0.0
-	zurd.anger.value = 1.0
-	zurd.set_hostile(true)
-	zurd.anger.value = 0.0
-	var calmed := await wait_until(func() -> bool: return not zurd.is_hostile, 2.0)
-	check(calmed, "at Threat 0 it calms once its anger is below the calm threshold, as before")
+	_set_threat(5)
+	ship.stamina.recover_rate = 1000.0
+	var zurd := _hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0)
+	if not check(await wait_until(func() -> bool: return zurd.is_latched(), 10.0), "set-up: latched"):
+		return
+	director.threat.quiet_time = 0.0
+	director.threat.drop_hold = 0.0
+	director.threat.decay_rate = 1000.0
+	var let_go := await wait_until(func() -> bool: return not zurd.is_latched(), 2.0)
+	check(let_go and not zurd.is_hostile, "at level 0 it calms and lets go of the ship")
+	check_equal(zurd.swats, 0, "without a swat")
 
 
 func test_at_full_threat_a_hostile_zurd_charges_bumps_and_bounces_back() -> void:
@@ -486,7 +504,7 @@ func test_a_charge_flies_at_the_threat_boosted_hunting_speed() -> void:
 func test_latches_and_charges_share_one_cap() -> void:
 	await _setup()
 	_set_threat(5)
-	director.max_ship_attackers = 1
+	director.threat.ship_attacker_caps[5] = 1
 	var latcher := _hostile_zurd(Vector3(100.0, 0.0, -80.0), 1.0)
 	var charger := _hostile_zurd(Vector3(-100.0, 0.0, -80.0), 0.0)
 	var most := 0
@@ -548,20 +566,13 @@ func test_a_ship_attack_gives_up_after_a_while() -> void:
 	check(gave_up and not latcher.is_latched(), "one that hasn't reached the ship in ship_attack_give_up_time gives up")
 
 
-func test_at_threat_0_zurds_dont_charge() -> void:
-	await _setup()
-	var zurd := _hostile_zurd(Vector3(60.0, 0.0, -60.0))
-	await wait_seconds(3.0)
-	check(not zurd.is_charging(), "no charge at Threat 0")
-
-
-## A Hostile Grazer at [param offset] from the ship, kept Hostile for the test. A [param latch_chance
-## ] of 0 or more fixes the kind of ship attack it makes (1: latch, 0: charge).
+## A Grazer at [param offset] from the ship, Hostile while the wanted level is up, that attacks the ship
+## at its first try once the level allows. A [param latch_chance] of 0 or more fixes the kind of ship
+## attack it makes once latching is unlocked (1: latch, 0: charge).
 func _hostile_zurd(offset: Vector3, latch_chance := -1.0) -> Zurd:
 	var zurd := director.spawn_zurd(ship.global_position + offset)
-	zurd.hostile_cooldown = 1000.0
-	zurd.anger.value = 1.0
-	zurd.set_hostile(true)
+	zurd.ship_attack_chance = 1.0
+	zurd.set_hostile(director.get_threat_level() > 0)
 	if latch_chance >= 0.0:
 		zurd.latch_chance = latch_chance
 	return zurd

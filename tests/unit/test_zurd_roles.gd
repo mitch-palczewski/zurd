@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
 
-## The Zurds' roles and temperaments (Zurd Core Design Doc §12.2, §12.3): what each role is angered
-## by most, temperaments rolled within their role's ranges, the Grazer packs spread over the map, and
+## The Zurds' roles and temperaments (Zurd Core Design Doc §12.2, §12.3): each role's home,
+## temperaments rolled within their role's ranges, the Grazer packs spread over the map, and
 ## the Shadows' spots in the players' view.
 
 const SHADOW := preload("res://data/zurd_roles/shadow.tres")
@@ -9,12 +9,9 @@ const GRAZER := preload("res://data/zurd_roles/grazer.tres")
 const PURSUIT := preload("res://data/zurd_roles/pursuit.tres")
 
 
-func test_each_role_has_its_home_and_its_main_anger() -> void:
+func test_each_role_has_its_home() -> void:
 	check(SHADOW.home == ZurdRole.Home.SHIP and GRAZER.home == ZurdRole.Home.PACK and PURSUIT.home == ZurdRole.Home.PURSUIT,
 			"Shadows home on the ship, Grazers in a pack, Pursuit Zurds on the ship as reinforcements")
-	check(SHADOW.launch_anger > GRAZER.launch_anger, "Shadows are the ones launches near them anger most")
-	check(GRAZER.mess_anger > SHADOW.mess_anger, "Grazers are the ones mess around them angers most")
-	check(GRAZER.sculptures_count_as_mess and not SHADOW.sculptures_count_as_mess, "only Grazers count a sculpture like a loose object")
 
 
 func test_temperaments_roll_within_the_role_ranges() -> void:
@@ -24,7 +21,6 @@ func test_temperaments_roll_within_the_role_ranges() -> void:
 		var inside := true
 		for i in 200:
 			var temperament := ZurdTemperament.roll(role, rng)
-			inside = inside and _within(temperament.temper, role.temper) and _within(temperament.patience, role.patience)
 			inside = inside and _within(temperament.boldness, role.boldness)
 			inside = inside and _within(temperament.pace, role.pace)
 			inside = inside and _within(temperament.body, role.body)

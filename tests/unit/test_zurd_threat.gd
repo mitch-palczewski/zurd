@@ -54,3 +54,29 @@ func test_higher_levels_send_more() -> void:
 	check(rising, "each level allows as many Pursuit Zurds or more, in waves as big or bigger and more often")
 	check(threat.pursuit_caps[ZurdThreat.MAX_LEVEL] > threat.pursuit_caps[1], "the top level allows more than the first")
 	check_equal(threat.get_pursuit_cap(), 0, "level 0 sends none")
+
+
+func test_each_level_unlocks_a_fixed_ladder() -> void:
+	# Plan 2026-12-12-zurd-wanted-level: 1 hunt, 2 steal, 3 charge and Pursuit Zurds, 4 latch, 5 full speed.
+	var threat := ZurdThreat.new()
+	var expected := [
+		[false, false, false, false, false],
+		[true, false, false, false, false],
+		[true, true, false, false, false],
+		[true, true, true, false, true],
+		[true, true, true, true, true],
+		[true, true, true, true, true],
+	]
+	for level in range(0, ZurdThreat.MAX_LEVEL + 1):
+		threat.reset()
+		threat.add(threat.level_scores[level])
+		var got := [threat.is_hostile(), threat.can_steal(), threat.can_charge(), threat.can_latch(), threat.get_pursuit_cap() > 0]
+		check(got == expected[level], "level %d: hostile, steal, charge, latch, pursuit = %s" % [level, str(got)])
+		check_equal(threat.get_ship_attacker_cap() > 0, threat.can_charge(), "level %d: ship attackers only once charges are unlocked" % level)
+	check(threat.ship_attacker_caps[4] > threat.ship_attacker_caps[3], "more may attack the ship at a higher level")
+
+
+func test_launches_swats_and_dispatches_raise_the_level() -> void:
+	var threat := ZurdThreat.new()
+	check(threat.launch_score > 0.0 and threat.stun_score > 0.0, "launches seen and stuns raise the score")
+	check(threat.dispatch_score > 0.0 and threat.dispatch_score < threat.stun_score, "a dispatch raises it slightly, less than a stun")

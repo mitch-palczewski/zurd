@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
 
 ## The Zurds in the game world (Zurd Core Design Doc Â§5, Â§6, Â§12): the starting cast, feeding and
-## grazing, each Zurd's own anger and Hostility, the roles' homes and hunting (Grazer packs, Shadows
+## grazing, Hostility by the wanted level, the roles' homes and hunting (Grazer packs, Shadows
 ## swooping back into view), five swats that dispatch, ramming, objects thrown to a Zurd, growth, and the
 ## space Zurds keep around each other and the ship. The world has no terrain unless a test needs it.
 ## The ship hovers at the origin's height of 100 m; Zurds are placed beside it. Many Zurds here are
@@ -34,9 +34,9 @@ func test_world_starts_with_its_cast() -> void:
 	var calm := true
 	for zurd in director.get_zurds():
 		placed = placed and zurd.get_parent() == world.get_node(^"Actors/Zurds") and zurd.global_basis.get_scale().is_equal_approx(Vector3.ONE)
-		calm = calm and not zurd.is_hostile and zurd.anger.value == 0.0
+		calm = calm and not zurd.is_hostile
 	check(placed, "each is in Actors/Zurds, its body unscaled (Godot advises against scaling physics bodies)")
-	check(calm, "each starts Passive, its anger at 0")
+	check(calm, "each starts Passive")
 	var sized := true
 	for zurd in director.get_zurds():
 		sized = sized and zurd.size >= zurd.role.body.x - 0.001 and zurd.size <= zurd.role.body.y + 0.001
@@ -204,11 +204,10 @@ func test_hostile_zurds_eat_fresh_objects_too() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
 	zurd.graze_delay = 1000.0
-	zurd.anger.decay_rate = 0.0
 	var fresh := spawn_object(OTHER, AREA + Vector3(30.0, 0.0, 0.0))
 	await wait_seconds(1.0)
 	check(zurd.get_target() == null, "set-up: the Passive Zurd leaves the fresh object alone")
-	zurd.anger.value = 1.0
+	_raise_level()
 	var hunted := await wait_until(func() -> bool: return zurd.is_hostile and zurd.get_target() == fresh, 2.0)
 	check(hunted, "once Hostile, it goes after it anyway")
 
@@ -218,8 +217,7 @@ func test_a_grown_object_is_tougher_to_chew() -> void:
 	# parts ^ big_bite_exponent times as long, and still takes one part.
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
-	zurd.anger.decay_rate = 0.0
-	zurd.anger.value = 1.0
+	_raise_level()
 	var single := spawn_object(SLAB, AREA + Vector3(20.0, 0.0, 0.0), SMALL)
 	var aimed := await wait_until(func() -> bool: return zurd.is_hostile and zurd.get_target() == single, 2.0)
 	check(aimed, "set-up: the Hostile Zurd goes for a single object")
@@ -250,8 +248,7 @@ func test_a_zurd_bites_a_large_object_from_its_surface_while_it_pulses_red() -> 
 	# doesn't sink into a large object, and the object pulses red while the bite is under way.
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
-	zurd.anger.decay_rate = 0.0
-	zurd.anger.value = 1.0
+	_raise_level()
 	zurd.big_bite_exponent = 0.0
 	zurd.mouth_component.eat_duration = 1.5
 	var grown := spawn_object(SLAB, AREA + Vector3(30.0, 0.0, 0.0), 1.0)
@@ -288,8 +285,7 @@ func test_a_zurd_bites_a_large_object_from_its_surface_while_it_pulses_red() -> 
 func test_the_red_pulse_stops_when_a_bite_is_interrupted() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
-	zurd.anger.decay_rate = 0.0
-	zurd.anger.value = 1.0
+	_raise_level()
 	zurd.mouth_component.eat_duration = 100.0
 	var single := spawn_object(SLAB, AREA + Vector3(20.0, 0.0, 0.0), SMALL)
 	var other := spawn_object(SLAB, AREA + Vector3(-60.0, 0.0, 0.0), SMALL)
@@ -317,14 +313,12 @@ func test_zurds_prefer_large_objects_within_twice_the_distance() -> void:
 	await wait_physics(1)
 	check(sight.find_loose_target(AREA, Callable(), true) == large, "preferring large, it takes a large object less than twice as far")
 	check(sight.find_loose_target(AREA, Callable(), false) == single, "otherwise the nearest")
-	check(sight.find_hostile_target(AREA, 100, Callable(), Vector3.INF, true) == large, "a Hostile Shadow's pick too")
-	check(sight.find_area_target(AREA, AREA, 200.0, Callable(), true) == large, "and a Hostile Grazer's")
+	check(sight.find_target(AREA, Callable(), true) == large, "a Hostile Zurd's pick too")
 	large.global_position = AREA + Vector3(0.0, 0.0, 45.0)
 	check(sight.find_loose_target(AREA, Callable(), true) == single, "but not one more than twice as far")
 	large.global_position = AREA + Vector3(0.0, 0.0, 35.0)
 	zurd.large_first_chance = 1.0
-	zurd.anger.decay_rate = 0.0
-	zurd.anger.value = 1.0
+	_raise_level()
 	check(await wait_until(func() -> bool: return zurd.get_target() == large, 2.0), "a Zurd with large_first_chance 1 goes for it")
 
 
@@ -338,122 +332,41 @@ func _depth_inside(box: AABB, point: Vector3) -> float:
 
 
 # ==============================================================================
-# EACH ZURD'S OWN ANGER
+# HUNTING (one rule for every role)
 # ==============================================================================
 
-func test_mess_angers_the_zurd_that_sees_it() -> void:
+func test_hostile_zurds_of_every_role_go_for_the_nearest_thing_they_see() -> void:
+	# Plan 2026-12-12-zurd-wanted-level: loose objects and sculpture pieces alike, nearest to the Zurd,
+	# and no sculpture is too small.
 	await _setup()
-	var near := _spawn_still_zurd(AREA)
-	var far := _spawn_still_zurd(AREA + Vector3(0.0, 0.0, 400.0))
-	near.anger.temper = 1.0
-	near.anger.mess_anger = 0.3
-	near.anger.decay_rate = 0.0
-	var states := watch(EventBus.zurd_state_changed)
-	var eaten := watch(EventBus.object_eaten)
-	# Past what it tolerates in view, near the first Zurd and out of the second one's sight.
-	for i in near.anger.tolerated_in_view + 3:
-		spawn_object(OTHER, AREA + Vector3(-40.0 - (i % 3) * 12.0, 0.0, -30.0 + floorf(i / 3.0) * 12.0))
-	await wait_seconds(0.5)
-	check(near.anger.value > 0.0, "a Zurd that sees more mess than it tolerates gets angry")
-	check_equal(far.anger.value, 0.0, "one that can't see it doesn't")
-	check(near.is_hostile and not far.is_hostile, "past its hostile threshold, the first turns Hostile on its own")
-	check(states.any(func(state: Array) -> bool: return state[0] == near and state[1] == true), "zurd_state_changed says so")
-	var ate := await wait_until(func() -> bool: return eaten.any(func(event: Array) -> bool: return event[0] == near), 10.0)
-	check(ate, "the Hostile Zurd goes after the loose objects and eats one")
-
-
-func test_launches_hold_the_anger_of_zurds_that_see_them() -> void:
-	await _setup()
-	var watcher := _spawn_still_zurd(ship.global_position + Vector3(60.0, 0.0, 0.0))
-	var elsewhere := _spawn_still_zurd(ship.global_position + Vector3(0.0, 0.0, 600.0))
-	for zurd in [watcher, elsewhere]:
-		zurd.anger.value = 0.5
-	var dummy := RigidBody3D.new()
-	# Launch for longer than the calm delay; the launched objects themselves don't matter here.
-	for i in ceili(watcher.anger.calm_delay * 2.0 / 0.5):
-		EventBus.object_launched.emit(dummy)
-		await wait_seconds(0.5)
-	dummy.free()
-	check_near(watcher.anger.value, 0.5, 0.001, "a Zurd that sees the ship launch holds its anger, under its tolerance")
-	check(elsewhere.anger.value < 0.5, "one out of sight of the ship calms as usual")
-
-
-func test_hostile_zurds_calm_down_after_the_cooldown() -> void:
-	await _setup()
-	var zurd := _spawn_still_zurd(AREA)
-	zurd.hostile_cooldown = 2.0
-	zurd.anger.decay_rate = 0.0
-	zurd.anger.value = 1.0
-	await wait_physics(2)
-	check(zurd.is_hostile, "past its hostile threshold, the Zurd turns Hostile")
-	zurd.anger.value = (zurd.anger.calm_threshold + zurd.anger.hostile_threshold) * 0.5
-	await wait_seconds(zurd.hostile_cooldown + 0.5)
-	check(zurd.is_hostile, "between the thresholds it stays Hostile")
-	zurd.anger.value = 0.0
-	await wait_physics(2)
-	check(not zurd.is_hostile, "below the calm threshold, after the hostile cooldown, it turns Passive")
-
-
-func test_calming_zurd_finishes_its_target_first() -> void:
-	await _setup()
-	var zurd := _spawn_still_zurd(AREA)
-	zurd.hostile_cooldown = 0.0
-	zurd.anger.decay_rate = 0.0
-	var food := spawn_object(OTHER, AREA + Vector3(40.0, 0.0, 0.0))
-	zurd.anger.value = 1.0
-	await wait_physics(3)
-	check(zurd.is_hostile and zurd.get_target() == food, "set-up: a Hostile Zurd going after an object")
-	zurd.anger.value = 0.0
-	await wait_physics(3)
-	check(zurd.is_hostile and zurd.is_calming, "calming down, it stays Hostile while it finishes its target")
-	check(zurd.get_target() == food, "and keeps going after it")
-	var ate := await wait_until_freed(food, 10.0)
-	check(ate, "it eats its target")
-	await wait_physics(30)
-	check(not zurd.is_hostile and not zurd.is_calming, "then turns Passive")
-
-
-# ==============================================================================
-# HUNTING BY ROLE
-# ==============================================================================
-
-func test_hostile_shadow_goes_after_loose_objects_nearest_the_ship_then_large_sculptures() -> void:
-	await _setup()
-	director.tolerated_sculpture_size = 2
-	var sculpture := await _make_sculpture(AREA + Vector3(0.0, 0.0, -40.0), 3)
+	var sculpture := await _make_sculpture(AREA + Vector3(0.0, 0.0, -40.0), 2)
 	var shadow := _spawn_still_zurd(AREA, director.shadow_role)
 	var near_shadow := spawn_object(OTHER, AREA + Vector3(20.0, 0.0, 0.0))
-	var near_ship := spawn_object(OTHER, AREA + Vector3(-60.0, 0.0, 0.0))
-	shadow.anger.decay_rate = 0.0
-	shadow.anger.value = 1.0
+	spawn_object(OTHER, AREA + Vector3(-60.0, 0.0, 0.0))
+	_raise_level()
 	await wait_physics(3)
 	check(shadow.is_hostile, "set-up: the Shadow is Hostile")
-	check(shadow.get_target() == near_ship, "a Hostile Shadow goes after the loose object nearest the ship, not nearest itself")
-	near_ship.queue_free()
+	check(shadow.get_target() == near_shadow, "a Hostile Shadow goes after the object nearest itself, not the ship")
 	near_shadow.queue_free()
 	await wait_physics(3)
 	var target := shadow.get_target() as MassPiece
-	check(target != null and target.mass == sculpture, "with no loose objects left, it goes after the sculpture over the size limit")
-	director.tolerated_sculpture_size = 15
-	await wait_physics(30)
-	check(shadow.get_target() == null, "a sculpture under the size limit it leaves alone")
+	check(target != null and target.mass == sculpture, "a small sculpture nearer than the next loose object comes next")
 
 
-func test_hostile_grazer_clears_the_ground_around_its_pack_sculptures_included() -> void:
+func test_hostile_grazers_eat_sculptures_calm_ones_leave_them_alone() -> void:
 	await _setup()
 	var sculpture := await _make_sculpture(AREA + Vector3(0.0, 0.0, -40.0), 2)
 	var grazer := _spawn_still_zurd(AREA)
 	var loose := spawn_object(OTHER, AREA + Vector3(30.0, 0.0, 0.0))
 	await wait_seconds(1.0)
-	check(not (grazer.get_target() is MassPiece), "a Passive Grazer leaves sculptures alone")
-	grazer.anger.decay_rate = 0.0
-	grazer.anger.value = 1.0
+	check(not (grazer.get_target() is MassPiece), "a calm Grazer leaves sculptures alone")
+	_raise_level()
 	await wait_physics(3)
-	check(grazer.get_target() == loose, "a Hostile Grazer goes after the loose objects around its pack first")
+	check(grazer.get_target() == loose, "a Hostile Grazer goes after the nearest thing: here the loose object")
 	loose.queue_free()
 	await wait_physics(3)
 	var target := grazer.get_target() as MassPiece
-	check(target != null and target.mass == sculpture, "then a sculpture around its pack, of any size: it treats it like a loose object")
+	check(target != null and target.mass == sculpture, "then the sculpture")
 
 
 func test_hostile_zurd_reaches_food_right_beside_it() -> void:
@@ -461,8 +374,7 @@ func test_hostile_zurd_reaches_food_right_beside_it() -> void:
 	var zurd := _spawn_still_zurd(AREA)
 	# Off to the side and close: at full speed its turning circle is wider than the gap.
 	var food := spawn_object(OTHER, AREA + Vector3(8.0, 0.0, 0.0))
-	zurd.anger.decay_rate = 0.0
-	zurd.anger.value = 1.0
+	_raise_level()
 	var ate := await wait_until_freed(food, 8.0)
 	check(ate, "a Hostile Zurd turns onto food right beside it and eats it, instead of circling it")
 
@@ -473,8 +385,7 @@ func test_one_zurd_per_target() -> void:
 	var second := _spawn_still_zurd(AREA + Vector3(40.0, 0.0, 0.0))
 	var food := spawn_object(OTHER, AREA + Vector3(10.0, 0.0, 0.0))
 	for zurd in [first, second]:
-		zurd.anger.decay_rate = 0.0
-		zurd.anger.value = 1.0
+		_raise_level()
 	await wait_physics(3)
 	check(first.get_target() == food, "the nearer Zurd goes after the object")
 	check(second.get_target() != food, "the other leaves it alone (it's claimed)")
@@ -489,8 +400,7 @@ func test_zurds_share_a_sculpture_by_pieces() -> void:
 	var first := _spawn_still_zurd(AREA)
 	var second := _spawn_still_zurd(AREA + Vector3(20.0, 0.0, 0.0))
 	for zurd in [first, second]:
-		zurd.anger.decay_rate = 0.0
-		zurd.anger.value = 1.0
+		_raise_level()
 	await wait_physics(3)
 	var a := first.get_target() as MassPiece
 	var b := second.get_target() as MassPiece
@@ -502,7 +412,7 @@ func test_zurds_share_a_sculpture_by_pieces() -> void:
 # SWATS AND HITS
 # ==============================================================================
 
-func test_swats_stun_and_anger_a_zurd_and_the_last_dispatches_it() -> void:
+func test_swats_stun_a_zurd_and_the_last_dispatches_it() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
 	zurd.graze_delay = 0.0
@@ -513,21 +423,17 @@ func test_swats_stun_and_anger_a_zurd_and_the_last_dispatches_it() -> void:
 	var food := spawn_object(SLAB, _in_mouth(zurd), SMALL)
 	await wait_seconds(0.5)
 	check(zurd.mouth_component.is_eating(), "set-up: the Zurd is nibbling")
-	var angrier := true
 	for swat in zurd.dispatch_swats - 1:
-		var before := zurd.anger.value
 		zurd.take_swat(Vector3.RIGHT * 10.0)
-		angrier = angrier and zurd.anger.value > before
 		check(zurd.is_stunned() and not zurd.is_driven_off(), "swat %d stuns the Zurd" % (swat + 1))
 		check(not zurd.mouth_component.is_eating(), "and stops its bite")
 		await wait_seconds(zurd.stun_time + 0.2)
-	check(angrier, "each swat makes it angrier")
 	check(is_instance_valid(food), "a bite cut short leaves the object whole")
 	check_equal(stunned.size(), zurd.dispatch_swats - 1, "zurd_stunned fires for each stun")
 	zurd.take_swat(Vector3.RIGHT * 10.0)
 	check(zurd.is_dispatched() and zurd.is_expelled(), "the last swat dispatches it, like a cloud's blast")
 	check_equal(dispatched.size(), 1, "zurd_dispatched fires")
-	check(not zurd.is_hostile and zurd.anger.value == 0.0, "it's calm on its way out")
+	check(not zurd.is_hostile, "it's calm on its way out")
 	check(not director.get_zurds().has(zurd), "and no longer directed")
 	await wait_seconds(zurd.hit_cooldown + 0.1)
 	zurd.take_swat(Vector3.RIGHT * 10.0)
@@ -611,8 +517,6 @@ func test_ramming_a_zurd_counts_as_a_swat() -> void:
 func test_a_launched_object_feeds_the_zurd_it_hits() -> void:
 	await _setup()
 	var zurd := _spawn_still_zurd(AREA)
-	zurd.anger.decay_rate = 0.0
-	zurd.anger.value = 0.5
 	var size := zurd.size
 	var stunned := watch(EventBus.zurd_stunned)
 	var eaten := watch(EventBus.object_eaten)
@@ -622,8 +526,7 @@ func test_a_launched_object_feeds_the_zurd_it_hits() -> void:
 	var ate := await wait_until_freed(thrown, 4.0)
 	check(ate and eaten.any(func(event: Array) -> bool: return event[0] == zurd), "and eats it quickly")
 	check(stunned.is_empty() and zurd.swats == 0, "no stun, and not a swat")
-	check_near(zurd.anger.value, 0.5 - zurd.anger.fed_calm, 0.0001, "being fed calms it a little")
-	check_near(zurd.size, size + zurd.growth_per_bite, 0.0001, "and grows it, like every bite")
+	check_near(zurd.size, size + zurd.growth_per_bite, 0.0001, "it grows, like every bite")
 
 
 # ==============================================================================
@@ -740,6 +643,19 @@ func _setup(with_zurds := false) -> void:
 	ship = get_ship(world)
 	if not with_zurds:
 		ship.global_position = Vector3(0.0, 100.0, 0.0)
+
+
+## Raises the wanted level to [param level] and holds it there (no decay, no Pursuit waves), so every
+## Zurd turns Hostile (plan 2026-12-12-zurd-wanted-level).
+func _raise_level(level := 1) -> void:
+	director.start_threat()
+	var threat := director.threat
+	threat.quiet_time = 1000.0
+	threat.drop_hold = 1000.0
+	for i in threat.wave_sizes.size():
+		threat.wave_sizes[i] = 0
+	threat.reset()
+	threat.add(threat.level_scores[level])
 
 
 ## A Zurd of [param role] (a Grazer when null) at [param at] that doesn't wander (it still hunts, eats

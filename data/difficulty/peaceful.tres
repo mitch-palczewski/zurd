@@ -5,7 +5,5 @@
 [resource]
 script = ExtResource("1_level")
 level_name = "Peaceful"
-zurds_turn_hostile = false
-anger_gain = 0.0
 threat_gain = 0.0
 max_threat_level = 0

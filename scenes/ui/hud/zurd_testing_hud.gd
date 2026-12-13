@@ -1,7 +1,7 @@
 extends CanvasLayer
 
 ## Playtest-only readout of the Zurds (Zurd Core Design Doc §12.1): the Zurds nearest the ship with
-## their role, state and anger, their average as the nearby anger, how many of each role there are
+## their role and state, the wanted level and what it unlocks, how many of each role there are
 ## and how many are Hostile, and how many clouds the players have made. The [ZurdDirector] adds
 ## it as its child when its show_testing_hud is on.
 
@@ -32,9 +32,6 @@ func _process(_delta: float) -> void:
 		var from := ship.global_position
 		near.sort_custom(func(a: Zurd, b: Zurd) -> bool: return a.global_position.distance_squared_to(from) < b.global_position.distance_squared_to(from))
 	near = near.slice(0, NEARBY)
-	var nearby := 0.0
-	for zurd in near:
-		nearby += zurd.anger.value / near.size()
 
 	var hostile := zurds.filter(func(zurd: Zurd) -> bool: return zurd.is_hostile).size()
 	var cast := zurds.filter(func(zurd: Zurd) -> bool: return not zurd.is_pursuit()).size()
@@ -57,7 +54,7 @@ func _process(_delta: float) -> void:
 			_director.get_pursuit_zurds().size(), _director.get_pursuit_cap()],
 		_stamina_line(ship as PlayerShip),
 		_dispatch_line(),
-		"nearby anger  %s %.2f" % [_bar(nearby), nearby],
+		"unlocked  %s" % _unlocks_text(),
 		"hostile  %d of %d" % [hostile, zurds.size()],
 		"cast  %d/%d%s" % [cast, _director.get_cast_count(), respawn_note],
 		"   ".join(role_counts),
@@ -69,7 +66,7 @@ func _process(_delta: float) -> void:
 		lines.insert(3, "calm after cloud blast  %d s" % ceili(_director.get_post_blast_calm_left()))
 	for zurd in near:
 		var distance := zurd.global_position.distance_to(ship.global_position) if ship else 0.0
-		lines.append("%s  %s  %s %.2f  %d m" % [zurd.get_role_name(), _state(zurd), _bar(zurd.anger.value), zurd.anger.value, roundi(distance)])
+		lines.append("%s  %s  %d m" % [zurd.get_role_name(), _state(zurd), roundi(distance)])
 	_readout.text = "\n".join(lines)
 
 
@@ -101,6 +98,21 @@ func _state(zurd: Zurd) -> String:
 		return "leaving"
 	if zurd.is_driven_off():
 		return "dispatched"
-	if zurd.is_calming:
-		return "calming"
 	return "HOSTILE" if zurd.is_hostile else "passive"
+
+
+## What the wanted level lets Hostile Zurds do now (plan 2026-12-12-zurd-wanted-level).
+func _unlocks_text() -> String:
+	var threat := _director.threat
+	if threat == null or not threat.is_hostile():
+		return "nothing (all calm)"
+	var unlocked := PackedStringArray(["hunt"])
+	if threat.can_steal():
+		unlocked.append("steal")
+	if threat.can_charge():
+		unlocked.append("charge")
+	if threat.can_latch():
+		unlocked.append("latch")
+	if threat.level >= ZurdThreat.MAX_LEVEL:
+		unlocked.append("full speed")
+	return ", ".join(unlocked)

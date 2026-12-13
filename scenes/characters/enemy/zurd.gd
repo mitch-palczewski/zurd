@@ -1,21 +1,21 @@
 class_name Zurd
 extends CharacterBody3D
 
-## A Zurd (Zurd Core Design Doc §5, §6, §12). Its role ([ZurdRole]) gives it a home and what angers
-## it most; its temperament ([ZurdTemperament]) makes it an individual. It has its own anger
-## ([ZurdAnger]), raised by what it perceives itself, and turns Hostile from it.
-## Passive, it grazes every loose object it sees that has been loose a while, going after them at an
-## easy pace and eating them slowly. Otherwise it keeps to its home: a Shadow to its spot around the
-## ship in the players' view (swooping back when it has been out of view), a Grazer to its pack, a
-## Pursuit Zurd sweeping across the view.
-## Hostile, it hunts by role: a Shadow or Pursuit Zurd the loose objects nearest the ship, a Grazer
-## around its pack (sculptures included). One calming down finishes the target it has first. It
-## keeps out of the space around the ship, except to fetch food there.
+## A Zurd (Zurd Core Design Doc §5, §6, §12). Its role ([ZurdRole]) gives it a home; its temperament
+## ([ZurdTemperament]) its pace, size and, for a Shadow, how close it sits.
+## Its mood is the world's wanted level (the director's Threat Level; plan
+## 2026-12-12-zurd-wanted-level): every Zurd is calm at level 0 and Hostile from level 1, and the level
+## unlocks what Hostile Zurds do ([ZurdThreat]). A Pursuit Zurd is always Hostile.
+## Calm, it grazes every loose object it sees that has been loose a while, going after them at an easy
+## pace and eating them slowly. Otherwise it keeps to its home: a Shadow to its spot around the ship in
+## the players' view (swooping back when it has been out of view), a Grazer to its pack, a Pursuit Zurd
+## sweeping across the view.
+## Hostile, every Zurd goes for the nearest object it sees, loose or in a sculpture alike. It keeps out
+## of the space around the ship, except to fetch food there.
 ## Every Zurd takes [member dispatch_swats] swats (plan 2026-12-05-dispatch-and-respawn): the ones
-## before the last stun it and anger it, the last dispatches it: dazed, it drifts off and despawns
-## like a Zurd a cloud's blast threw, and the director sends a replacement later. Once Hostile it
-## stays Hostile until dispatched or until the Threat Level drains to 0. A launched object
-## flying into it is food: it snatches it, eats it quickly and calms a little (§12.7).
+## before the last stun it, the last dispatches it: dazed, it drifts off and despawns like a Zurd a
+## cloud's blast threw, and the director sends a replacement later. A launched object flying into it is
+## food: it snatches it and eats it quickly (§12.7).
 ## It grows with every part it eats, up to a cap, and stays big: bigger is slower (§12.4). A new
 ## cloud's blast knocks it away from the ship ([method expel], [method knock_away]).
 
@@ -37,19 +37,6 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var health_label: Label3D
 ## Gets the placeholder role and Hostile tints.
 @export var body_mesh: MeshInstance3D
-
-@export_group("Anger")
-## Anger at which it turns Hostile.
-@export_range(0.0, 1.0) var hostile_threshold: float = 0.55
-## A Hostile Zurd calms only once its anger is below this, and only while the Threat Level is 0 (plan
-## 2026-12-05-dispatch-and-respawn); the director calms every Hostile Zurd when the level drops to 0.
-@export_range(0.0, 1.0) var calm_threshold: float = 0.3
-## Seconds without anything holding or raising its anger before it starts to fall.
-@export var calm_delay: float = 3.0
-## How fast its anger falls, per second (times its patience).
-@export var decay_rate: float = 0.05
-## Least time it stays Hostile before it can calm down.
-@export var hostile_cooldown: float = 10.0
 
 @export_group("Passive")
 ## Seconds a Passive Zurd takes to eat a bite (a Hostile one takes the mouth's eat_duration).
@@ -82,22 +69,24 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var full_threat_stun_time: float = 1.2
 
 @export_group("Ship Attack")
-## A Hostile Zurd with nothing to eat that can see the ship may attack it (plan
-## 2026-11-28-final-thieves-duelists): every this many seconds it tries, with a chance of the Threat factor.
+## A Hostile Zurd with nothing to eat that can see the ship may attack it once the wanted level allows
+## (plan 2026-12-12-zurd-wanted-level: charges from level 3, latching from 4): every this many seconds
+## it tries, with [member ship_attack_chance].
 @export var ship_attack_roll_interval: float = 2.0
+@export_range(0.0, 1.0) var ship_attack_chance: float = 0.5
 ## Seconds it keeps going for the ship, to latch on or charge, before it gives up; it gives up at once
 ## when it loses sight of the ship. Then it waits its cooldown. Without it a Zurd slower than the ship
 ## could chase it across the map (plan 2026-12-01-pre-merge-prune).
 @export var ship_attack_give_up_time: float = 8.0
-## The chance an attack is a latch (Thieves) rather than a charge (Duelists).
+## Once latching is unlocked, the chance an attack is a latch rather than a charge.
 @export_range(0.0, 1.0) var latch_chance: float = 0.5
 ## It latches on once it's this close to the ship (plus its own body radius).
 @export var latch_distance: float = 15.0
 ## Launch stamina it adds to the ship's meter per second while latched, at Threat 5 (scaled by the
 ## Threat factor).
 @export var latch_strain: float = 8.0
-## Latched, it holds on until it is dodged or dashed off, or blasted by a cloud (plan
-## 2026-12-12-latch-view): it never lets go by itself, swats and launches pass through it, and the ship
+## Latched, it holds on until it is dodged or dashed off, blasted by a cloud, or the wanted level
+## drains to 0 (plans 2026-12-12-latch-view, 2026-12-12-zurd-wanted-level): it never lets go by itself, swats and launches pass through it, and the ship
 ## doesn't ram it. The first Zurd latched on sits over the middle of the view, covering
 ## [member latch_cover] of its height; the others sit half on screen at its edges (left, right, top,
 ## bottom), all facing the camera.
@@ -194,13 +183,8 @@ const CRUISE_GROUND_CHECK := 0.5
 ## Its colour says what it's doing, nothing else (plan 2026-11-25-zurd-colour-only). Placeholder
 ## overlays over the body. Hostile:
 @export var hostile_color: Color = Color(1.0, 0.1, 0.1, 0.5)
-## Calm, anger building: the first bit of anger, then just below the hostile point.
-@export var warming_color: Color = Color(1.0, 0.6, 0.1, 0.05)
-@export var warmed_color: Color = Color(1.0, 0.25, 0.1, 0.32)
 ## Calm and going for food or eating it.
 @export var eating_color: Color = Color(0.7, 0.4, 1.0, 0.32)
-## Anger shows over eating once it's past this share of the hostile point.
-@export_range(0.0, 1.0) var anger_over_eating: float = 0.5
 ## Stunned or dazed: flashes of this colour, this many a second.
 @export var stunned_color: Color = Color(1.0, 1.0, 1.0, 0.65)
 @export var stun_flash_rate: float = 5.0
@@ -224,12 +208,8 @@ var difficulty: DifficultyLevel
 ## Its role (set by [method setup]); null until then, when it acts like a Grazer without a pack.
 var role: ZurdRole
 var temperament := ZurdTemperament.new()
-var anger := ZurdAnger.new()
+## Its mood: set from the director's wanted level ([method _update_hostility]).
 var is_hostile: bool = false
-## True while a Hostile Zurd calming down finishes the target it has; then it turns Passive.
-var is_calming: bool = false
-## Seconds since the Zurd turned Hostile.
-var hostile_time: float = 0.0
 ## Swats it has taken ([member dispatch_swats] dispatch it).
 var swats: int = 0
 ## Its size: 1 is the Zurd as built. It starts at its temperament's body size and grows as it eats
@@ -237,11 +217,10 @@ var swats: int = 0
 var size: float = 1.0
 
 ## A Grazer's pack: its middle (world; the director moves it as the pack roams), the radius the
-## members wander in, the radius a Hostile member hunts in, and the pack's index among the director's
-## packs (-1 for a Zurd spawned by hand, whose pack stays where it spawned).
+## members wander in, and the pack's index among the director's packs (-1 for a Zurd spawned by hand,
+## whose pack stays where it spawned).
 var pack_center: Vector3
 var pack_radius: float = 60.0
-var hunt_radius: float = 250.0
 var pack_index: int = -1
 ## A Shadow's spot: its bearing from the ship's heading (radians), distance and height from the ship.
 var ship_bearing: float = 0.0
@@ -274,10 +253,6 @@ var _expel_shrink: float = -1.0
 var _expel_visual_scale: Vector3 = Vector3.ONE
 ## Game time.
 var _time: float = 0.0
-## Mess it has noticed (loose objects and sculptures), so each angers it once. Untyped keys.
-var _noticed: Dictionary = {}
-## Mess in view at its last look.
-var _mess_in_view: int = 0
 var _look_timer: float = 0.0
 var _stun_left: float = 0.0
 ## The tumble of a hit.
@@ -329,7 +304,6 @@ var _charge_wait: float = 0.0
 var _look_material: StandardMaterial3D
 ## Seconds until a hit counts again.
 var _hit_cooldown_left: float = 0.0
-var _reported_anger: float = 0.0
 ## Seconds a Shadow has been out of the camera's view, and whether it's swooping back.
 var _out_of_view_time: float = 0.0
 var _swooping: bool = false
@@ -347,16 +321,14 @@ func _ready() -> void:
 	if hit_area:
 		hit_area.body_entered.connect(_on_hit_area_body_entered)
 	EventBus.object_eaten.connect(_on_object_eaten)
-	if role == null:
-		_apply_anger_settings()
 	set_size(temperament.body)
 	_update_look()
 	_update_health_bar()
 	_update_wounds()
 
 
-## Gives the Zurd [param new_role] and rolls its temperament with [param rng]: its sight, what angers
-## it, its speeds, its size and how many swats drive it off. Called once, by the director, before it
+## Gives the Zurd [param new_role] and rolls its temperament with [param rng]: its sight, its speeds and
+## its size. Called once, by the director, before it
 ## spawns.
 func setup(new_role: ZurdRole, rng: RandomNumberGenerator) -> void:
 	temperament = ZurdTemperament.roll(new_role, rng)
@@ -369,12 +341,11 @@ func setup(new_role: ZurdRole, rng: RandomNumberGenerator) -> void:
 	set_role(new_role)
 
 
-## Switches the Zurd to [param new_role], keeping its temperament and its anger.
+## Switches the Zurd to [param new_role], keeping its temperament.
 func set_role(new_role: ZurdRole) -> void:
 	role = new_role
 	if sight_component:
 		sight_component.sight_radius = role.sight_radius
-	_apply_anger_settings()
 	_look_timer = 0.0
 	if is_inside_tree():
 		_update_look()
@@ -388,11 +359,6 @@ func get_role_name() -> String:
 ## True when [param point] is in its sight.
 func can_see(point: Vector3) -> bool:
 	return sight_component != null and sight_component.can_see(global_position, point)
-
-
-## The director saw the ship launch while the ship was in this Zurd's sight.
-func on_launch_seen() -> void:
-	anger.on_launch_seen(_mess_in_view)
 
 
 ## Starts a Shadow or Pursuit Zurd's own height at [param height], with its own climbing speed.
@@ -494,8 +460,6 @@ func _physics_process(delta: float) -> void:
 	if not sight_component or not movement_component or not mouth_component:
 		return
 	_time += delta
-	if is_hostile:
-		hostile_time += delta
 	_hit_cooldown_left -= delta
 	_ship_attack_wait = maxf(_ship_attack_wait - delta, 0.0)
 	_charge_wait = maxf(_charge_wait - delta, 0.0)
@@ -503,9 +467,7 @@ func _physics_process(delta: float) -> void:
 		_unlatch_pass_left -= delta
 		if _unlatch_pass_left < 0.0 and not _latched:
 			collision_layer = _latch_saved_layer
-	anger.update(delta)
 	_update_hostility()
-	_report_anger()
 	_update_view(delta)
 	_update_look()
 
@@ -527,7 +489,6 @@ func _physics_process(delta: float) -> void:
 	_look_timer -= delta
 	if _look_timer <= 0.0 or not ObjectTracker.is_trackable(_target):
 		_look_timer = sight_component.look_interval
-		_notice_mess()
 		_target = _choose_target()
 	if _target:
 		_ship_attack = false
@@ -572,20 +533,13 @@ func wants_to_eat(obj: Node3D) -> bool:
 	return ObjectTracker.get_loose_age(obj) >= graze_delay
 
 
-## Turns the Zurd Hostile or calms it. A driven-off Zurd can't turn Hostile until it's back. A Hostile
-## Zurd calming down while it has a target finishes it first ([member is_calming]).
+## Turns the Zurd Hostile or calms it, at once. A Zurd on its way out can't turn Hostile. With a
+## director the wanted level sets this every frame ([method _update_hostility]); without one (tests),
+## it stays as set.
 func set_hostile(hostile: bool) -> void:
-	if hostile and difficulty and not difficulty.zurds_turn_hostile:
+	if hostile and is_driven_off():
 		return
-	if hostile:
-		is_calming = false
-		if not is_hostile and not is_driven_off():
-			_set_state(true)
-	elif is_hostile:
-		if ObjectTracker.is_trackable(_target):
-			is_calming = true
-		else:
-			_set_state(false)
+	_set_state(hostile)
 
 
 func is_stunned() -> bool:
@@ -648,7 +602,6 @@ func _start_drift(from: Vector3, push: Vector3) -> void:
 	_drop_target()
 	_caught = null
 	_set_state(false)
-	anger.calm_down()
 	_leaving = false
 	_stun_left = 0.0
 	_swooping = false
@@ -665,13 +618,12 @@ func _start_drift(from: Vector3, push: Vector3) -> void:
 
 ## A cloud's blast on a calm Grazer (plan 2026-11-24-never-alone-grazers): it drops what it's doing
 ## and is knocked away from [param from] and stunned like a swat, tumbling, then goes back to grazing.
-## It doesn't anger it, and it stays.
+## It stays.
 func knock_away(from: Vector3) -> void:
 	if _expelled:
 		return
 	_drop_target()
 	_caught = null
-	anger.calm_down()
 	var away := global_position - from
 	if away.length_squared() < 0.01:
 		away = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
@@ -690,13 +642,12 @@ func is_leaving() -> bool:
 
 ## Sends a Pursuit Zurd away for good: it drops what it's doing, calms, flies off and despawns.
 func start_leaving() -> void:
-	# A latched one stays until it's dodged or dashed off (plan 2026-12-12-latch-view).
-	if not is_pursuit() or _leaving or _latched:
+	# A latched one lets go first (plan 2026-12-12-zurd-wanted-level).
+	if not is_pursuit() or _leaving:
 		return
 	_drop_target()
 	_caught = null
 	_set_state(false)
-	anger.calm_down()
 	_roll_retreat_tilt()
 	_leaving = true
 
@@ -712,8 +663,8 @@ func get_target() -> Node3D:
 
 
 ## A swat, or the ship ramming the Zurd ([param swat_velocity]: the hit's direction and speed). The
-## last of its [member dispatch_swats] dispatches it ([method dispatch]); the ones before stun it and
-## anger it. A Zurd on its way out ignores swats, and a hit within the hit cooldown of the last one
+## last of its [member dispatch_swats] dispatches it ([method dispatch]); the ones before stun it (each
+## raises the wanted level, through the director). A Zurd on its way out ignores swats, and a hit within the hit cooldown of the last one
 ## doesn't count. A stunned Zurd is immune too ([method is_swat_immune]): while it flashes and is
 ## thrown back, swats don't count, so spamming swats can't dispatch it (2026-12-06 playtest).
 func take_swat(swat_velocity: Vector3) -> void:
@@ -727,7 +678,6 @@ func take_swat(swat_velocity: Vector3) -> void:
 		dispatch(swat_velocity)
 		EventBus.zurd_dispatched.emit(self)
 	else:
-		anger.on_attacked()
 		_stun(swat_velocity)
 		EventBus.zurd_stunned.emit(self)
 	_update_health_bar()
@@ -735,8 +685,8 @@ func take_swat(swat_velocity: Vector3) -> void:
 
 
 ## A launched object [param obj] flew into the Zurd: food thrown to it (Zurd Core Design Doc §12.7).
-## It snatches it out of the air, turns onto it and eats it quickly, then carries on; each part of it
-## calms the Zurd a little. No stun, and not a swat. A driven-off Zurd and one still eating a thrown
+## It snatches it out of the air, turns onto it and eats it quickly, then carries on. No stun, and not
+## a swat. A driven-off Zurd and one still eating a thrown
 ## object ignore it.
 func catch_object(obj: RigidBody3D) -> void:
 	# Launches pass through a latched Zurd (plan 2026-12-12-latch-view).
@@ -759,8 +709,7 @@ func can_steal() -> bool:
 
 
 ## Steals the freshly launched [param obj] (plan 2026-11-28-tougher-zurds-variants, Blend 1): it
-## claims it, flies at it at [member swoop_speed] and eats it like food thrown to it, which calms it a
-## little.
+## claims it, flies at it at [member swoop_speed] and eats it like food thrown to it.
 func steal_object(obj: RigidBody3D) -> void:
 	if not can_steal() or not ObjectTracker.is_trackable(obj):
 		return
@@ -792,7 +741,7 @@ func is_latched() -> bool:
 ## director allows another attacker. Then a coin flip ([member latch_chance]) picks the attack: latching
 ## on (it strains the ship's launch stamina and bumps it) or charging (one bump, then it bounces back).
 func _update_ship_attack(delta: float) -> void:
-	if not is_hostile or is_calming:
+	if not is_hostile:
 		_ship_attack = false
 		_charging = false
 		return
@@ -805,9 +754,9 @@ func _update_ship_attack(delta: float) -> void:
 	var ship := _get_ship()
 	if ship == null or director == null or not director.may_attack_ship() or not can_see(ship.global_position):
 		return
-	if randf() >= get_threat_factor():
+	if randf() >= ship_attack_chance:
 		return
-	if randf() < latch_chance:
+	if director.may_latch() and randf() < latch_chance:
 		_ship_attack = true
 	else:
 		_charging = true
@@ -1071,82 +1020,44 @@ func _end_charge() -> void:
 	_bouncing_back = false
 
 
-func _apply_anger_settings() -> void:
-	if role:
-		anger.configure(role, temperament)
-		if difficulty:
-			anger.temper *= difficulty.anger_gain
-	anger.hostile_threshold = hostile_threshold
-	anger.calm_threshold = calm_threshold
-	anger.calm_delay = calm_delay
-	anger.decay_rate = decay_rate
-
-
-## Turns Hostile when its anger calls for it. Once Hostile it stays Hostile while the Threat Level is
-## above 0 (plan 2026-12-05-dispatch-and-respawn: until dispatched, or until the level drains to 0,
-## when the director calms it); at Threat 0 it calms (after the hostile cooldown) once its anger has
-## fallen below the calm threshold. Not while it's on its way out.
+## Its mood follows the director's wanted level (plan 2026-12-12-zurd-wanted-level): Hostile from level
+## 1, calm at 0. A Pursuit Zurd is always Hostile. Not while it's on its way out. Without a director it
+## keeps what [method set_hostile] set.
 func _update_hostility() -> void:
 	if is_driven_off():
 		return
 	if is_pursuit():
-		anger.value = 1.0
-		set_hostile(true)
+		if not is_hostile:
+			set_hostile(true)
 		return
-	var calm := not is_hostile or is_calming
-	var wants := anger.should_be_hostile(not calm)
-	if wants and calm:
-		set_hostile(true)
-	elif not wants and not calm and hostile_time >= hostile_cooldown and _threat_allows_calm():
-		set_hostile(false)
+	if director:
+		var hostile := director.get_threat_level() > 0
+		if hostile != is_hostile:
+			set_hostile(hostile)
 
 
-## True when a Hostile Zurd may calm by itself: with no Threat Level (no director, or level 0).
-func _threat_allows_calm() -> bool:
-	return director == null or director.get_threat_level() == 0
-
-
-## Calms it at once (plan 2026-12-05-dispatch-and-respawn): the Threat Level has drained to 0, or a
-## cloud's blast reset it. A Hostile Zurd with a target finishes it first.
+## Calms it at once: the wanted level is back at 0, or a cloud's blast reset it. A Pursuit Zurd stays
+## Hostile until it leaves.
 func calm_down() -> void:
 	if is_driven_off() or is_pursuit():
 		return
-	anger.calm_down()
 	set_hostile(false)
 
 
-## Notices the mess in sight it hadn't seen before; what's beyond its tolerance angers it.
-func _notice_mess() -> void:
-	var mess := sight_component.get_mess_in_sight(global_position, role != null and role.sculptures_count_as_mess)
-	_mess_in_view = mess.size()
-	var new_items := 0
-	for item in mess:
-		if not _noticed.has(item):
-			_noticed[item] = true
-			new_items += 1
-	if new_items > 0:
-		anger.on_noticed(new_items, _mess_in_view)
-	if _noticed.size() > 128:
-		_forget_freed(_noticed)
-
-
 ## The target to go after now, claimed so no other Zurd goes after it too. An object thrown to it
-## comes first. A calming Zurd keeps its target until it's eaten or gone, then turns Passive.
+## comes first. Hostile, the nearest object it sees, loose or in a sculpture; calm, the nearest loose
+## object it sees that has been loose a while.
 func _choose_target() -> Node3D:
 	if ObjectTracker.is_trackable(_caught):
 		return _caught
 	_caught = null
-	if is_calming:
-		if ObjectTracker.is_trackable(_target):
-			return _target
-		_set_state(false)
 	# Each new meal rolls whether it goes for a large object first, kept until that target is gone.
 	if not ObjectTracker.is_trackable(_target):
 		_prefers_large = randf() < large_first_chance
 	var is_free := func(obj: Node3D) -> bool: return director == null or not director.is_claimed_by_other(obj, self)
 	var target: Node3D
 	if is_hostile:
-		target = _find_hostile_target(is_free)
+		target = sight_component.find_target(global_position, is_free, _prefers_large)
 	else:
 		var appealing := func(obj: Node3D) -> bool: return is_free.call(obj) and wants_to_eat(obj)
 		target = sight_component.find_loose_target(global_position, appealing, _prefers_large)
@@ -1156,19 +1067,6 @@ func _choose_target() -> Node3D:
 		else:
 			director.release(self)
 	return target
-
-
-## What a Hostile Zurd goes after, by role (Zurd Core Design Doc §12.2).
-func _find_hostile_target(is_free: Callable) -> Node3D:
-	var tolerated: int = director.tolerated_sculpture_size if director else 15
-	var home := role.home if role else ZurdRole.Home.PACK
-	match home:
-		ZurdRole.Home.SHIP, ZurdRole.Home.PURSUIT:
-			var ship := _get_ship()
-			var near := ship.global_position if ship else global_position
-			return sight_component.find_hostile_target(global_position, tolerated, is_free, near, _prefers_large)
-		_:
-			return sight_component.find_area_target(global_position, pack_center, maxf(hunt_radius, pack_radius), is_free, _prefers_large)
 
 
 ## With nothing to eat: a Shadow keeps to its spot by the ship (moving along with the ship, and
@@ -1353,15 +1251,20 @@ func _drop_target() -> void:
 
 
 func _set_state(hostile: bool) -> void:
-	is_calming = false
 	if hostile == is_hostile:
 		return
-	# Calming down doesn't free the ship from a latched Zurd (plan 2026-12-12-latch-view).
-	if not hostile and not _latched:
+	# Calming lets go of the ship too (plan 2026-12-12-zurd-wanted-level), and drops a Hostile target:
+	# it picks again by the calm rules.
+	if not hostile:
 		_end_ship_attack()
 		_end_charge()
+		if _target != null and _target != _caught:
+			_target = null
+			if director:
+				director.release(self)
+			mouth_component.cancel_eating()
+			mouth_component.set_target(null)
 	is_hostile = hostile
-	hostile_time = 0.0
 	_look_timer = 0.0
 	_update_look()
 	EventBus.zurd_state_changed.emit(self, hostile)
@@ -1372,34 +1275,14 @@ func _roll_retreat_tilt() -> void:
 	_retreat_tilt = randf_range(retreat_climb.x, retreat_climb.y) * (1.0 if randf() < 0.5 else -1.0)
 
 
-func _forget_freed(memory: Dictionary) -> void:
-	for obj in memory.keys():
-		if not is_instance_valid(obj):
-			memory.erase(obj)
-
-
-## Turns it Hostile now, its anger raised to the hostile threshold. A Zurd on its way out ignores it.
-func provoke() -> void:
-	anger.value = maxf(anger.value, anger.hostile_threshold)
-	set_hostile(true)
-
-
 func _get_ship() -> Node3D:
 	return get_tree().get_first_node_in_group(PlayerShip.GROUP) as Node3D
 
 
-func _report_anger() -> void:
-	if absf(anger.value - _reported_anger) >= 0.01 or (anger.value == 0.0 and _reported_anger != 0.0):
-		_reported_anger = anger.value
-		EventBus.zurd_anger_changed.emit(self, anger.value)
-
-
-## Every bite it takes grows it; a bite of an object thrown to it also calms it a little.
-func _on_object_eaten(actor: Node3D, obj: Node3D, _mass: SculptureMass) -> void:
+## Every bite it takes grows it.
+func _on_object_eaten(actor: Node3D, _obj: Node3D, _mass: SculptureMass) -> void:
 	if actor != self:
 		return
-	if obj == _caught:
-		anger.on_fed()
 	set_size(size + growth_per_bite)
 
 
@@ -1471,27 +1354,21 @@ func _update_look() -> void:
 
 
 ## The colour its behaviour shows, the first that applies: stunned or dazed (flashing), leaving or
-## drifting, Hostile, calming down, eating (unless anger is past [member anger_over_eating]), anger
-## building, calm (transparent).
+## drifting, latched (pulsing red), Hostile (red), calm and eating, calm (transparent).
 func get_look_color() -> Color:
 	if _stun_left > 0.0 or (_expelled and _expel_knock_left > 0.0):
 		var flash := 0.5 + 0.5 * cos(TAU * stun_flash_rate * _time)
 		return Color(stunned_color, stunned_color.a * flash)
 	if is_driven_off():
 		return driven_off_color
-	var heat := clampf(anger.value / maxf(anger.hostile_threshold, 0.01), 0.0, 1.0)
 	if _latched:
 		var pulse := 0.5 + 0.5 * cos(TAU * latch_pulse_rate * _time)
 		return Color(hostile_color, clampf(hostile_color.a * lerpf(0.4, 1.5, pulse), 0.0, 1.0))
 	if is_hostile:
-		if is_calming:
-			return warmed_color.lerp(hostile_color, 0.5)
 		return hostile_color
-	if _target != null and heat <= anger_over_eating:
+	if _target != null:
 		return eating_color
-	if heat <= 0.0:
-		return Color(warming_color, 0.0)
-	return warming_color.lerp(warmed_color, heat)
+	return Color(eating_color, 0.0)
 
 
 func _make_tint(color: Color) -> StandardMaterial3D:

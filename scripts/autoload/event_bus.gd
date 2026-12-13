@@ -121,11 +121,6 @@ signal station_activity_changed(station: StringName, active: bool)
 signal object_launched(obj: RigidBody3D)
 
 
-## Fired when a Zurd's own anger (0 to 1) changes by a noticeable amount.
-@warning_ignore("unused_signal")
-signal zurd_anger_changed(zurd: Node3D, anger: float)
-
-
 ## Fired when a Zurd turns Hostile ([param hostile] true) or Passive.
 @warning_ignore("unused_signal")
 signal zurd_state_changed(zurd: Node3D, hostile: bool)

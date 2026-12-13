@@ -32,32 +32,21 @@ func test_the_role_does_not_colour_a_zurd() -> void:
 			"calm Zurds of different roles look the same")
 
 
-func test_building_anger_warms_from_orange_to_red() -> void:
-	var zurd := _spawn()
-	zurd.anger.value = zurd.anger.hostile_threshold * 0.2
-	var low := zurd.get_look_color()
-	zurd.anger.value = zurd.anger.hostile_threshold * 0.9
-	var high := zurd.get_look_color()
-	check(low.a > 0.0, "a little anger shows")
-	check(high.a > low.a, "more anger shows more")
-	check(high.g < low.g, "and is redder")
-	check(high.a < zurd.hostile_color.a, "but stays fainter than Hostile")
-
-
 func test_a_hostile_zurd_is_red() -> void:
 	var zurd := _spawn()
-	zurd.set_hostile(true)
+	director.start_threat()
+	director.threat.quiet_time = 1000.0
+	director.threat.add(director.threat.level_scores[1])
+	await wait_physics(2)
 	check_equal(zurd.get_look_color(), zurd.hostile_color, "Hostile is red")
 	await wait_physics(2)
 	check(zurd.body_mesh.material_overlay != null, "and shows on its body")
 
 
-func test_a_calm_zurd_with_food_shows_eating_until_anger_takes_over() -> void:
+func test_a_calm_zurd_with_food_shows_eating() -> void:
 	var zurd := _spawn()
 	zurd._target = zurd
 	check_equal(zurd.get_look_color(), zurd.eating_color, "a calm Zurd going for food shows eating")
-	zurd.anger.value = zurd.anger.hostile_threshold * (zurd.anger_over_eating + 0.2)
-	check(zurd.get_look_color() != zurd.eating_color, "anger past the share shows over eating")
 	zurd._target = null
 
 

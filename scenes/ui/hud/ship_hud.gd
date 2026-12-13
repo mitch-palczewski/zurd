@@ -5,6 +5,7 @@ extends CanvasLayer
 ## - A compass: a faint lower arc of an ellipse hugging the top of the view, with an "N" riding it.
 ##   The arc covers north up to 90° to either side. Past that the N stays at the arc's end and fades.
 ##   North is the direction the ship faced when it spawned.
+## - The wanted level: a row of pips in the top left corner (plan 2026-12-12-zurd-wanted-level).
 ## - Sculpture markers: a small yellow diamond for every sculpture holding an object the player
 ##   launched. Off screen it sits on the edge of the frame toward the sculpture; on screen it floats
 ##   just above the sculpture's middle (plan 2026-11-28-detach-grazing-markers-strafe). Closer ones are
@@ -49,10 +50,27 @@ extends CanvasLayer
 @export var near_distance: float = 30.0
 @export var far_distance: float = 400.0
 
+@export_group("Wanted Level")
+## The wanted level (the Zurds' Threat Level; plan 2026-12-12-zurd-wanted-level) as a row of pips in
+## the top left corner, one lit per level. A placeholder look.
+@export var pip_color: Color = Color(1.0, 0.25, 0.2, 0.95)
+@export var pip_off_color: Color = Color(1.0, 1.0, 1.0, 0.18)
+## Pip diameter, gap between pips and the row's distance from the corner, in pixels at 1080 lines tall.
+@export var pip_size: float = 14.0
+@export var pip_gap: float = 8.0
+@export var pip_margin: float = 22.0
+## Seconds the newly lit pips pulse after the level rises, and how much bigger they get.
+@export var pip_pulse_time: float = 1.2
+@export var pip_pulse_grow: float = 0.6
+
 ## The flat direction north points to. Zero until set (from the ship's facing on the first frame).
 var north: Vector3 = Vector3.ZERO
 
 var _canvas: Control
+## The wanted level shown, the level before it last rose, and seconds since it rose.
+var wanted_level: int = 0
+var _wanted_before: int = 0
+var _wanted_rise_time: float = INF
 ## Markers drawn this frame: [{mass, position, alpha}].
 var _markers: Array[Dictionary] = []
 
@@ -63,10 +81,12 @@ func _ready() -> void:
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.draw.connect(_on_canvas_draw)
+	EventBus.threat_level_changed.connect(set_wanted_level)
 	add_child(_canvas)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_wanted_rise_time += delta
 	if north == Vector3.ZERO and ship:
 		set_north(-ship.global_basis.z)
 	_update_markers()
@@ -240,3 +260,37 @@ func _on_canvas_draw() -> void:
 	var ui_scale := screen.y / 1080.0
 	_draw_compass(screen, ui_scale)
 	_draw_markers(ui_scale)
+	_draw_wanted(ui_scale)
+
+
+# ==============================================================================
+# WANTED LEVEL
+# ==============================================================================
+
+## Shows wanted level [param level]; a rise makes the newly lit pips pulse.
+func set_wanted_level(level: int) -> void:
+	if level > wanted_level:
+		_wanted_before = wanted_level
+		_wanted_rise_time = 0.0
+	wanted_level = level
+
+
+## How lit pip [param index] (from 0) is drawn: its radius scale, 1 at rest and bigger while it pulses
+## after a rise.
+func get_pip_scale(index: int) -> float:
+	if index >= wanted_level or index < _wanted_before or _wanted_rise_time >= pip_pulse_time:
+		return 1.0
+	var t := _wanted_rise_time / maxf(pip_pulse_time, 0.01)
+	return 1.0 + pip_pulse_grow * absf(sin(t * TAU * 1.5)) * (1.0 - t)
+
+
+func _draw_wanted(ui_scale: float) -> void:
+	var r := pip_size * 0.5 * ui_scale
+	var step := (pip_size + pip_gap) * ui_scale
+	var start := Vector2(pip_margin * ui_scale + r, pip_margin * ui_scale + r)
+	for i in ZurdThreat.MAX_LEVEL:
+		var at := start + Vector2(step * i, 0.0)
+		if i < wanted_level:
+			_canvas.draw_circle(at, r * get_pip_scale(i), pip_color)
+		else:
+			_canvas.draw_arc(at, r, 0.0, TAU, 24, pip_off_color, maxf(1.5 * ui_scale, 1.0), true)

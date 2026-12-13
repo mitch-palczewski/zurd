@@ -180,3 +180,16 @@ func _make_sculpture(at: Vector3, launched: bool) -> SculptureMass:
 		first.body_entered.emit(second)
 	await wait_physics(2)
 	return fused[-1][0]
+
+
+func test_the_wanted_level_shows_as_pips_that_pulse_when_it_rises() -> void:
+	# Plan 2026-12-12-zurd-wanted-level: the Threat Level as lit pips, a placeholder look.
+	check_equal(hud.wanted_level, 0, "it starts at level 0")
+	EventBus.threat_level_changed.emit(2)
+	check_equal(hud.wanted_level, 2, "it follows the level")
+	await wait_physics(3)
+	check(hud.get_pip_scale(1) > 1.0, "a newly lit pip pulses")
+	await wait_seconds(hud.pip_pulse_time + 0.1)
+	check_equal(hud.get_pip_scale(1), 1.0, "then settles")
+	EventBus.threat_level_changed.emit(0)
+	check_equal(hud.wanted_level, 0, "and goes back down with it")

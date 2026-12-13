@@ -19,7 +19,7 @@ func test_provocations_raise_the_threat() -> void:
 	check_equal(threat.score, threat.launch_score, "a launch a Zurd sees adds to it")
 	var before := threat.score
 	EventBus.zurd_state_changed.emit(grazer, true)
-	check_equal(threat.score, before + threat.hostile_score, "a Zurd turning Hostile adds to it")
+	check_equal(threat.score, before, "a Zurd turning Hostile adds nothing: the level makes it Hostile, not the other way round")
 	before = threat.score
 	EventBus.zurd_state_changed.emit(grazer, false)
 	check_equal(threat.score, before, "a Zurd calming down doesn't")
@@ -27,11 +27,7 @@ func test_provocations_raise_the_threat() -> void:
 	check_equal(threat.score, before + threat.stun_score, "a stun adds to it")
 	before = threat.score
 	EventBus.zurd_dispatched.emit(grazer)
-	check_equal(threat.score, before + threat.dispatch_score, "dispatching a Zurd adds to it")
-	before = threat.score
-	var pursuer := director.spawn_zurd(ship.global_position + Vector3(0.0, 0.0, 200.0), director.pursuit_role)
-	EventBus.zurd_state_changed.emit(pursuer, true)
-	check_equal(threat.score, before, "a Pursuit Zurd turning Hostile doesn't")
+	check_equal(threat.score, before + threat.dispatch_score, "dispatching a Zurd adds a little")
 
 
 func test_a_launch_no_zurd_sees_adds_nothing() -> void:
@@ -80,11 +76,11 @@ func test_waves_fill_up_to_the_level_cap() -> void:
 	var threat := director.threat
 	director.pursuit_first_wave_delay = 0.0
 	threat.quiet_time = 1000.0
-	threat.wave_intervals[2] = 0.2
+	threat.wave_intervals[4] = 0.2
 	check_equal(director.get_pursuit_zurds().size(), 0, "none before the Threat rises")
-	threat.add(threat.level_scores[2])
+	threat.add(threat.level_scores[4])
 	var levels := watch(EventBus.threat_level_changed)
-	var cap := threat.pursuit_caps[2]
+	var cap := threat.pursuit_caps[4]
 	var filled := await wait_until(func() -> bool: return director.get_pursuit_zurds().size() == cap, 5.0)
 	check(filled, "waves arrive until the level's cap (%d of %d)" % [director.get_pursuit_zurds().size(), cap])
 	check_equal(levels.size(), 1, "the level change is announced once")
@@ -98,11 +94,13 @@ func test_waves_fill_up_to_the_level_cap() -> void:
 
 func test_pursuit_zurd_goes_for_food_by_the_ship_then_stays_close() -> void:
 	await _setup()
-	# A level that allows it, with no waves, so this Zurd is the only one.
+	# A level that sends Pursuit Zurds (3), with no waves, so this Zurd is the only one.
 	director.threat.quiet_time = 1000.0
-	director.threat.wave_sizes[1] = 0
-	director.threat.add(director.threat.level_scores[1])
+	director.threat.wave_sizes[3] = 0
+	director.threat.add(director.threat.level_scores[3])
 	var pursuer := director.spawn_zurd(ship.global_position + Vector3(150.0, 0.0, 0.0), director.pursuit_role)
+	# Level 3 unlocks charges; this test is about its spot, not ship attacks.
+	pursuer.ship_attack_chance = 0.0
 	var food := spawn_object(FOOD, ship.global_position + Vector3(0.0, 0.0, -60.0), 0.3)
 	var hunting := await wait_until(func() -> bool: return pursuer.get_target() == food, 2.0)
 	check(hunting and pursuer.is_hostile, "it hunts the loose object by the ship")
@@ -118,8 +116,8 @@ func test_a_dispatched_pursuit_zurd_is_gone_for_good() -> void:
 	await _setup()
 	# A level that allows one, with no waves, so it isn't sent away before the swat.
 	director.threat.quiet_time = 1000.0
-	director.threat.wave_sizes[1] = 0
-	director.threat.add(director.threat.level_scores[1])
+	director.threat.wave_sizes[3] = 0
+	director.threat.add(director.threat.level_scores[3])
 	var pursuer := director.spawn_zurd(ship.global_position + Vector3(100.0, 0.0, 0.0), director.pursuit_role)
 	pursuer.blast_drift_time = Vector2(0.5, 0.5)
 	await wait_physics(2)
@@ -136,10 +134,10 @@ func test_dispatching_a_pursuit_zurd_holds_back_the_next_wave() -> void:
 	await _setup()
 	var threat := director.threat
 	threat.quiet_time = 1000.0
-	threat.wave_intervals[1] = 0.1
+	threat.wave_intervals[3] = 0.1
 	director.pursuit_first_wave_delay = 0.0
 	director.pursuit_dispatch_wait = 1.5
-	threat.add(threat.level_scores[1])
+	threat.add(threat.level_scores[3])
 	var pursuer := director.spawn_zurd(ship.global_position + Vector3(100.0, 0.0, 0.0), director.pursuit_role)
 	await wait_physics(2)
 	check_equal(director.get_pursuit_zurds().size(), 1, "set-up: one pursuer fills the cap")

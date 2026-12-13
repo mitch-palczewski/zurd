@@ -1,22 +1,21 @@
 class_name ZurdRole
 extends Resource
 
-## One kind of Zurd (Zurd Core Design Doc §12.2): where it spends its calm time, what angers it
-## most, how it hunts when Hostile, and the ranges its temperament is rolled from (§12.3). The
-## [ZurdDirector] spawns Zurds by role; the roles live in data/zurd_roles/.
+## One kind of Zurd (Zurd Core Design Doc §12.2): where it spends its calm time, how fast it gets
+## around, and the ranges its temperament is rolled from (§12.3). Its mood is the world's wanted level
+## (plan 2026-12-12-zurd-wanted-level), the same for every role. The [ZurdDirector] spawns Zurds by
+## role; the roles live in data/zurd_roles/.
 
 ## Each home keeps its number: the roles in data/zurd_roles/ store their home as one. (2 was WATCH,
 ## the Sentinels' landmark or sculpture, removed on 2026-12-01.)
 enum Home {
-	## Its own spot around the ship, in the players' view (Shadow). Hostile, it goes after the loose
-	## objects nearest the ship, then sculptures over the size limit.
+	## Its own spot around the ship, in the players' view (Shadow).
 	SHIP = 0,
-	## Its pack, which roams the map and vacuums up loose objects (Grazer). Hostile, it clears the
-	## ground around its pack, sculptures included, then strays nearby.
+	## Its pack, which roams the map and vacuums up loose objects (Grazer).
 	PACK = 1,
 	## The ship itself (Pursuit): a reinforcement sent by the Threat Level. Always Hostile, it goes
-	## after the loose objects nearest the ship, then sculptures, and with nothing to eat sweeps across
-	## the players' view. It uses the Shadow settings below for its distance, height and arc.
+	## after what it sees, and with nothing to eat sweeps across the players' view. It uses the Shadow
+	## settings below for its distance, height and arc.
 	PURSUIT = 3,
 }
 
@@ -26,20 +25,6 @@ enum Home {
 @export_group("Sight")
 ## Radius of its sight cylinder (Zurd Core Design Doc §4).
 @export var sight_radius: float = 150.0
-
-@export_group("Anger")
-## Mess (loose objects, and sculptures when they count) it tolerates in view: noticing more adds
-## anger.
-@export var tolerated_in_view: int = 3
-## Whether each sculpture in view counts as one item of mess, like a loose object.
-@export var sculptures_count_as_mess: bool = false
-## Added per item of mess it notices beyond what it tolerates.
-@export var mess_anger: float = 0.1
-## Added per launch it sees while it sees more mess than it tolerates. Every launch it sees holds
-## its anger where it is.
-@export var launch_anger: float = 0.0
-## Added per swat or ram that doesn't drive it off (a timid Zurd flees at the first).
-@export var attack_anger: float = 0.2
 
 @export_group("Getting Around")
 ## Speed it heads home at when it's far away; 0 keeps its wander speed.
@@ -72,8 +57,6 @@ enum Home {
 
 @export_group("Temperament")
 ## Each trait is rolled between min and max (ZurdTemperament).
-@export var temper: Vector2 = Vector2(0.6, 1.4)
-@export var patience: Vector2 = Vector2(0.6, 1.4)
 @export var boldness: Vector2 = Vector2(0.0, 1.0)
 @export var pace: Vector2 = Vector2(0.9, 1.1)
 ## Its size at spawn, before it grows by eating (Zurd Core Design Doc §12.4).
