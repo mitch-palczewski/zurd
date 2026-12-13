@@ -102,6 +102,15 @@ signal cloud_formed(mass: SculptureMass)
 @warning_ignore("unused_signal")
 signal objects_unlocked(scenes: Array)
 
+## Fired when a Zurd latched onto the ship eats the object shown on the pedestal, out of the players'
+## arsenal for the rest of the run (plan 2026-12-13-latch-drains-arsenal).
+@warning_ignore("unused_signal")
+signal object_drained(scene: PackedScene, zurd: Node3D)
+
+## Fired when the last object in the arsenal has been eaten: the run is over.
+@warning_ignore("unused_signal")
+signal arsenal_emptied()
+
 
 # Ship controls (see claude/plans/Ship-Controls Design Doc.md, §7, and Launch-Station Design Doc.md, §8).
 

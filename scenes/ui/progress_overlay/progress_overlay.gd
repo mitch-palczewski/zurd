@@ -50,6 +50,8 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 @export var pause_screen: PauseScreen
 ## The unlock card: the progress button does nothing while it is open (plan 2026-12-12-object-unlocks).
 @export var unlock_card: UnlockCard
+## The game over screen; the progress button does nothing while it's open (plan 2026-12-13-latch-drains-arsenal).
+@export var game_over: GameOverScreen
 ## Clouds across each row.
 @export_range(1, 8) var columns: int = 4
 ## Rows on screen at once.
@@ -197,7 +199,8 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed(OPEN_ACTION):
 		if _open:
 			close()
-		elif not (pause_screen and pause_screen.is_open()) and not (unlock_card and unlock_card.is_open()):
+		elif not (pause_screen and pause_screen.is_open()) and not (unlock_card and unlock_card.is_open()) \
+				and not (game_over and game_over.is_open()):
 			open()
 		return
 	if not _open:

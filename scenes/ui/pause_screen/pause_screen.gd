@@ -26,6 +26,8 @@ const BACK_ACTION := &"ship_swat_ahead"
 @export var progress_overlay: ProgressOverlay
 ## The unlock card; the pause button does nothing while it's open.
 @export var unlock_card: UnlockCard
+## The game over screen; the pause button does nothing while it's open (plan 2026-12-13-latch-drains-arsenal).
+@export var game_over: GameOverScreen
 ## A menu line's height, as a share of the screen's.
 @export_range(0.01, 0.5) var text_height: float = 0.06
 ## The selected line's dimmest opacity while it pulses.
@@ -77,7 +79,8 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed(PAUSE_ACTION):
 		if _open:
 			close()
-		elif not (progress_overlay and progress_overlay.is_open()) and not (unlock_card and unlock_card.is_open()):
+		elif not (progress_overlay and progress_overlay.is_open()) and not (unlock_card and unlock_card.is_open()) \
+				and not (game_over and game_over.is_open()):
 			open()
 		return
 	if not _open:

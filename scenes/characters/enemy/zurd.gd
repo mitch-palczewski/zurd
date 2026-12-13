@@ -274,6 +274,8 @@ var _stealing: bool = false
 ## on, to the next bump, to its next try, and before it may try again.
 var _ship_attack: bool = false
 var _latched: bool = false
+## Seconds it has been latched onto the ship; 0 when it isn't (plan 2026-12-13-latch-drains-arsenal).
+var _latched_time: float = 0.0
 ## The ship's dodge and dash counts when it latched on, and the dodges it takes to shake it off.
 var _latch_dodge_base: int = 0
 var _latch_dash_base: int = 0
@@ -738,6 +740,12 @@ func is_latched() -> bool:
 	return _latched
 
 
+## Seconds it has been latched onto the ship, 0 when it isn't. A latched Zurd eats the pedestal's object
+## every [member ArsenalDrain.drain_time] of it (plan 2026-12-13-latch-drains-arsenal).
+func get_latched_time() -> float:
+	return _latched_time
+
+
 ## Ship attacks (plan 2026-11-28-final-thieves-duelists): a Hostile Zurd with nothing to eat that can see
 ## the ship tries every [member ship_attack_roll_interval], with a chance of the Threat factor, while the
 ## director allows another attacker. Then a coin flip ([member latch_chance]) picks the attack: latching
@@ -785,6 +793,7 @@ func _process_ship_attack(delta: float) -> void:
 func _latch(ship: PlayerShip) -> void:
 	_ship_attack = false
 	_latched = true
+	_latched_time = 0.0
 	var camera := ship.camera
 	_latch_offset = camera.global_transform.affine_inverse() * global_position if camera else Vector3.ZERO
 	_latch_from = _latch_offset
@@ -839,6 +848,7 @@ func _process_latched(delta: float) -> void:
 	if ship == null:
 		_end_ship_attack()
 		return
+	_latched_time += delta
 	var flight := ship.flight_controller
 	if flight.dash_count != _latch_dash_base:
 		# A dash throws it off at once (plan 2026-12-12-dash): left behind, with no swat, and it waits
@@ -958,6 +968,7 @@ func _end_ship_attack() -> void:
 			director.on_unlatched(self)
 	_ship_attack = false
 	_latched = false
+	_latched_time = 0.0
 	_ship_attack_wait = latch_cooldown
 
 

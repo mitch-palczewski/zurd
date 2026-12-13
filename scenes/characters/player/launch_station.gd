@@ -91,6 +91,8 @@ func has_selection() -> bool:
 func get_selected_scene() -> PackedScene:
 	if not has_selection() or not launcher:
 		return null
+	if launcher.get_object_count() == 0:
+		return null # Everything was eaten (plan 2026-12-13-latch-drains-arsenal).
 	if selected_index < 0 or selected_index >= launcher.get_object_count():
 		selected_index = launcher.pick_random_index()
 		_show_selection()
@@ -163,6 +165,30 @@ func _show_selection() -> void:
 	_shown_scene = scene
 	if preview:
 		preview.show_object(scene)
+
+
+## A latched Zurd ([param zurd]) eats the shown object (plan 2026-12-13-latch-drains-arsenal): it floats
+## off the pedestal, leaves the arsenal for the run, the lock (if any) comes off and a random object is
+## rolled. With nothing left, the run is over ([signal EventBus.arsenal_emptied]). Returns the eaten
+## scene, or null when there was nothing to eat.
+func drain_shown(zurd: Node3D) -> PackedScene:
+	if not has_selection() or not launcher:
+		return null
+	var scene := get_selected_scene()
+	if scene == null or not launcher.remove(scene):
+		return null
+	if preview:
+		preview.consume()
+	if is_locked:
+		is_locked = false
+		if preview:
+			preview.set_locked(false)
+	selected_index = -2 # Forces the change below.
+	_set_index(launcher.pick_random_index() if launcher.get_object_count() > 0 else -1)
+	EventBus.object_drained.emit(scene, zurd)
+	if launcher.get_object_count() == 0:
+		EventBus.arsenal_emptied.emit()
+	return scene
 
 
 ## A cloud unlocked [param scenes]: show the first, unless locked; locked, keep the shown object at its

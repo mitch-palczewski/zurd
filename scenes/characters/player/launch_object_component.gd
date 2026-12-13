@@ -45,6 +45,9 @@ const LAUNCHED_META := &"player_launched"
 ## The catalog entries unlocked this run beyond the starters (plan 2026-12-12-object-unlocks). Held in
 ## memory only: every world starts with the starters again.
 var _unlocked: Dictionary[ObjectCatalogEntry, bool] = {}
+## The entries latched Zurds have eaten this run (plan 2026-12-13-latch-drains-arsenal): locked again,
+## starters too, until a cloud unlocks them again.
+var _removed: Dictionary[ObjectCatalogEntry, bool] = {}
 var _rng := RandomNumberGenerator.new()
 
 
@@ -87,6 +90,7 @@ func unlock_random(count: int) -> Array[PackedScene]:
 	for i in mini(count, locked.size()):
 		var entry: ObjectCatalogEntry = locked.pop_at(_rng.randi_range(0, locked.size() - 1))
 		_unlocked[entry] = true
+		_removed.erase(entry)
 		picked.append(entry.scene)
 	return picked
 
@@ -95,6 +99,23 @@ func unlock_random(count: int) -> Array[PackedScene]:
 func unlock_all() -> void:
 	for entry in get_locked_entries():
 		_unlocked[entry] = true
+		_removed.erase(entry)
+
+
+## Takes [param scene] out of the arsenal for the rest of the run, starter or not (a latched Zurd ate it;
+## plan 2026-12-13-latch-drains-arsenal). A later cloud may unlock it again. False when it wasn't in it.
+func remove(scene: PackedScene) -> bool:
+	var entry := catalog.find_entry(scene) if catalog and scene else null
+	if entry == null or not _is_entry_unlocked(entry):
+		return false
+	_removed[entry] = true
+	_unlocked.erase(entry)
+	return true
+
+
+## How many objects latched Zurds have eaten this run and not been unlocked again.
+func get_removed_count() -> int:
+	return _removed.size()
 
 
 ## How many objects a cloud unlocks: 1, 2 or 3, by [member unlock_weights].
@@ -233,7 +254,7 @@ func _pick_random_entry() -> ObjectCatalogEntry:
 
 
 func _is_entry_unlocked(entry: ObjectCatalogEntry) -> bool:
-	return not unlocks_enabled or entry.starter or _unlocked.has(entry)
+	return not _removed.has(entry) and (not unlocks_enabled or entry.starter or _unlocked.has(entry))
 
 
 ## A new cloud unlocks 1–3 more objects, if any are left (plan 2026-12-12-object-unlocks).

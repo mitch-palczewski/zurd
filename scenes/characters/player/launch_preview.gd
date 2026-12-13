@@ -41,6 +41,29 @@ const MIN_SCALE := 0.01
 ## Time for the ring to fade in or out.
 @export var lock_fade_time: float = 0.15
 
+@export_group("Threat")
+## While a latched Zurd counts down to eating the shown object (plan 2026-12-13-latch-drains-arsenal), the
+## object jiggles like a sculpture nearing a cloud, from [member threat_jiggle_min] to
+## [member threat_jiggle_max] as the count runs out, swelling [member threat_jiggle_rate] times a second.
+@export var threat_jiggle_min: float = 0.04
+@export var threat_jiggle_max: float = 0.2
+@export var threat_jiggle_rate: float = 3.0
+## How much the jiggle squashes it upright as it swells (as SculptureJiggle's squash).
+@export_range(0.0, 1.0) var threat_squash: float = 0.35
+## The red pulse, as a bitten object's (SculptureFx): this colour, [member threat_pulse_rate] times a
+## second, between [member threat_pulse_min] and full.
+@export var threat_color: Color = Color(1.0, 0.0, 0.0, 0.85)
+@export var threat_pulse_rate: float = 4.0
+@export_range(0.0, 1.0) var threat_pulse_min: float = 0.15
+
+@export_group("Eaten")
+## An eaten object floats up [member consume_rise] over [member consume_time], tumbling
+## [member consume_tumble_degrees] a second, and shrinks away over the last [member consume_shrink_share].
+@export var consume_time: float = 1.5
+@export var consume_rise: float = 0.12
+@export var consume_tumble_degrees: float = 90.0
+@export_range(0.0, 1.0) var consume_shrink_share: float = 0.4
+
 @onready var pedestal: Node3D = $Pedestal
 @onready var turntable: Node3D = $Pedestal/Turntable
 
@@ -56,6 +79,13 @@ var _lock_ring: MeshInstance3D
 var _lock_material: StandardMaterial3D
 var _lock_tween: Tween
 var _locked: bool = false
+## The threat now (0 to 1), its clock, and the red overlay on the shown copy while threatened.
+var _threat: float = 0.0
+var _threat_time: float = 0.0
+var _threat_overlay: StandardMaterial3D
+var _threat_copy: Node3D
+## Eaten copies floating away: {node, overlay, age, axis, start, scale}.
+var _consuming: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -64,11 +94,14 @@ func _ready() -> void:
 	pedestal.visible = false
 	turntable.scale = Vector3.ONE * MIN_SCALE
 	_build_lock_ring()
+	_threat_overlay = _make_overlay()
 
 
 func _process(delta: float) -> void:
 	if pedestal.visible:
 		turntable.rotation.y = wrapf(turntable.rotation.y + deg_to_rad(turn_speed_degrees) * delta, -PI, PI)
+	_update_threat(delta)
+	_update_consuming(delta)
 
 
 ## Shows [param scene] on the pedestal, raising the pedestal first if it is down. Null hides the
@@ -193,3 +226,125 @@ func _build_copy(scene: PackedScene) -> Node3D:
 	copy.visible = false
 	turntable.add_child(copy)
 	return copy
+
+
+## How close a latched Zurd is to eating the shown object, 0 (none) to 1 (now): it jiggles more and pulses
+## red (plan 2026-12-13-latch-drains-arsenal). 0 puts it back at rest.
+func set_threat(amount: float) -> void:
+	_threat = clampf(amount, 0.0, 1.0)
+
+
+func get_threat() -> float:
+	return _threat
+
+
+## The red overlay a threatened object wears (tests).
+func get_threat_overlay() -> StandardMaterial3D:
+	return _threat_overlay
+
+
+## The shown object's copy, or null (tests).
+func get_shown_copy() -> Node3D:
+	return _copies.get(_shown_scene) if _shown_scene else null
+
+
+## How many eaten copies are still floating away (tests).
+func get_consuming_count() -> int:
+	return _consuming.size()
+
+
+## The shown object was eaten: its copy leaves the turntable and floats up, tumbling and pulsing red,
+## shrinking away over [member consume_time]; the turntable is free for the next object to pop up at
+## once. Several eaten in a row float off together.
+func consume() -> void:
+	var copy := get_shown_copy()
+	if copy == null:
+		return
+	if copy == _threat_copy:
+		_calm(copy)
+		_threat_copy = null
+	_copies.erase(_shown_scene)
+	_shown_scene = null
+	var overlay := _make_overlay()
+	_set_overlay(copy, overlay)
+	copy.reparent(self)
+	var axis := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0))
+	_consuming.append({
+		"node": copy, "overlay": overlay, "age": 0.0, "start": copy.transform,
+		"axis": axis.normalized() if axis.length() > 0.01 else Vector3.UP,
+	})
+	turntable.scale = Vector3.ONE * MIN_SCALE
+	_retarget()
+
+
+func _update_threat(delta: float) -> void:
+	var copy := get_shown_copy()
+	if _threat_copy and (_threat_copy != copy or _threat <= 0.0):
+		_calm(_threat_copy)
+		_threat_copy = null
+	if _threat <= 0.0 or copy == null:
+		_threat_time = 0.0
+		return
+	if _threat_copy != copy:
+		_threat_copy = copy
+		copy.set_meta(&"_rest_scale", copy.scale)
+		copy.set_meta(&"_rest_position", copy.position)
+		_set_overlay(copy, _threat_overlay)
+	_threat_time += delta
+	var swell := sin(TAU * threat_jiggle_rate * _threat_time) * lerpf(threat_jiggle_min, threat_jiggle_max, _threat)
+	var size := Vector3(1.0 + swell, 1.0 + swell * (1.0 - 2.0 * threat_squash), 1.0 + swell)
+	var rest_scale: Vector3 = copy.get_meta(&"_rest_scale")
+	var rest_position: Vector3 = copy.get_meta(&"_rest_position")
+	# Swells around the point it stands on, so it doesn't sink into the disc.
+	var foot := Vector3(0.0, hover_height, 0.0)
+	copy.scale = rest_scale * size
+	copy.position = foot - (foot - rest_position) * size
+	_threat_overlay.albedo_color.a = _pulse_alpha(_threat_time)
+
+
+func _update_consuming(delta: float) -> void:
+	for entry: Dictionary in _consuming.duplicate():
+		var node := entry.node as Node3D
+		entry.age += delta
+		var t: float = entry.age / maxf(consume_time, 0.01)
+		if t >= 1.0 or not is_instance_valid(node):
+			if is_instance_valid(node):
+				node.queue_free()
+			_consuming.erase(entry)
+			continue
+		var start: Transform3D = entry.start
+		var shrink := 1.0 - smoothstep(1.0 - consume_shrink_share, 1.0, t)
+		var turn := Basis(entry.axis as Vector3, deg_to_rad(consume_tumble_degrees) * entry.age)
+		var turned := turn * start.basis * Basis.from_scale(Vector3.ONE * maxf(shrink, MIN_SCALE))
+		var rise := Vector3.UP * consume_rise * ease(t, 0.5)
+		node.transform = Transform3D(turned, start.origin + rise)
+		(entry.overlay as StandardMaterial3D).albedo_color.a = _pulse_alpha(entry.age)
+
+
+## Back to rest: its own size and place, no red.
+func _calm(copy: Node3D) -> void:
+	if not is_instance_valid(copy):
+		return
+	if copy.has_meta(&"_rest_scale"):
+		copy.scale = copy.get_meta(&"_rest_scale")
+		copy.position = copy.get_meta(&"_rest_position")
+	_set_overlay(copy, null)
+
+
+func _pulse_alpha(seconds: float) -> float:
+	var pulse := 0.5 + 0.5 * cos(TAU * threat_pulse_rate * seconds)
+	return threat_color.a * lerpf(threat_pulse_min, 1.0, pulse)
+
+
+func _make_overlay() -> StandardMaterial3D:
+	var overlay := StandardMaterial3D.new()
+	overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	overlay.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	overlay.albedo_color = threat_color
+	return overlay
+
+
+static func _set_overlay(copy: Node3D, overlay: Material) -> void:
+	for mesh in copy.find_children("*", "MeshInstance3D", true, false):
+		(mesh as MeshInstance3D).material_overlay = overlay

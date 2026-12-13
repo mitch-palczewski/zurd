@@ -53,6 +53,7 @@ func _process(_delta: float) -> void:
 			_director.get_threat_level(), ZurdThreat.MAX_LEVEL, roundi(_director.get_threat_score()),
 			_director.get_pursuit_zurds().size(), _director.get_pursuit_cap()],
 		_stamina_line(ship as PlayerShip),
+		_arsenal_line(ship as PlayerShip),
 		_dispatch_line(),
 		"unlocked  %s" % _unlocks_text(),
 		"hostile  %d of %d" % [hostile, zurds.size()],
@@ -116,3 +117,12 @@ func _unlocks_text() -> String:
 	if threat.level >= ZurdThreat.MAX_LEVEL:
 		unlocked.append("full speed")
 	return ", ".join(unlocked)
+
+
+## The objects the ship can launch now and how many latched Zurds have eaten (plan
+## 2026-12-13-latch-drains-arsenal).
+func _arsenal_line(ship: PlayerShip) -> String:
+	var launcher := ship.get_node_or_null(^"LaunchMuzzle") as LaunchObjectComponent if ship else null
+	if launcher == null:
+		return "arsenal  -"
+	return "arsenal  %d   (%d eaten)" % [launcher.get_object_count(), launcher.get_removed_count()]
