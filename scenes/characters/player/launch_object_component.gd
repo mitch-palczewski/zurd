@@ -32,8 +32,93 @@ const LAUNCHED_META := &"player_launched"
 @export_range(0.0, 45.0, 0.1, "degrees") var spread_degrees: float = 5.0
 
 
+@export_group("Unlocks")
+## Off: every catalog object can be launched from the start, and clouds unlock nothing.
+@export var unlocks_enabled: bool = true
+## How likely a cloud unlocks one, two or three objects (plan 2026-12-12-object-unlocks). Weights, not
+## shares: [75, 20, 5] is 75% one, 20% two, 5% three.
+@export var unlock_weights: PackedFloat32Array = [75.0, 20.0, 5.0]
+
 @export_group("References")
 @export var player_ship: CharacterBody3D
+
+## The catalog entries unlocked this run beyond the starters (plan 2026-12-12-object-unlocks). Held in
+## memory only: every world starts with the starters again.
+var _unlocked: Dictionary[ObjectCatalogEntry, bool] = {}
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	_rng.randomize()
+	EventBus.cloud_formed.connect(_on_cloud_formed)
+
+
+## True when [param scene] can be launched now: a starter, unlocked by a cloud, or unlocks are off.
+func is_unlocked(scene: PackedScene) -> bool:
+	var entry := catalog.find_entry(scene) if catalog and scene else null
+	return entry != null and _is_entry_unlocked(entry)
+
+
+## The objects that can be launched now, in catalog order.
+func get_unlocked_entries() -> Array[ObjectCatalogEntry]:
+	var unlocked: Array[ObjectCatalogEntry] = []
+	if catalog:
+		for entry in catalog.get_usable_entries():
+			if _is_entry_unlocked(entry):
+				unlocked.append(entry)
+	return unlocked
+
+
+## The objects still to unlock, in catalog order.
+func get_locked_entries() -> Array[ObjectCatalogEntry]:
+	var locked: Array[ObjectCatalogEntry] = []
+	if catalog:
+		for entry in catalog.get_usable_entries():
+			if not _is_entry_unlocked(entry):
+				locked.append(entry)
+	return locked
+
+
+## Unlocks up to [param count] locked objects, picked evenly at random, and returns their scenes.
+## Emits nothing; [method _on_cloud_formed] announces a cloud's unlocks.
+func unlock_random(count: int) -> Array[PackedScene]:
+	var locked := get_locked_entries()
+	var picked: Array[PackedScene] = []
+	for i in mini(count, locked.size()):
+		var entry: ObjectCatalogEntry = locked.pop_at(_rng.randi_range(0, locked.size() - 1))
+		_unlocked[entry] = true
+		picked.append(entry.scene)
+	return picked
+
+
+## Unlocks every object (tests).
+func unlock_all() -> void:
+	for entry in get_locked_entries():
+		_unlocked[entry] = true
+
+
+## How many objects a cloud unlocks: 1, 2 or 3, by [member unlock_weights].
+func roll_unlock_count() -> int:
+	var total := 0.0
+	for weight in unlock_weights:
+		total += maxf(weight, 0.0)
+	if total <= 0.0:
+		return 1
+	var roll := _rng.randf() * total
+	for i in unlock_weights.size():
+		roll -= maxf(unlock_weights[i], 0.0)
+		if roll < 0.0:
+			return i + 1
+	return unlock_weights.size()
+
+
+## The index of [param scene] among the unlocked objects, or -1.
+func find_index(scene: PackedScene) -> int:
+	var unlocked := get_unlocked_entries()
+	for i in unlocked.size():
+		if unlocked[i].scene == scene:
+			return i
+	return -1
 
 
 ## Launches [param scene], or a random object from [member catalog] when it is null. The object
@@ -70,21 +155,21 @@ func launch_object(scene: PackedScene = null, side_offset: float = 0.0) -> void:
 		_re_enable_player_collision_when_clear(projectile)
 
 
-## The number of objects a station can step through: the catalog's usable entries.
+## The number of objects a station can step through: the unlocked ones.
 func get_object_count() -> int:
-	return catalog.size() if catalog else 0
+	return get_unlocked_entries().size()
 
 
-## A random usable catalog index, each equally likely (like a random launch); -1 when there is none.
+## A random unlocked index, each equally likely (like a random launch); -1 when there is none.
 func pick_random_index() -> int:
 	var entry := _pick_random_entry()
-	return catalog.get_usable_entries().find(entry) if entry else -1
+	return get_unlocked_entries().find(entry) if entry else -1
 
 
-## The scene of the catalog's usable entry at [param index], or null when it's out of range.
+## The scene of the unlocked object at [param index], or null when it's out of range.
 func get_object_scene(index: int) -> PackedScene:
-	var entry: ObjectCatalogEntry = catalog.get_entry(index) if catalog else null
-	return entry.scene if entry else null
+	var unlocked := get_unlocked_entries()
+	return unlocked[index].scene if index >= 0 and index < unlocked.size() else null
 
 
 ## The ship ignores a launched object only while the two overlap, so it collides with it from then on.
@@ -140,10 +225,24 @@ func _pick_random_entry() -> ObjectCatalogEntry:
 	if catalog == null:
 		push_warning("LaunchObjectComponent: No object catalog assigned.")
 		return null
-	var entry: ObjectCatalogEntry = catalog.pick_random()
-	if entry == null:
-		push_warning("LaunchObjectComponent: The object catalog has no objects with a scene.")
-	return entry
+	var unlocked := get_unlocked_entries()
+	if unlocked.is_empty():
+		push_warning("LaunchObjectComponent: The object catalog has no unlocked objects with a scene.")
+		return null
+	return unlocked.pick_random()
+
+
+func _is_entry_unlocked(entry: ObjectCatalogEntry) -> bool:
+	return not unlocks_enabled or entry.starter or _unlocked.has(entry)
+
+
+## A new cloud unlocks 1–3 more objects, if any are left (plan 2026-12-12-object-unlocks).
+func _on_cloud_formed(_mass: SculptureMass) -> void:
+	if not unlocks_enabled:
+		return
+	var scenes := unlock_random(roll_unlock_count())
+	if not scenes.is_empty():
+		EventBus.objects_unlocked.emit(scenes)
 
 
 func _instantiate_projectile(scene: PackedScene) -> RigidBody3D:

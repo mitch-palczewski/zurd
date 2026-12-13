@@ -21,6 +21,7 @@ func before_each() -> void:
 
 func test_the_largest_size_of_every_object_starts_clear_of_the_camera() -> void:
 	launcher.min_scale = launcher.max_scale
+	launcher.unlock_all() # Every catalog object, not just the starters (plan 2026-12-12-object-unlocks).
 	var query := PhysicsPointQueryParameters3D.new()
 	query.collision_mask = 4
 	var space := ship.get_world_3d().direct_space_state

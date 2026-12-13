@@ -9,6 +9,8 @@ extends Resource
 ## A label for later systems (HUD, Zurds, combining rules); nothing reads it yet. In the Inspector
 ## it is a dropdown of the catalog's groups.
 @export var group: StringName = ObjectCatalog.DEFAULT_GROUP
+## Unlocked from the start of every run (plan 2026-12-12-object-unlocks). The rest unlock as clouds form.
+@export var starter: bool = false
 
 ## The catalog's group names, for the Inspector's dropdown. Set by the catalog; not saved.
 var group_names: PackedStringArray = PackedStringArray():

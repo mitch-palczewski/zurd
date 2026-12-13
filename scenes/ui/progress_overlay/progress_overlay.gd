@@ -48,6 +48,8 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 ## The pause screen: the progress button does nothing while it's open (plan 2026-12-07-pause-screen),
 ## and the backdrop's blur and the halo's pulse come from it.
 @export var pause_screen: PauseScreen
+## The unlock card: the progress button does nothing while it is open (plan 2026-12-12-object-unlocks).
+@export var unlock_card: UnlockCard
 ## Clouds across each row.
 @export_range(1, 8) var columns: int = 4
 ## Rows on screen at once.
@@ -195,7 +197,7 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed(OPEN_ACTION):
 		if _open:
 			close()
-		elif not (pause_screen and pause_screen.is_open()):
+		elif not (pause_screen and pause_screen.is_open()) and not (unlock_card and unlock_card.is_open()):
 			open()
 		return
 	if not _open:

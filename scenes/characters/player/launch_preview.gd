@@ -174,17 +174,12 @@ func _build_lock_ring() -> void:
 	pedestal.add_child(_lock_ring)
 
 
-## A visual-only copy of [param scene], fitted to [member box_size] and standing [member hover_height]
-## above the disc, on the turning axis. Null when the scene has no meshes.
+## A visual-only copy of [param scene] ([MeshCopy]), fitted to [member box_size] and standing
+## [member hover_height] above the disc, on the turning axis. Null when the scene has no meshes.
 func _build_copy(scene: PackedScene) -> Node3D:
-	var instance := scene.instantiate()
-	var copy := Node3D.new()
-	copy.name = "%sPreview" % instance.name
-	_copy_meshes(instance, Transform3D.IDENTITY, copy)
-	# The instance never entered the tree, so nothing ran its _ready or registered it.
-	instance.free()
-
-	var bounds := _get_bounds(copy)
+	var copy := MeshCopy.build(scene)
+	copy.name = copy.name.trim_suffix("Copy") + "Preview"
+	var bounds := MeshCopy.get_bounds(copy)
 	var longest := bounds.get_longest_axis_size()
 	if longest <= 0.0:
 		push_warning("LaunchPreview: '%s' has no meshes to show." % scene.resource_path)
@@ -198,32 +193,3 @@ func _build_copy(scene: PackedScene) -> Node3D:
 	copy.visible = false
 	turntable.add_child(copy)
 	return copy
-
-
-## Adds a new [MeshInstance3D] to [param copy] for each mesh under [param node], placed by its
-## transform relative to the scene root. Only meshes are copied: no bodies, shapes or scripts.
-func _copy_meshes(node: Node, to_root: Transform3D, copy: Node3D) -> void:
-	for child in node.get_children():
-		var child_3d := child as Node3D
-		if child_3d == null:
-			continue
-		var child_to_root := to_root * child_3d.transform
-		var source := child_3d as MeshInstance3D
-		if source and source.mesh:
-			var mesh_copy := MeshInstance3D.new()
-			mesh_copy.mesh = source.mesh
-			mesh_copy.transform = child_to_root
-			mesh_copy.material_override = source.material_override
-			for surface in source.get_surface_override_material_count():
-				mesh_copy.set_surface_override_material(surface, source.get_surface_override_material(surface))
-			copy.add_child(mesh_copy)
-		_copy_meshes(child_3d, child_to_root, copy)
-
-
-func _get_bounds(copy: Node3D) -> AABB:
-	var bounds := AABB()
-	for i in copy.get_child_count():
-		var mesh_copy := copy.get_child(i) as MeshInstance3D
-		var box := mesh_copy.transform * mesh_copy.mesh.get_aabb()
-		bounds = box if i == 0 else bounds.merge(box)
-	return bounds

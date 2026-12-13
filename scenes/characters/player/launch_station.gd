@@ -12,9 +12,11 @@ extends Node
 ## - Locked: holding previous or next for [member lock_hold_time] locks in the shown object, and every
 ##   launch fires it. Holding again unlocks, back to Random (plan 2026-11-28-step-hold-lock). The
 ##   launch button only launches.
-## - Previous / next step from the shown object through the catalog, wrapping, when released (a hold
+## - Previous / next step from the shown object through the unlocked objects, wrapping, when released (a hold
 ##   that toggled the lock doesn't step). Unlocked, the stepped-to object fires once and Random carries
 ##   on; locked, it becomes the locked object.
+## - When a cloud unlocks objects (plan 2026-12-12-object-unlocks), it jumps to the first new one, unless
+##   locked: then it keeps its object.
 
 ## Names this station in [signal EventBus.launch_selection_changed].
 @export var station_id: StringName = &"launch_station"
@@ -48,6 +50,8 @@ var is_locked: bool = false
 var _step_held: int = 0
 var _step_hold_time: float = 0.0
 var _step_hold_used: bool = false
+## The scene on the pedestal, kept so an unlock (which shifts the indices) can find it again.
+var _shown_scene: PackedScene
 
 
 func _ready() -> void:
@@ -56,6 +60,7 @@ func _ready() -> void:
 	for action: StringName in [fire_action, prev_action, next_action]:
 		if action != &"" and not InputMap.has_action(action):
 			push_error("LaunchStation '%s': input action '%s' does not exist." % [station_id, action])
+	EventBus.objects_unlocked.connect(_on_objects_unlocked)
 	if has_selection() and launcher:
 		selected_index = launcher.pick_random_index()
 		_show_selection()
@@ -154,10 +159,22 @@ func _update_step_hold(delta: float) -> void:
 
 
 func _show_selection() -> void:
-	if not preview:
-		return
 	var scene := launcher.get_object_scene(selected_index) if launcher and selected_index >= 0 else null
-	preview.show_object(scene)
+	_shown_scene = scene
+	if preview:
+		preview.show_object(scene)
+
+
+## A cloud unlocked [param scenes]: show the first, unless locked; locked, keep the shown object at its
+## new index.
+func _on_objects_unlocked(scenes: Array) -> void:
+	if not has_selection() or not launcher:
+		return
+	if is_locked or scenes.is_empty():
+		selected_index = launcher.find_index(_shown_scene)
+		return
+	selected_index = -2 # Forces the change below, even onto the same index.
+	_set_index(launcher.find_index(scenes[0] as PackedScene))
 
 
 func _is_just_pressed(action: StringName) -> bool:

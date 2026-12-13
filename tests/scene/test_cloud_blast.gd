@@ -104,6 +104,8 @@ func test_a_thrown_zurd_in_view_shrinks_away_after_its_drift_time() -> void:
 
 
 func test_a_new_cloud_pulses_the_world_saturated_three_times() -> void:
+	# The unlock card would freeze the pulse (plan 2026-12-12-object-unlocks); this checks the pulse alone.
+	(world.get_node(^"UnlockCard") as UnlockCard).process_mode = Node.PROCESS_MODE_DISABLED
 	var manager := get_mass_manager(world)
 	manager.cloud_threshold_count = 3
 	var fx := world.find_child("SculptureFx", true, false) as SculptureFx

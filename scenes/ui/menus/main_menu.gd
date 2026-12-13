@@ -1,20 +1,5 @@
 extends Control
 
-## Each line of the controls label: what it does, then its input actions. The keys are read from the
-## live input map, so the label follows any change to the bindings.
-const CONTROL_LINES := [
-	["forward / back", &"ship_forward", &"ship_reverse"],
-	["turn left / right", &"ship_turn_left", &"ship_turn_right"],
-	["strafe left / right", &"ship_strafe_left", &"ship_strafe_right"],
-	["rise / sink", &"ship_rise", &"ship_sink"],
-	["launch shown object", &"launch_station_fire"],
-	["choose object (hold to lock it)", &"launch_station_prev", &"launch_station_next"],
-	["swat zurd (at cursor / straight ahead)", &"ship_swat", &"ship_swat_ahead"],
-	["show clouds made (pauses)", &"progress_screen"],
-	["pause", &"pause"],
-	["show frame rate", &"toggle_fps"],
-]
-
 const CONTROLLER_SETUP_PATH := "uid://cof4wo1dnpuiy" # controller_setup.tscn
 ## Width of the Performance panel on the right, and its distance from the screen's top and right.
 const PERFORMANCE_PANEL_WIDTH := 330.0
@@ -167,7 +152,7 @@ func _setup_performance() -> void:
 
 	_show_fps_box = CheckBox.new()
 	_show_fps_box.name = "ShowFps"
-	var key := _get_input_name(Graphics.TOGGLE_FPS_ACTION)
+	var key := ControlsText.get_key_name(Graphics.TOGGLE_FPS_ACTION)
 	_show_fps_box.text = "Show FPS" if key.is_empty() else "Show FPS (%s)" % key
 	_show_fps_box.toggled.connect(Graphics.set_show_fps)
 	performance_panel.add_child(_show_fps_box)
@@ -199,22 +184,5 @@ func _update_performance() -> void:
 
 func _update_controls_label() -> void:
 	var lines: PackedStringArray = ["--- Controls ---"]
-	for line: Array in CONTROL_LINES:
-		var keys: PackedStringArray = []
-		for action: StringName in line.slice(1):
-			var input_name := _get_input_name(action)
-			if not input_name.is_empty():
-				keys.append(input_name)
-		var shown := " / ".join(keys) if not keys.is_empty() else "not bound"
-		lines.append("%s - %s" % [shown, line[0]])
+	lines.append_array(ControlsText.keyboard_lines())
 	controls_label.text = "\n".join(lines)
-
-## The first keyboard key or mouse button bound to [param action], or "" when it has none.
-func _get_input_name(action: StringName) -> String:
-	for event: InputEvent in InputMap.action_get_events(action):
-		var key := event as InputEventKey
-		if key:
-			return OS.get_keycode_string(key.physical_keycode if key.physical_keycode else key.keycode)
-		if event is InputEventMouseButton:
-			return event.as_text().to_lower()
-	return ""

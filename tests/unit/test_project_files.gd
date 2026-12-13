@@ -6,7 +6,6 @@ extends "res://tests/test_case.gd"
 
 const ROOTS: Array[String] = ["res://scenes/", "res://data/"]
 const SHIP_PATH := "res://scenes/characters/player/player_ship.tscn"
-const MENU_SCRIPT := "res://scenes/ui/menus/main_menu.gd"
 ## Matches a reference to another file in a .tscn or .tres: its UID and its path.
 const EXT_RESOURCE_PATTERN := "\\[ext_resource[^\\]]*uid=\"(uid://[a-z0-9]+)\"[^\\]]*path=\"([^\"]+)\""
 
@@ -96,9 +95,9 @@ func _dependency_paths(path: String) -> Array[String]:
 	return paths
 
 
-## The main menu's controls label lines: [description, action, ...].
+## The controls lines (main menu and pause menu): [description, action, ...].
 func _control_lines() -> Array:
-	return (load(MENU_SCRIPT) as GDScript).get_script_constant_map()["CONTROL_LINES"]
+	return ControlsText.CONTROL_LINES
 
 
 ## [param action]'s events as saved in Project Settings (Controllers removes controller events from

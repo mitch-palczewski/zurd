@@ -157,3 +157,18 @@ func _pack(root: Node) -> PackedScene:
 	scene.pack(root)
 	root.free()
 	return scene
+
+
+func test_a_run_starts_with_ten_starters() -> void:
+	# Plan 2026-12-12-object-unlocks.
+	var catalog := load(CATALOG_PATH) as ObjectCatalog
+	var starters: Array[String] = []
+	for entry in catalog.get_usable_entries():
+		if entry.starter:
+			starters.append(UnlockCard.get_object_name(entry.scene))
+	starters.sort()
+	var expected: Array[String] = ["BT_02", "BT_07", "BT_09", "Bush_Stock_01", "GEO_Stock_06", "Gargoyle_01",
+			"Gargoyle_03", "Misc_02", "Stairs_01", "Texture_Form_01"]
+	expected.sort()
+	check_equal(starters, expected, "the ten starters, each with a scene")
+	check(not ObjectCatalogEntry.new().starter, "a new entry isn't a starter")

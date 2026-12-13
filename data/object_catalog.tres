@@ -71,10 +71,12 @@ group = &"Architecture"
 [sub_resource type="Resource" id="Resource_bt_02"]
 script = ExtResource("2_entry")
 scene = ExtResource("bt_02")
+starter = true
 
 [sub_resource type="Resource" id="Resource_bt_07"]
 script = ExtResource("2_entry")
 scene = ExtResource("bt_07")
+starter = true
 
 [sub_resource type="Resource" id="Resource_bt_08"]
 script = ExtResource("2_entry")
@@ -83,6 +85,7 @@ scene = ExtResource("bt_08")
 [sub_resource type="Resource" id="Resource_bt_09"]
 script = ExtResource("2_entry")
 scene = ExtResource("bt_09")
+starter = true
 
 [sub_resource type="Resource" id="Resource_bt_10"]
 script = ExtResource("2_entry")
@@ -106,6 +109,7 @@ group = &"Figures"
 [sub_resource type="Resource" id="Resource_bush_stock_01"]
 script = ExtResource("2_entry")
 scene = ExtResource("bush_stock_01")
+starter = true
 group = &"Nature"
 
 [sub_resource type="Resource" id="Resource_carpet_01"]
@@ -134,6 +138,7 @@ scene = ExtResource("fribourg")
 [sub_resource type="Resource" id="Resource_gargoyle_01"]
 script = ExtResource("2_entry")
 scene = ExtResource("gargoyle_01")
+starter = true
 group = &"Figures"
 
 [sub_resource type="Resource" id="Resource_gargoyle_02"]
@@ -144,6 +149,7 @@ group = &"Figures"
 [sub_resource type="Resource" id="Resource_gargoyle_03"]
 script = ExtResource("2_entry")
 scene = ExtResource("gargoyle_03")
+starter = true
 group = &"Figures"
 
 [sub_resource type="Resource" id="Resource_gargoyle_04"]
@@ -179,6 +185,7 @@ group = &"Geometry"
 [sub_resource type="Resource" id="Resource_geo_stock_06"]
 script = ExtResource("2_entry")
 scene = ExtResource("geo_stock_06")
+starter = true
 group = &"Geometry"
 
 [sub_resource type="Resource" id="Resource_geo_stock_07"]
@@ -212,6 +219,7 @@ scene = ExtResource("misc_01")
 [sub_resource type="Resource" id="Resource_misc_02"]
 script = ExtResource("2_entry")
 scene = ExtResource("misc_02")
+starter = true
 
 [sub_resource type="Resource" id="Resource_misc_04"]
 script = ExtResource("2_entry")
@@ -263,6 +271,7 @@ group = &"Architecture"
 [sub_resource type="Resource" id="Resource_stairs_01"]
 script = ExtResource("2_entry")
 scene = ExtResource("stairs_01")
+starter = true
 group = &"Architecture"
 
 [sub_resource type="Resource" id="Resource_stammheim_01"]
@@ -272,6 +281,7 @@ scene = ExtResource("stammheim_01")
 [sub_resource type="Resource" id="Resource_texture_form_01"]
 script = ExtResource("2_entry")
 scene = ExtResource("texture_form_01")
+starter = true
 group = &"Geometry"
 
 [sub_resource type="Resource" id="Resource_tounge_01"]

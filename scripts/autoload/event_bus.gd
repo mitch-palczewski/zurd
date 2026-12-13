@@ -97,6 +97,11 @@ signal cloud_progress_changed(mass: SculptureMass, progress: float)
 @warning_ignore("unused_signal")
 signal cloud_formed(mass: SculptureMass)
 
+## Fired when a cloud unlocks new launchable objects (plan 2026-12-12-object-unlocks). [param scenes]:
+## the objects unlocked, as [PackedScene]s, in the order they were picked.
+@warning_ignore("unused_signal")
+signal objects_unlocked(scenes: Array)
+
 
 # Ship controls (see claude/plans/Ship-Controls Design Doc.md, §7, and Launch-Station Design Doc.md, §8).
 

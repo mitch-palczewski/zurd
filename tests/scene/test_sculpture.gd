@@ -254,6 +254,8 @@ func test_cloud_counts_parts() -> void:
 
 
 func test_cloud_rises_into_the_sky_dressed_in_puffs() -> void:
+	# The unlock card would freeze the rise (plan 2026-12-12-object-unlocks); this checks the rise alone.
+	(world.get_node(^"UnlockCard") as UnlockCard).process_mode = Node.PROCESS_MODE_DISABLED
 	manager.cloud_threshold_count = 2
 	var sky := world.find_child("CloudSky", true, false)
 	if not check(sky != null, "set-up: the world has a cloud sky"):
