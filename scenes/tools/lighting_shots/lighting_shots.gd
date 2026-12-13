@@ -9,7 +9,8 @@ extends Node
 ## Zurds, the round and the fashion show are off, time-driven shader movement is frozen and the ship
 ## stands still, so every shot but the cloud repeats exactly and can be pixel-diffed. The cloud is
 ## made of random catalog objects, settles at a random spot in the sky and keeps moving: compare
-## cloud shots side by side. In the cockpit shot, the pedestal's object is random too. The
+## cloud shots side by side. In the cockpit shot, the pedestal's object is random too, and in
+## zurd_world01 the caustics on the seabed move (terrain.gdshader runs them on TIME). The
 ## Performance settings in use go into settings.txt beside the shots.
 
 const MENU_PATH := "uid://68dobhnbf23d" # main_menu.tscn

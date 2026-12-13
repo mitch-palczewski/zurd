@@ -12,10 +12,10 @@ shader_type sky;
 #include "res://assets/shaders/sky_gradient.gdshaderinc"
 
 group_uniforms gradient;
-uniform vec4 zenith_color : source_color = vec4(0.16, 0.38, 0.8, 1.0);
-uniform vec4 horizon_color : source_color = vec4(0.66, 0.8, 0.94, 1.0);
+uniform vec4 zenith_color : source_color = vec4(0.08, 0.28, 0.85, 1.0);
+uniform vec4 horizon_color : source_color = vec4(0.6, 0.77, 0.96, 1.0);
 // Straight down, below the horizon: a little darker and greyer than the horizon.
-uniform vec4 ground_color : source_color = vec4(0.52, 0.6, 0.68, 1.0);
+uniform vec4 ground_color : source_color = vec4(0.48, 0.57, 0.68, 1.0);
 // Below 1 the blue deepens sooner above the horizon; above 1, later.
 uniform float zenith_curve : hint_range(0.1, 4.0) = 0.6;
 // The whole gradient's brightness.

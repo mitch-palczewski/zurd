@@ -3,6 +3,7 @@
 [ext_resource type="PackedScene" uid="uid://8u5j2653xk4d" path="res://scenes/world/base_world.tscn" id="1_base"]
 [ext_resource type="PackedScene" path="res://scenes/scenery/ocean.tscn" id="2_ocean"]
 [ext_resource type="PackedScene" uid="uid://c4aciywu4i5np" path="res://scenes/objects/static/Archway_static.tscn" id="3_22sos"]
+[ext_resource type="Environment" path="res://assets/lighting/ocean.tres" id="9_light"]
 
 [node name="ZurdWorld04" unique_id=1406931788 instance=ExtResource("1_base")]
 
@@ -14,3 +15,8 @@ wave_height = 5.0
 
 [node name="ArchwayStatic" parent="." index="5" unique_id=525894933 instance=ExtResource("3_22sos")]
 transform = Transform3D(64.68281, 0, 0, 0, 64.68281, 0, 0, 0, 64.68281, -61.771233, 23.415215, 105.29215)
+
+[node name="WorldEnvironment" parent="Environment" parent_id_path=PackedInt32Array(1975508464) index="1" unique_id=1561718671]
+environment = ExtResource("9_light")
+
+[editable path="Environment"]

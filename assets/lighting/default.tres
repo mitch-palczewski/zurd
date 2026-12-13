@@ -4,9 +4,9 @@
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
 shader = ExtResource("1_sky")
-shader_parameter/zenith_color = Color(0.16, 0.38, 0.8, 1)
-shader_parameter/horizon_color = Color(0.66, 0.8, 0.94, 1)
-shader_parameter/ground_color = Color(0.52, 0.6, 0.68, 1)
+shader_parameter/zenith_color = Color(0.08, 0.28, 0.85, 1)
+shader_parameter/horizon_color = Color(0.6, 0.77, 0.96, 1)
+shader_parameter/ground_color = Color(0.48, 0.57, 0.68, 1)
 shader_parameter/zenith_curve = 0.6
 shader_parameter/sky_energy = 1.0
 
@@ -19,3 +19,11 @@ sky = SubResource("Sky_world")
 ambient_light_source = 3
 ambient_light_energy = 1.0
 reflected_light_source = 2
+tonemap_mode = 4
+tonemap_exposure = 1.15
+tonemap_agx_contrast = 1.4
+fog_enabled = true
+fog_light_color = Color(0.6, 0.77, 0.96, 1)
+fog_density = 0.0001
+fog_aerial_perspective = 0.8
+fog_sky_affect = 0.5

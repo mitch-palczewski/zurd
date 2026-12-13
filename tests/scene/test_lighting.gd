@@ -8,6 +8,36 @@ const GROVE_WORLD := "res://scenes/world/zurd_world02.tscn"
 const DEFAULT_LIGHTING := "res://assets/lighting/default.tres"
 const SKY_SHADER := "res://assets/shaders/sky.gdshader"
 const CANOPY_MATERIAL := "res://assets/materials/scenery/sky_canopy.tres"
+const FASHION_SHOW := "res://scenes/ui/fashion_show/fashion_show.tscn"
+## Each world and the lighting of its own it uses (Lighting Design Doc §9.1).
+const WORLD_LIGHTING := {
+	"res://scenes/world/zurd_world01.tscn": "res://assets/lighting/world01.tres",
+	"res://scenes/world/zurd_world02.tscn": "res://assets/lighting/world02.tres",
+	"res://scenes/world/zurd_world04.tscn": "res://assets/lighting/ocean.tres",
+}
+
+
+func test_each_world_has_lighting_of_its_own_with_agx_and_fog() -> void:
+	var environments: Array[Environment] = [(load(DEFAULT_LIGHTING) as Environment)]
+	for world_path: String in WORLD_LIGHTING:
+		var world := (load(world_path) as PackedScene).instantiate()
+		var environment := (world.get_node(^"Environment/WorldEnvironment") as WorldEnvironment).environment
+		check_equal(environment.resource_path, WORLD_LIGHTING[world_path], "%s uses its own lighting" % world_path.get_file())
+		environments.append(environment)
+		world.free()
+	for environment in environments:
+		var what := environment.resource_path.get_file()
+		check_equal(environment.tonemap_mode, Environment.TONE_MAPPER_AGX, "%s uses the AgX tonemapper" % what)
+		check(environment.fog_enabled and environment.fog_aerial_perspective > 0.0, "%s has fog with aerial perspective" % what)
+		check(not environment.volumetric_fog_enabled, "%s has no volumetric fog (too costly)" % what)
+
+
+func test_the_fashion_show_uses_agx_like_the_worlds() -> void:
+	var show := (load(FASHION_SHOW) as PackedScene).instantiate()
+	var stages := show.find_children("*", "WorldEnvironment", true, false)
+	if check(not stages.is_empty(), "the fashion show's stage has an environment"):
+		check_equal((stages[0] as WorldEnvironment).environment.tonemap_mode, Environment.TONE_MAPPER_AGX, "it uses the AgX tonemapper")
+	show.free()
 
 
 func test_the_base_world_has_the_default_lighting_and_a_sky_made_in_code() -> void:

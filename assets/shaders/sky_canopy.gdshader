@@ -19,9 +19,9 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabl
 instance uniform float layer = 0.0;
 // The world sky's colours (sky.gdshader's uniforms of the same names without sky_), set by
 // SkyCanopy. The defaults are sky.gdshader's, for a canopy with no world sky (its own scene).
-instance uniform vec4 sky_zenith_color : source_color = vec4(0.16, 0.38, 0.8, 1.0);
-instance uniform vec4 sky_horizon_color : source_color = vec4(0.66, 0.8, 0.94, 1.0);
-instance uniform vec4 sky_ground_color : source_color = vec4(0.52, 0.6, 0.68, 1.0);
+instance uniform vec4 sky_zenith_color : source_color = vec4(0.08, 0.28, 0.85, 1.0);
+instance uniform vec4 sky_horizon_color : source_color = vec4(0.6, 0.77, 0.96, 1.0);
+instance uniform vec4 sky_ground_color : source_color = vec4(0.48, 0.57, 0.68, 1.0);
 instance uniform float sky_zenith_curve = 0.6;
 instance uniform float sky_energy = 1.0;
 
