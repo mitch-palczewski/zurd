@@ -35,14 +35,18 @@ func test_the_cast_has_one_neighbour_pack_nearest_the_ship() -> void:
 	check(nearest, "the pack nearest the ship")
 
 
-func test_the_neighbour_pack_roams_around_the_ship_off_the_disc() -> void:
+func test_the_neighbour_pack_roams_around_the_ship() -> void:
+	# Since plan 2026-12-13-sculpture-lure (Q6) every pack, this one too, stays on the grazing disc, and the
+	# ship can't leave it either.
 	var index := director.add_pack(Vector3(100.0, 100.0, 0.0))
 	director.set_neighbour_pack(index)
-	ship.global_position = Vector3(director.grazing_radius + 300.0, 100.0, 0.0)
+	ship.global_position = Vector3(director.grazing_radius - 100.0, 100.0, 0.0)
 	await wait_seconds(1.5)
 	var goal := director.get_pack_goal(index)
 	check(_flat(goal) <= director.neighbour_range.y + 1.0 and _flat(goal) >= director.neighbour_range.x - 1.0,
-			"it picks its roam spots within range of the ship, off the grazing disc")
+			"it picks its roam spots within range of the ship")
+	var center := director.get_pack_center(index)
+	check(Vector2(center.x, center.z).length() <= director.grazing_radius + 0.5, "its middle stays on the disc")
 	check(_flat(director.get_pack_center(index)) <= director.neighbour_catch_up_distance,
 			"and is near the ship")
 
