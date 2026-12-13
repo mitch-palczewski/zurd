@@ -13,7 +13,7 @@
 [ext_resource type="PackedScene" path="res://scenes/characters/player/interior/ship_interior.tscn" id="13_inter"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_rmgw8"]
-radius = 0.71374303
+radius = 1.5247904
 
 [node name="PlayerShip" type="CharacterBody3D" unique_id=1780835481]
 collision_layer = 2
