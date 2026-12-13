@@ -102,15 +102,18 @@ class GrazerPack:
 @export var pack_height_interval: Vector2 = Vector2(8.0, 20.0)
 
 @export_group("Sculpture Lure")
-## A sculpture this far to a cloud (its cloud progress) lures the nearest free Grazer pack, however far:
-## the neighbour pack and packs already lured stay put (plan 2026-12-13-sculpture-lure).
-@export_range(0.0, 1.0) var lure_start: float = 0.5
-## A lured pack travels at least this fast, and faster when far, so it arrives within
-## [member lure_arrive_time].
-@export var lure_speed: float = 30.0
-@export var lure_arrive_time: float = 12.0
-## A lured pack's middle stops this far short of the sculpture. Arriving raises the wanted level to at
-## least 1.
+## A sculpture far enough to a cloud (its cloud progress, [method get_lure_start]) lures the nearest free
+## Grazer pack, however far: the neighbour pack and packs already lured stay put (plan
+## 2026-12-13-sculpture-lure). The lure ramps up with the clouds made (plan 2026-12-13-gentler-lure-ramp):
+## stage i starts once [member clouds_made] reaches [member lure_stage_clouds][i], and sets when a
+## sculpture lures, how soon its pack arrives, and the score its arrival adds to the wanted level.
+@export var lure_stage_clouds: PackedInt32Array = [0, 2, 4]
+@export var lure_start_stages: PackedFloat32Array = [0.8, 0.65, 0.5]
+@export var lure_arrive_time_stages: PackedFloat32Array = [25.0, 18.0, 12.0]
+@export var lure_arrival_score_stages: PackedFloat32Array = [4.0, 7.0, 12.0]
+## A lured pack travels at its distance ÷ the stage's arrival time, never slower than this.
+@export var lure_speed: float = 10.0
+## A lured pack's middle stops this far short of the sculpture.
 @export var lure_standoff: float = 60.0
 
 @export_group("Calm Patrol")
@@ -1042,7 +1045,7 @@ func _drift_height(pack: GrazerPack, delta: float) -> void:
 
 
 ## Matches luring sculptures to packs (plan 2026-12-13-sculpture-lure): a pack whose sculpture stopped
-## luring (a cloud now, back below [member lure_start], or gone) goes back to roaming; each luring
+## luring (a cloud now, back below [method get_lure_start], or gone) goes back to roaming; each luring
 ## sculpture without a pack draws the nearest free one (not the neighbour pack, not one lured
 ## elsewhere), however far.
 func _update_lures() -> void:
@@ -1068,20 +1071,51 @@ func _update_lures() -> void:
 		if nearest:
 			nearest.lure = mass
 			nearest.lure_arrived = false
-			nearest.lure_speed = maxf(lure_speed, nearest_distance / maxf(lure_arrive_time, 0.1))
+			nearest.lure_speed = maxf(lure_speed, nearest_distance / maxf(get_lure_arrive_time(), 0.1))
 			nearest.smells_food = true
 			nearest.has_goal = true
 
 
-## True while [param mass] lures a pack: a sculpture, not a cloud, at least [member lure_start] of the way
-## to one.
+## The lure's stage now: the last one whose [member lure_stage_clouds] the clouds made have reached.
+func get_lure_stage() -> int:
+	var stage := 0
+	for i in lure_stage_clouds.size():
+		if clouds_made >= lure_stage_clouds[i]:
+			stage = i
+	return stage
+
+
+## The cloud progress a sculpture lures from, at this stage.
+func get_lure_start() -> float:
+	return _stage_value(lure_start_stages, 0.5)
+
+
+## Seconds a lured pack takes to arrive, at this stage (unless [member lure_speed] is faster).
+func get_lure_arrive_time() -> float:
+	return _stage_value(lure_arrive_time_stages, 12.0)
+
+
+## The score a lured pack's arrival adds to the wanted level, at this stage.
+func get_lure_arrival_score() -> float:
+	return _stage_value(lure_arrival_score_stages, 0.0)
+
+
+func _stage_value(values: PackedFloat32Array, fallback: float) -> float:
+	if values.is_empty():
+		return fallback
+	return values[mini(get_lure_stage(), values.size() - 1)]
+
+
+## True while [param mass] lures a pack: a sculpture, not a cloud, at least [method get_lure_start] of the
+## way to one.
 func is_luring(mass: SculptureMass) -> bool:
 	return (is_instance_valid(mass) and not mass.is_queued_for_deletion() and not mass.is_cloud
-			and mass.cloud_progress >= lure_start)
+			and mass.cloud_progress >= get_lure_start())
 
 
 ## Heads a lured [param pack] for a spot [member lure_standoff] short of its sculpture, at the sculpture's
-## height. Arriving raises the wanted level to at least 1, so its Zurds turn Hostile.
+## height. Arriving adds the stage's score to the wanted level ([method get_lure_arrival_score]): a nudge,
+## so the launches it then sees are what turn the Zurds Hostile.
 func _head_for_lure(pack: GrazerPack) -> void:
 	var at := pack.lure.global_position
 	var away := Vector3(pack.center.x - at.x, 0.0, pack.center.z - at.z)
@@ -1091,8 +1125,7 @@ func _head_for_lure(pack: GrazerPack) -> void:
 	pack.smells_food = true
 	if not pack.lure_arrived and _flat_distance(pack.center, pack.goal) <= LURE_ARRIVE_SLACK:
 		pack.lure_arrived = true
-		if threat and threat.get_level_for(threat.score) < 1:
-			_provoke(maxf(threat.level_scores[1] - threat.score, 0.0) + 0.01)
+		_provoke(get_lure_arrival_score())
 
 
 ## The lured packs now, for the testing HUD and tests: {index, mass, progress, distance, arrived}.

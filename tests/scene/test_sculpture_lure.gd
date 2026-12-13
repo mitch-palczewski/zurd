@@ -31,10 +31,10 @@ func test_a_half_built_sculpture_lures_the_nearest_pack() -> void:
 	var near := director.add_pack(SPOT + Vector3(400.0, 0.0, 0.0))
 	var far := director.add_pack(SPOT + Vector3(-900.0, 0.0, 0.0))
 	var mass := await _make_sculpture(SPOT)
-	mass.cloud_progress = director.lure_start - 0.1
+	mass.cloud_progress = director.get_lure_start() - 0.1
 	await wait_seconds(1.0)
 	check(director.get_lured_packs().is_empty(), "below lure_start nobody comes")
-	mass.cloud_progress = director.lure_start + 0.1
+	mass.cloud_progress = director.get_lure_start() + 0.05
 	var lured := await wait_until(func() -> bool: return not director.get_lured_packs().is_empty(), 2.0)
 	if not check(lured, "past it, a pack is lured"):
 		return
@@ -44,14 +44,15 @@ func test_a_half_built_sculpture_lures_the_nearest_pack() -> void:
 	check_equal(director.get_threat_level(), 0, "set-up: still calm on its way")
 	var arrived := await wait_until(func() -> bool:
 		var all := director.get_lured_packs()
-		return not all.is_empty() and all[0].arrived, director.lure_arrive_time + 3.0)
+		return not all.is_empty() and all[0].arrived, director.get_lure_arrive_time() + 3.0)
 	check(arrived, "it arrives")
 	var distance := Vector2(director.get_pack_center(near).x - mass.global_position.x,
 			director.get_pack_center(near).z - mass.global_position.z).length()
 	check_near(distance, director.lure_standoff, 25.0, "lure_standoff short of the sculpture")
-	check(director.get_threat_level() >= 1, "its arrival raises the wanted level")
-	check(director.get_pack_center(far).distance_to(SPOT + Vector3(-900.0, 0.0, 0.0)) < 200.0,
-			"the other pack stays away")
+	check_near(director.threat.score, director.get_lure_arrival_score(), 0.01, "its arrival nudges the wanted score by the stage's amount")
+	check_equal(director.get_threat_level(), 0, "early on, not enough by itself to turn the Zurds Hostile")
+	check(director.get_lured_packs().all(func(info: Dictionary) -> bool: return info.index != far),
+			"the other pack isn't lured")
 
 
 func test_the_nearest_pack_comes_however_far_and_fast() -> void:
@@ -62,7 +63,7 @@ func test_the_nearest_pack_comes_however_far_and_fast() -> void:
 	check(lured, "a pack 1.1 km away is lured")
 	var arrived := await wait_until(func() -> bool:
 		var all := director.get_lured_packs()
-		return not all.is_empty() and all[0].arrived, director.lure_arrive_time + 3.0)
+		return not all.is_empty() and all[0].arrived, director.get_lure_arrive_time() + 3.0)
 	check(arrived, "and arrives within about lure_arrive_time")
 	check(director.get_pack_center(index).distance_to(SPOT) < 200.0, "beside the sculpture")
 
@@ -70,7 +71,7 @@ func test_the_nearest_pack_comes_however_far_and_fast() -> void:
 func test_the_lure_ends_with_the_sculpture() -> void:
 	var index := director.add_pack(SPOT + Vector3(300.0, 0.0, 0.0))
 	var mass := await _make_sculpture(SPOT)
-	mass.cloud_progress = 0.8
+	mass.cloud_progress = 0.9
 	check(await wait_until(func() -> bool: return not director.get_lured_packs().is_empty(), 2.0), "set-up: lured")
 	mass.is_cloud = true
 	var released := await wait_until(func() -> bool: return director.get_lured_packs().is_empty(), 2.0)
@@ -90,8 +91,8 @@ func test_each_sculpture_draws_its_own_pack_but_not_the_neighbour() -> void:
 	director.add_pack(SPOT + Vector3(-500.0, 0.0, 0.0))
 	var first := await _make_sculpture(SPOT)
 	var second := await _make_sculpture(SPOT + Vector3(0.0, 0.0, 200.0))
-	first.cloud_progress = 0.7
-	second.cloud_progress = 0.7
+	first.cloud_progress = 0.9
+	second.cloud_progress = 0.9
 	var both := await wait_until(func() -> bool: return director.get_lured_packs().size() == 2, 2.0)
 	check(both, "two sculptures draw two packs")
 	var indices := director.get_lured_packs().map(func(info: Dictionary) -> int: return info.index)
@@ -133,3 +134,25 @@ func _make_sculpture(at: Vector3) -> SculptureMass:
 
 func _flat(point: Vector3) -> float:
 	return Vector2(point.x - director.grazing_center.x, point.z - director.grazing_center.y).length()
+
+
+func test_the_lure_ramps_up_with_the_clouds_made() -> void:
+	# Plan 2026-12-13-gentler-lure-ramp.
+	director.clouds_made = 0
+	check_equal(director.get_lure_stage(), 0, "no clouds yet: the first stage")
+	check_near(director.get_lure_start(), 0.8, 0.001, "luring from 80%")
+	director.clouds_made = 2
+	check_near(director.get_lure_start(), 0.65, 0.001, "two clouds: from 65%")
+	director.clouds_made = 7
+	check_near(director.get_lure_start(), 0.5, 0.001, "four or more: from 50%")
+	check(director.get_lure_arrive_time() < 25.0, "arriving sooner")
+	check(director.get_lure_arrival_score() > director.lure_arrival_score_stages[0], "and nudging harder")
+	director.clouds_made = 0
+	director.add_pack(SPOT + Vector3(300.0, 0.0, 0.0))
+	var mass := await _make_sculpture(SPOT)
+	mass.cloud_progress = 0.7
+	await wait_seconds(1.0)
+	check(director.get_lured_packs().is_empty(), "with no clouds yet, 70% lures nobody")
+	director.clouds_made = 4
+	check(await wait_until(func() -> bool: return not director.get_lured_packs().is_empty(), 2.0),
+			"after four clouds it does")
