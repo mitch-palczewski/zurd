@@ -1,13 +1,13 @@
 [gd_scene format=3 uid="uid://bkhrrs0778r1k"]
 
-[ext_resource type="Environment" path="res://assets/lighting/default.tres" id="1_light"]
+[ext_resource type="Environment" uid="uid://1cxxw1q46ykr" path="res://assets/lighting/default.tres" id="1_light"]
 
 [node name="Environment" type="Node3D" unique_id=1975508464]
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1743470536]
 transform = Transform3D(0.29243976, 0.8660162, -0.4055798, -0.49999997, 0.49999997, 0.70710677, 0.81515586, -0.003996223, 0.579228, 0, 0, 0)
 light_color = Color(1, 0.96, 0.9, 1)
-light_energy = 2.0
+light_energy = 2.6
 light_cull_mask = 4294705151
 shadow_enabled = true
 directional_shadow_max_distance = 300.0

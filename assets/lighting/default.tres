@@ -1,6 +1,6 @@
-[gd_resource type="Environment" format=3]
+[gd_resource type="Environment" format=3 uid="uid://1cxxw1q46ykr"]
 
-[ext_resource type="Shader" path="res://assets/shaders/sky.gdshader" id="1_sky"]
+[ext_resource type="Shader" uid="uid://cuasslm3a377o" path="res://assets/shaders/sky.gdshader" id="1_sky"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
 shader = ExtResource("1_sky")
@@ -9,6 +9,12 @@ shader_parameter/horizon_color = Color(0.6, 0.77, 0.96, 1)
 shader_parameter/ground_color = Color(0.48, 0.57, 0.68, 1)
 shader_parameter/zenith_curve = 0.6
 shader_parameter/sky_energy = 1.0
+shader_parameter/sun_color = Color(1, 0.96, 0.88, 1)
+shader_parameter/sun_size_degrees = 1.2
+shader_parameter/sun_edge_degrees = 0.4
+shader_parameter/sun_energy = 3.0
+shader_parameter/halo_size_degrees = 20.0
+shader_parameter/halo_strength = 0.25
 
 [sub_resource type="Sky" id="Sky_world"]
 sky_material = SubResource("ShaderMaterial_sky")
@@ -17,13 +23,16 @@ sky_material = SubResource("ShaderMaterial_sky")
 background_mode = 2
 sky = SubResource("Sky_world")
 ambient_light_source = 3
-ambient_light_energy = 1.0
 reflected_light_source = 2
 tonemap_mode = 4
-tonemap_exposure = 1.15
+tonemap_exposure = 0.66
 tonemap_agx_contrast = 1.4
 fog_enabled = true
+fog_mode = 1
 fog_light_color = Color(0.6, 0.77, 0.96, 1)
-fog_density = 0.0001
+fog_density = 1.0
 fog_aerial_perspective = 0.8
 fog_sky_affect = 0.5
+fog_depth_curve = 6.7271647
+fog_depth_begin = 400.0
+fog_depth_end = 800.0
