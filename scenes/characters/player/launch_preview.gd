@@ -59,7 +59,7 @@ const MIN_SCALE := 0.01
 @export_group("Eaten")
 ## An eaten object floats up [member consume_rise] over [member consume_time], tumbling
 ## [member consume_tumble_degrees] a second, and shrinks away over the last [member consume_shrink_share].
-@export var consume_time: float = 1.5
+@export var consume_time: float = 2.5
 @export var consume_rise: float = 0.12
 @export var consume_tumble_degrees: float = 90.0
 @export_range(0.0, 1.0) var consume_shrink_share: float = 0.4

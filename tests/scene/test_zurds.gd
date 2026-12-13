@@ -2,7 +2,7 @@ extends "res://tests/test_case.gd"
 
 ## The Zurds in the game world (Zurd Core Design Doc Â§5, Â§6, Â§12): the starting cast, feeding and
 ## grazing, Hostility by the wanted level, the roles' homes and hunting (Grazer packs, Shadows
-## swooping back into view), five swats that dispatch, ramming, objects thrown to a Zurd, growth, and the
+## swooping back into view), three swats that dispatch, ramming, objects thrown to a Zurd, growth, and the
 ## space Zurds keep around each other and the ship. The world has no terrain unless a test needs it.
 ## The ship hovers at the origin's height of 100 m; Zurds are placed beside it. Many Zurds here are
 ## held still (wander speed 0), so they stay where a test puts them.
@@ -506,7 +506,7 @@ func test_swats_stun_a_zurd_and_the_last_dispatches_it() -> void:
 	var zurd := _spawn_still_zurd(AREA)
 	zurd.graze_delay = 0.0
 	zurd.blast_drift_time = Vector2(1.0, 1.0)
-	check_equal(zurd.dispatch_swats, 5, "every Zurd takes five swats")
+	check_equal(zurd.dispatch_swats, 3, "every Zurd takes three swats")
 	var stunned := watch(EventBus.zurd_stunned)
 	var dispatched := watch(EventBus.zurd_dispatched)
 	var food := spawn_object(SLAB, _in_mouth(zurd), SMALL)
@@ -662,7 +662,7 @@ func test_bigger_zurds_are_slower() -> void:
 	var size := zurd.size
 	zurd.set_size(size + 2.0)
 	check_near(zurd.movement_component.hunting_speed, speed * pow(zurd.size / size, -zurd.size_slowdown), 0.001, "bigger is slower")
-	check_equal(zurd.dispatch_swats, 5, "but no tougher: five swats still dispatch it")
+	check_equal(zurd.dispatch_swats, 3, "but no tougher: three swats still dispatch it")
 
 
 # ==============================================================================

@@ -337,7 +337,7 @@ func test_vertical_dodges_count_toward_the_shake_off() -> void:
 	check(not zurd.is_latched() and zurd.is_stunned(), "a second, up, shakes it off with a swat")
 
 
-func test_a_dash_throws_every_latched_zurd_off_at_once() -> void:
+func test_a_dash_dispatches_every_latched_zurd_at_once() -> void:
 	await _setup()
 	_set_threat(5)
 	director.threat.ship_attacker_caps[5] = 2
@@ -351,12 +351,32 @@ func test_a_dash_throws_every_latched_zurd_off_at_once() -> void:
 	var flight := ship.flight_controller
 	check(flight.dash(), "the ship dashes")
 	await wait_physics(2)
+	# Plan 2026-12-13-tuning-batch: the dash is the ultimate.
 	for zurd in zurds:
 		check(not zurd.is_latched(), "it throws each one off")
-		check_equal(zurd.swats, 0, "without a swat")
+		check(zurd.is_dispatched(), "dispatching it")
 	await wait_seconds(1.0)
 	for zurd in zurds:
 		check(zurd.global_position.distance_to(ship.global_position) > 40.0, "and leaves it behind")
+
+
+func test_ramming_counts_a_swat_but_dashing_into_a_zurd_dispatches_it() -> void:
+	# Plan 2026-12-13-tuning-batch.
+	await _setup()
+	ship.stamina.recover_rate = 1000.0
+	var dispatched: Array = []
+	listen(EventBus.zurd_dispatched, func(z: Node3D) -> void: dispatched.append(z))
+	var rammed := director.spawn_zurd(ship.global_position + Vector3(0.0, 0.0, -300.0))
+	ship._on_flight_impact(rammed, 0.0, null)
+	check_equal(rammed.swats, 1, "an ordinary ram counts one swat")
+	check(not rammed.is_dispatched(), "and doesn't dispatch it")
+	var dashed := director.spawn_zurd(ship.global_position + Vector3(0.0, 0.0, -600.0))
+	dashed.take_swat(Vector3.RIGHT)
+	check(dashed.is_swat_immune(), "set-up: a swat just now leaves it stunned and immune")
+	check(ship.flight_controller.dash(), "the ship dashes")
+	ship._on_flight_impact(dashed, 0.0, null)
+	check(dashed.is_dispatched(), "dashing into it dispatches it at once, stunned or not")
+	check(dispatched.has(dashed), "and counts as a dispatch")
 
 
 func test_a_dash_leaves_a_shadow_behind() -> void:
@@ -425,7 +445,7 @@ func test_stuns_get_shorter_as_the_threat_rises() -> void:
 	_set_threat(5)
 	await wait_physics(2)
 	check(zurd.get_stun_time() < zurd.stun_time, "at Threat 5 stuns are shorter")
-	check_equal(zurd.dispatch_swats, 5, "but five swats still dispatch it")
+	check_equal(zurd.dispatch_swats, 3, "but three swats still dispatch it")
 	check_equal(zurd.sight_component.sight_radius, zurd.role.sight_radius, "its sight doesn't widen (the Raiders blend was dropped)")
 
 

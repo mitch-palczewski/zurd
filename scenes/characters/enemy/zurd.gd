@@ -87,7 +87,7 @@ const CRUISE_GROUND_CHECK := 0.5
 ## Launch stamina it adds to the ship's meter per second while latched, at Threat 5 (scaled by the
 ## Threat factor).
 @export var latch_strain: float = 8.0
-## Latched, it holds on until it is dodged or dashed off, blasted by a cloud, or the wanted level
+## Latched, it holds on until it is dodged off, dispatched by a dash, blasted by a cloud, or the wanted level
 ## drains to 0 (plans 2026-12-12-latch-view, 2026-12-12-zurd-wanted-level): it never lets go by itself, swats and launches pass through it, and the ship
 ## doesn't ram it. The first Zurd latched on sits over the middle of the view, covering
 ## [member latch_cover] of its height; the others sit half on screen at its edges (left, right, top,
@@ -116,7 +116,7 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var let_go_speed: float = 30.0
 ## How many dodges it takes to shake it off once latched: rolled in this range (inclusive) each time it
 ## latches on (plan 2026-12-12-dash), favouring counts other latched Zurds don't have left. Shaken off,
-## it takes a swat. A dash throws it off at once.
+## it takes a swat. A dash dispatches it at once (plan 2026-12-13-tuning-batch).
 @export var shake_off_dodges: Vector2i = Vector2i(1, 3)
 ## Pulses per second of its red while latched.
 @export var latch_pulse_rate: float = 3.0
@@ -133,7 +133,7 @@ const CRUISE_GROUND_CHECK := 0.5
 @export_group("Hits")
 ## Swats that dispatch a Zurd, the same for every Zurd (plan 2026-12-05-dispatch-and-respawn). Each
 ## before the last stuns it.
-@export_range(1, 20) var dispatch_swats: int = 5
+@export_range(1, 20) var dispatch_swats: int = 3
 @export var stun_time: float = 2.0
 ## Speed a hit throws the Zurd back at, easing to a stop over the stun.
 @export var knockback_speed: float = 120.0
@@ -196,7 +196,7 @@ const CRUISE_GROUND_CHECK := 0.5
 ## (0, 1, 2, ..., the last also once dispatched). 0 is the whole head, n the mesh's n-th generated LOD
 ## (each about half the triangles of the last), shown at every distance. Past the end the last value
 ## holds, a level past the mesh's LODs is its coarsest; wounds never heal.
-@export var wound_lods: PackedInt32Array = PackedInt32Array([0, 5, 6, 7, 8, 9])
+@export var wound_lods: PackedInt32Array = PackedInt32Array([0, 6, 8, 9])
 ## Wounded heads already built, by whole head and level, shared by every Zurd.
 static var _wounded_heads: Dictionary = {}
 ## The whole head this Zurd started with.
@@ -574,14 +574,16 @@ func is_dispatched() -> bool:
 
 ## A cloud's blast (plan 2026-11-24-gentle-cloud-blast): it drops everything, calms, and is knocked
 ## away from [param from] like a swat, tumbling. Then it drifts off, dazed and spinning, like space
-## trash, and after [member blast_drift_time] shrinks away and despawns, in view or not.
-func expel(from: Vector3) -> void:
+## trash, and after [member blast_drift_time] shrinks away and despawns, in view or not. True if this
+## drove it off, false if it was already on its way out.
+func expel(from: Vector3) -> bool:
 	if _expelled:
-		return
+		return false
 	var away := global_position - from
 	if away.length_squared() < 0.01:
 		away = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
 	_start_drift(from, away.normalized() + Vector3.UP * 0.2)
+	return true
 
 
 ## Its last swat (plan 2026-12-05-dispatch-and-respawn): the same knock, dazed drift and shrinking
@@ -686,6 +688,19 @@ func take_swat(swat_velocity: Vector3) -> void:
 		EventBus.zurd_stunned.emit(self)
 	_update_health_bar()
 	_update_wounds()
+
+
+## The ship dashed into it, or dashed while it was latched on (plan 2026-12-13-tuning-batch): the dash
+## is the ultimate, so it's dispatched at once, thrown along [param push], stunned, immune or latched
+## alike. Only a Zurd already on its way out of the world (dispatched or blasted) ignores it.
+func take_dash_hit(push: Vector3) -> void:
+	if _expelled:
+		return
+	_end_ship_attack()
+	swats = maxi(swats, dispatch_swats)
+	dispatch(push)
+	EventBus.zurd_dispatched.emit(self)
+	_update_health_bar()
 
 
 ## A launched object [param obj] flew into the Zurd: food thrown to it (Zurd Core Design Doc §12.7).
@@ -851,10 +866,9 @@ func _process_latched(delta: float) -> void:
 	_latched_time += delta
 	var flight := ship.flight_controller
 	if flight.dash_count != _latch_dash_base:
-		# A dash throws it off at once (plan 2026-12-12-dash): left behind, with no swat, and it waits
-		# its cooldown as if it had let go.
-		_end_ship_attack()
-		velocity = ship.global_basis.z * let_go_speed
+		# A dash dispatches it at once (plans 2026-12-12-dash, 2026-12-13-tuning-batch), thrown off
+		# behind the ship.
+		take_dash_hit(ship.global_basis.z * let_go_speed)
 		return
 	if flight.dodge_count - _latch_dodge_base >= _dodges_to_shake:
 		# Its last dodge shakes it off (plans 2026-12-10-dodge, 2026-12-12-dash): left behind as the

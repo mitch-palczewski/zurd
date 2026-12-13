@@ -284,8 +284,10 @@ func cloud_blast() -> void:
 			continue
 		if zurd.role == grazer_role and not zurd.is_hostile:
 			zurd.knock_away(from)
-		else:
-			zurd.expel(from)
+		elif zurd.expel(from):
+			# Driven off, it counts as dispatched toward the stamina rewards (plan
+			# 2026-12-13-tuning-batch). Only the count: the calm brings it back, and the Threat is reset.
+			_count_dispatch()
 	_drop_stale_claims()
 	_grazer_return_left = grazer_return_delay
 	_shadow_return_left = shadow_return_delay

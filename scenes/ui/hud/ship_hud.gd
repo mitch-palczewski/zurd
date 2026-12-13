@@ -63,8 +63,17 @@ extends CanvasLayer
 @export var pip_pulse_time: float = 1.2
 @export var pip_pulse_grow: float = 0.6
 
+@export_group("Exhaustion")
+## While the ship is exhausted, a red vignette pulses with the dashboard's lockout pulse (plan
+## 2026-12-13-tuning-batch): this opaque at the corners at the pulse's peak, clear in the middle.
+@export_range(0.0, 1.0) var exhausted_screen_alpha: float = 0.25
+
+const EXHAUST_VIGNETTE := preload("res://assets/shaders/exhaust_vignette.gdshader")
+
 ## The flat direction north points to. Zero until set (from the ship's facing on the first frame).
 var north: Vector3 = Vector3.ZERO
+var _vignette: ColorRect
+var _vignette_material: ShaderMaterial
 
 var _canvas: Control
 ## The wanted level shown, the level before it last rose, and seconds since it rose.
@@ -76,6 +85,16 @@ var _markers: Array[Dictionary] = []
 
 
 func _ready() -> void:
+	# First, so the pips and markers draw over it.
+	_vignette_material = ShaderMaterial.new()
+	_vignette_material.shader = EXHAUST_VIGNETTE
+	_vignette = ColorRect.new()
+	_vignette.name = "ExhaustVignette"
+	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vignette.material = _vignette_material
+	_vignette.visible = false
+	add_child(_vignette)
 	_canvas = Control.new()
 	_canvas.name = "Canvas"
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -90,7 +109,23 @@ func _process(delta: float) -> void:
 	if north == Vector3.ZERO and ship:
 		set_north(-ship.global_basis.z)
 	_update_markers()
+	_update_vignette()
 	_canvas.queue_redraw()
+
+
+## How strong the red vignette is now, 0 to [member exhausted_screen_alpha]: the ship's lockout pulse
+## while it's exhausted, 0 otherwise.
+func get_vignette_strength() -> float:
+	var player := ship as PlayerShip
+	if player == null or player.stamina == null:
+		return 0.0
+	return exhausted_screen_alpha * player.stamina.get_lockout_pulse()
+
+
+func _update_vignette() -> void:
+	var strength := get_vignette_strength()
+	_vignette.visible = strength > 0.0
+	_vignette_material.set_shader_parameter(&"strength", strength)
 
 
 ## Points north along [param direction], flattened onto the ground plane.

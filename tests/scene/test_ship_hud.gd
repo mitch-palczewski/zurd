@@ -27,6 +27,28 @@ func before_each() -> void:
 
 
 # ==============================================================================
+# EXHAUSTION
+# ==============================================================================
+
+func test_exhaustion_pulses_a_red_vignette() -> void:
+	# Plan 2026-12-13-tuning-batch.
+	var vignette := hud.get_node(^"ExhaustVignette") as ColorRect
+	check(not ship.stamina.is_exhausted and hud.get_vignette_strength() == 0.0 and not vignette.visible,
+			"no vignette while the ship isn't exhausted")
+	ship.stamina.recover_rate = 0.0
+	ship.stamina.add_strain(ship.stamina.max_stamina * 2.0)
+	check(ship.stamina.is_exhausted, "set-up: exhausted")
+	var most := 0.0
+	for frame in 90:
+		await wait_frames(1)
+		most = maxf(most, hud.get_vignette_strength())
+		if vignette.visible:
+			break
+	check(vignette.visible, "exhausted, the vignette shows")
+	check(most > 0.0 and most <= hud.exhausted_screen_alpha + 0.001, "pulsing up to exhausted_screen_alpha")
+
+
+# ==============================================================================
 # COMPASS
 # ==============================================================================
 
