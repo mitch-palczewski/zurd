@@ -95,8 +95,14 @@ func test_a_cloud_freezes_the_game_and_shows_the_card_until_x() -> void:
 	var cloud := manager.form_random_cloud(AREA)
 	check(cloud != null, "set-up: a cloud forms")
 	check_equal(events.size(), 1, "it unlocks objects")
-	var opened := await wait_until(func() -> bool: return card.is_open(), 2.0)
-	check(opened, "the card opens")
+	var fx := world.find_child("SculptureFx", true, false) as SculptureFx
+	var early := false
+	while fx.is_payoff_playing():
+		early = early or card.is_open()
+		await wait_frames(1)
+	check(not early, "the card waits while the cloud's colour pulses play out")
+	var opened := await wait_until(func() -> bool: return card.is_open(), 3.0)
+	check(opened, "then it opens")
 	check(get_tree().paused, "the game freezes")
 	check_equal(card.get_holders().size(), 2, "one turning object per new one")
 	var holder := card.get_holders()[0]

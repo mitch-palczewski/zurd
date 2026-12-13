@@ -2,22 +2,22 @@ class_name UnlockCard
 extends CanvasLayer
 
 ## The unlock card (plan 2026-12-12-object-unlocks; a placeholder look): when a cloud unlocks new
-## launchable objects ([signal EventBus.objects_unlocked]), the game freezes just after the cloud's
-## colour pulse starts, so the world stays super-saturated behind it, and a frosted card in the middle of
-## the screen shows each new object turning, its name below. X ([constant CLOSE_ACTION]) closes it,
+## launchable objects ([signal EventBus.objects_unlocked]), it waits for the cloud's payoff (the colour
+## pulses) to play out in full, then freezes the game, and a frosted card in the middle of the screen
+## shows each new object turning, its name below. X ([constant CLOSE_ACTION]) closes it,
 ## once it has been open [member min_open_time], and the world carries on. It waits while the pause
 ## screen or the progress overlay is open, and neither opens while it is.
 
 const CLOSE_ACTION := &"launch_station_fire"
 const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf")
 
-## Seconds after the unlock before the card opens and the game freezes: long enough for the first beat
-## of the cloud's colour pulse to rise (SculptureFx.payoff_edge_time).
-@export var open_delay: float = 0.1
+## Seconds after the cloud's payoff (SculptureFx's colour pulses) has finished before the card opens
+## and the game freezes.
+@export var open_delay: float = 0.5
 ## Seconds the card ignores X after it opens, so a launch press held through the cloud doesn't close it.
 @export var min_open_time: float = 0.5
 ## One object's view, as a share of the screen's height (it's square).
-@export_range(0.05, 0.5) var view_height: float = 0.26
+@export_range(0.05, 0.6) var view_height: float = 0.4
 ## Degrees per second the objects turn.
 @export var turn_speed_degrees: float = 50.0
 @export var text_color: Color = Color.BLACK
@@ -39,6 +39,9 @@ var _card: PanelContainer
 var _title: Label
 var _row: HBoxContainer
 var _hint: Label
+var _style: StyleBoxFlat
+## The world's cloud effects, whose payoff the card waits for. Found on first use; null in a bare scene.
+var _fx: SculptureFx
 
 
 func _ready() -> void:
@@ -62,8 +65,12 @@ func _process(delta: float) -> void:
 		if _open_time >= min_open_time and Input.is_action_just_pressed(CLOSE_ACTION):
 			close()
 		return
-	# Waits out the delay in game time: while something else pauses the game, the card waits for it.
+	# Waits out the delay in game time: while something else pauses the game, the card waits for it. The
+	# delay starts over while the cloud's payoff plays, so the card opens once it has played out.
 	if _pending.is_empty() or get_tree().paused:
+		return
+	if _get_fx() and _fx.is_payoff_playing():
+		_delay_left = open_delay
 		return
 	_delay_left -= delta
 	if _delay_left <= 0.0:
@@ -125,14 +132,17 @@ func _fill(scenes: Array[PackedScene]) -> void:
 	var height := get_viewport().get_visible_rect().size.y
 	var view := int(height * view_height)
 	_title.text = "NEW OBJECT" if scenes.size() == 1 else "NEW OBJECTS"
-	_title.add_theme_font_size_override(&"font_size", maxi(int(height * 0.05), 8))
-	_hint.add_theme_font_size_override(&"font_size", maxi(int(height * 0.028), 8))
+	_title.add_theme_font_size_override(&"font_size", maxi(int(height * 0.075), 8))
+	_hint.add_theme_font_size_override(&"font_size", maxi(int(height * 0.04), 8))
+	_style.set_content_margin_all(height * 0.045)
+	_style.set_corner_radius_all(int(height * 0.03))
+	_row.add_theme_constant_override(&"separation", int(height * 0.04))
 	for scene in scenes:
 		var column := VBoxContainer.new()
 		column.alignment = BoxContainer.ALIGNMENT_CENTER
 		var container := _make_view(scene, view)
 		column.add_child(container)
-		var label := _make_label(get_object_name(scene), maxi(int(height * 0.03), 8))
+		var label := _make_label(get_object_name(scene), maxi(int(height * 0.045), 8))
 		column.add_child(label)
 		_row.add_child(column)
 	# Re-centre once the containers have their sizes.
@@ -220,6 +230,7 @@ func _build() -> void:
 	_card = PanelContainer.new()
 	_card.name = "Card"
 	var style := StyleBoxFlat.new()
+	_style = style
 	style.bg_color = Color.WHITE
 	style.anti_aliasing = true
 	style.anti_aliasing_size = 1.5
@@ -258,3 +269,10 @@ func _hide_huds() -> void:
 		if hud != self and hud.visible:
 			hud.visible = false
 			_hidden_layers.append(hud)
+
+
+func _get_fx() -> SculptureFx:
+	if _fx == null or not is_instance_valid(_fx):
+		var world := get_parent()
+		_fx = world.find_child("SculptureFx", true, false) as SculptureFx if world else null
+	return _fx

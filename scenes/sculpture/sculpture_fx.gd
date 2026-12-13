@@ -178,6 +178,12 @@ func _on_cloud_blast(origin: Vector3) -> void:
 	tween.chain().tween_callback(shell.queue_free)
 
 
+## True while the cloud payoff's pulses are playing (the unlock card waits for them; plan
+## 2026-12-12-object-unlocks).
+func is_payoff_playing() -> bool:
+	return _payoff_tween != null and _payoff_tween.is_valid() and _payoff_tween.is_running()
+
+
 ## The world's saturation now from the cloud payoff: 1 when it isn't pulsing.
 func get_payoff_saturation() -> float:
 	if _payoff_environment == null or not _payoff_environment.adjustment_enabled:

@@ -186,3 +186,10 @@ shows a menu in VCR OSD Mono, in the middle of the screen, with no title (Q14):
 13. Yes: the mouse works too: hovering selects a line, clicking chooses it.
 14. No PAUSED title: just the list over the blurred view.
 15. Yes: Start does nothing while the unlock card is open.
+
+## Addendum (2026-12-12, after playtesting)
+
+- The card interrupted the cloud's payoff too much: it now waits for the colour pulses to play out in
+  full (`SculptureFx.is_payoff_playing`), then `open_delay` (0.5 s), before it opens. This replaces Q1 b.
+- The card is bigger: each object's view is `view_height` 40% of the screen's height (was 26%), with
+  larger text, padding and corners.
