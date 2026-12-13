@@ -38,6 +38,12 @@ label = "Lidar Setup"
 path = "uid://drrw5xnj8oie1"
 metadata/_custom_type_script = "uid://d3fjs43kfsd3m"
 
+[sub_resource type="Resource" id="Resource_shots"]
+script = ExtResource("2_h1kbi")
+label = "Lighting Shots"
+path = "res://scenes/tools/lighting_shots/lighting_shots.tscn"
+metadata/_custom_type_script = "uid://d3fjs43kfsd3m"
+
 [node name="MainMenu" type="Control" unique_id=408600085]
 layout_mode = 3
 anchors_preset = 15
@@ -46,7 +52,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_flhq8")
-scenes = Array[ExtResource("2_h1kbi")]([SubResource("Resource_flhq8"), SubResource("Resource_g740y"), SubResource("Resource_ocean"), SubResource("Resource_h1kbi"), SubResource("Resource_jtlqt")])
+scenes = Array[ExtResource("2_h1kbi")]([SubResource("Resource_flhq8"), SubResource("Resource_g740y"), SubResource("Resource_ocean"), SubResource("Resource_h1kbi"), SubResource("Resource_jtlqt"), SubResource("Resource_shots")])
 
 [node name="CenterContainer" type="CenterContainer" parent="." unique_id=1854115553]
 layout_mode = 1
