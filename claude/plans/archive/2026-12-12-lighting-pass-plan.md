@@ -193,3 +193,32 @@ The plan was approved as written, with "yes" to the open questions:
 4. **Shots stay out of the repo** for now, in `user://lighting_shots/`. Claude's choice: a set of
    PNGs per world is tens of MB in git history for every lighting change. A reference set can be
    committed later if the team wants one.
+
+## Amendment: as built (2026-12-13)
+
+Steps 1–5 and 7 were built, each committed on its own after the full suite passed. What changed
+from the plan:
+
+- **Step 6 (glow) was dropped.** With AgX a ring bright enough to pass a high glow threshold
+  turns pale cream, and the rings' unshaded materials ignore emission (probe renders). Asked
+  again, the team chose no glow: no glow in the `.tres` files, no *Glow* setting, the rings
+  unchanged. Lighting Design Doc §4.5.
+- **AgX contrast:** `tonemap_agx_contrast` 1.4 (the default 1.25 looked grey); exposure 1.15.
+  The fashion show's stage: AgX at exposure 1.8, default contrast, measured to stay about as
+  bright as with Filmic.
+- **Fog:** no height fog; an even thin fog (density 0.0001) fades far clouds a little. The
+  canopy kept its fog: it still matched the sky.
+- **The sky canopy** gets the sky's colours as instance uniforms copied by `SkyCanopy` (not an
+  own copy of the material), so the shared `sky_canopy.tres` is never changed and tuning it in
+  the Inspector still shows at once.
+- **The cockpit layer** covers everything under `Cockpit/Interior`, the pedestal's objects
+  included, in the game only. `CockpitLight` is *light only*, so it never becomes the sky's sun.
+- **The shots tool** frames a ring of the first eight catalog objects (frozen, not a sculpture)
+  for the "objects" view, and hides the cockpit outside its own shot.
+- **Tests added:** `tests/scene/test_lighting.gd` (the base world's lighting and sky, each world's
+  own `.tres` with AgX and fog, the canopy taking the sky's colours and following a change, the
+  cockpit's light and layer, the reflection leaving the cockpit out, the fashion show on AgX);
+  `test_ship_interior.gd` (everything in the cockpit on its layer, parts added later too);
+  `test_graphics_in_world.gd` (Low shortens the sun's shadow distance, High gives it back).
+- **Commit attribution:** the step commits end with `Co-Authored-By: Claude Opus 5.5` instead
+  of the `Claude Opus 4.8` line `CLAUDE.md` asks for.

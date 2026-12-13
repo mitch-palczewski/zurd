@@ -1,7 +1,8 @@
 # Lighting Design Doc
 
-Zurd game · Godot 4.7 (Forward+) · **Agreed 2026-12-12, not built yet.** Build plan:
-`claude/plans/2026-12-12-lighting-pass-plan.md`.
+Zurd game · Godot 4.7 (Forward+) · **Built 2026-12-13** (build plan:
+`claude/plans/archive/2026-12-12-lighting-pass-plan.md`). The numbers are first tries, tuned on a
+monitor; they are judged and retuned on the projector (§11).
 
 ## 1. Purpose
 
@@ -9,9 +10,9 @@ How the worlds are lit: the sky, the sun, the ambient light, the tonemapper, sha
 the cockpit. Lighting has to make the players' sculptures and clouds the most striking thing on
 the walls, read well on projectors, and fit the frame budget of an integrated GPU.
 
-## 2. Where It Stands (2026-12-12)
+## 2. Where It Stood Before (2026-12-12)
 
-Every world takes its lighting from `scenes/world/environment.tscn`, instanced by
+Every world took its lighting from `scenes/world/environment.tscn`, instanced by
 `base_world.tscn`:
 
 - **Sky:** `assets/_misc/citrus_orchard_road.hdr`, a photo of an orchard road, as a
@@ -47,6 +48,11 @@ Every world takes its lighting from `scenes/world/environment.tscn`, instanced b
   `sky_match.gdshaderinc` reads the panorama today and assumes energy 0.4 and no rotation; it is
   replaced by that shared function. Whether the canopy shows the sun disc too: it doesn't
   (the canopy patches rarely cover the sun; §10 q2 answered "just the sun disc").
+  **As built:** `sky.gdshader` and `sky_gradient.gdshaderinc` (a pure function, colours passed
+  in). The canopy takes the colours as instance uniforms, which `SkyCanopy` copies from the
+  world's sky material onto its shells (and again when that material changes), so the shared
+  `sky_canopy.tres` is never touched. Colours: zenith (0.08, 0.28, 0.85), horizon
+  (0.6, 0.77, 0.96), below the horizon (0.48, 0.57, 0.68); the disc 1.2° across with a soft halo.
 - **The sky lights the scene too.** Ambient light and reflections (the ocean, shiny surfaces)
   come from the sky, so the blue sky gives a cool fill on shaded sides.
 - **Cost:** a sky shader that doesn't use `TIME` is drawn into the ambient and reflection maps
@@ -76,8 +82,13 @@ shows only 0 to 1. The tonemapper turns the first into the second.
 AgX first, because this game is full of exactly what it handles best: bright white clouds, the
 cloud burst, saturated colour signals (red Hostile Zurds, yellow and cyan targets) and the
 super-saturated cloud payoff. **Filmic is the fallback** if AgX looks too grey or flat on the
-projector; AgX's own contrast setting (if the 4.7 Inspector offers it) is tried before giving up
-on it. The final call is made later, on the projector.
+projector; AgX's own contrast setting is tried before giving up on it. The final call is made
+later, on the projector.
+
+**As built:** AgX at exposure 1.15 and `tonemap_agx_contrast` 1.4 (the default 1.25 left the
+blue looking grey). The fashion show's stage moved from Filmic to AgX too, at exposure 1.8 and the
+default contrast, which keeps it about as bright as before (measured from captures) while its
+clouds keep their shading instead of going flat white.
 
 ### 4.3 Exposure
 
@@ -100,18 +111,20 @@ knob. AgX makes the picture darker at the same light levels, so:
 
 ### 4.5 Glow
 
-**Decided: the target rings only** glow: the yellow shape-target ring and the cyan cloud target.
-Glow picks up any pixel brighter than its threshold, so the threshold is set high and the rings
-alone are made brighter than it; the clouds' lit sides, the sun disc and glints on the ocean
-stay under it and don't glow. Glow costs about 1–2 ms on the integrated GPU, so it becomes a
-`Graphics` setting: on in Medium and High, off in Low.
+**Decided 2026-12-13: no glow.** The plan was the target rings only, with a high threshold.
+Building it showed that it can't work with AgX: a ring has to be brighter than a sunlit cloud to
+pass the threshold, and at that brightness AgX fades its yellow (or cyan) to pale cream (probe
+renders, 2026-12-13). The rings' unshaded materials also ignore emission. The other choices were
+a fake halo sprite per ring, or real glow at a lower threshold that would make clouds and the sun
+glow too; the team chose neither. So there is no glow, and no *Glow* setting.
 
 ## 5. Sun and Ambient Balance
 
 **Decided: the sun plus the sky's ambient, no fill light for now.**
 
 - Lower the ambient from 3.92 to about 1–1.5, and raise the sun until objects have a clear lit
-  side and shaded side.
+  side and shaded side. **As built:** ambient 1 from the sky, the sun at energy 2 in
+  (1, 0.96, 0.9).
 - A slightly warm sun against the sky's cool ambient: contrast in colour, not only in
   brightness, which reads better on projectors.
 - **A fill light later, if needed:** a second sun without shadows, from roughly opposite the
@@ -143,8 +156,11 @@ colour. It gives depth over the 11 km ocean and the grove, and costs almost noth
 - `fog_aerial_perspective` high, so far things take on the colour of the sky behind them;
   `fog_sky_affect` part-way, so the horizon blends.
 - The fog's colour is the sky's horizon colour (§3).
-- **Decided: far clouds fade a little.** Height fog thins the fog with height, but not to
-  nothing, so clouds across the gyre soften slightly while near ones stay crisp.
+- **Decided: far clouds fade a little.** **As built** without height fog: an even, thin
+  exponential fog (density 0.0001, aerial perspective 0.8, sky affect 0.5) is enough. It takes
+  about a quarter off a cloud 3 km away and leaves near ones crisp. Height fog stays an option
+  for ground haze.
+- The canopy matched the sky under the fog in the screenshots, so it keeps its fog.
 - **The grove:** the fog applies to the mega trees and everything else
   normally, kept separate from the trees' own fade into the sky (`sky_fade.gdshader`). The two
   do different jobs (the trees' fade is by height on the trunk, the fog by distance from the
@@ -158,9 +174,15 @@ The dashboard is always on screen. Lit by the world's sun, it swings between sun
 whenever the ship turns.
 
 - `ShipInterior` (built in code) puts its parts on **render layer 19, named *Cockpit*** (decided).
+  **As built:** every visual under the cockpit's `Interior`, the object pedestal and the objects
+  it shows included (caught as they're added), and in the game only, so no saved scene stores
+  the layer.
 - The world's sun leaves that layer out (`light_cull_mask`).
 - A cockpit light, child of the cockpit so it turns with the ship, lights only that layer: a
   directional light with no shadows, **neutral white** (decided; not tinted per world, for now).
+  **As built:** `CockpitLight` under `Cockpit/Interior`, energy 1.5, shining down and forward
+  at 55°, set to *light only*, so the sky shader's sun disc keeps following the world's sun (the
+  sky draws its disc from the first directional light that lights the sky).
 - The cockpit's parts don't cast shadows.
 - The ambient light from the sky still reaches it, so it still sits in each world's light.
 - `PlanarReflection`'s mirror camera leaves out the same layer.
@@ -176,8 +198,9 @@ their own lighting:
   default lighting, so every world, the sandbox scenes and the tests (`test_world_layout` checks
   both nodes) still have light without doing anything.
 - **Each world's lighting is one `Environment` resource saved as a `.tres`** under
-  `assets/lighting/` (for example `default.tres`, `world01.tres`, `ocean.tres`). It holds the
-  sky (its shader's colours), ambient, tonemapper, exposure, glow and fog: nearly everything.
+  `assets/lighting/` (`default.tres`, `world01.tres`, `world02.tres`, `ocean.tres` for
+  `zurd_world04`; identical to start). It holds the sky (its shader's colours), ambient,
+  tonemapper, exposure and fog: nearly everything.
 - **A world that wants its own** marks the base's `Environment` node *Editable Children* (as
   `sandbox/test_sculpture_mass.tscn` does for `GameSystems`), points the `WorldEnvironment` at
   its `.tres`, and turns or tints the sun. Those two overrides are all it stores.
@@ -192,10 +215,18 @@ A small tool captures the same views in each world as PNGs, so every lighting ch
 compared before and after, side by side or as a pixel diff. **Decided: a committed tool**, in
 `scenes/tools/lighting_shots/`, since the whole team will use it for every lighting change.
 
-- A few fixed views per world, for example: looking at the ground near the start, at a
-  sculpture, up at the clouds, and toward the horizon.
-- To make shots repeat exactly: no Zurds, time-driven shader movement frozen, and the same
-  cloud(s) placed each time.
+- **As built:** the *Lighting Shots* entry in the main menu, F6, or the command line
+  (`<godot> --path . res://scenes/tools/lighting_shots/lighting_shots.tscn -- --quit
+  --out=<folder> --worlds=zurd_world01,…`; it needs a window, not `--headless`). Eight views per
+  world from the ship's start: horizon, ground, up, toward and away from the sun, the cockpit, a
+  ring of the first eight catalog objects, and a cloud. Shots go to
+  `user://lighting_shots/<date-time>/` with `settings.txt` (the Performance settings in use).
+- To make shots repeat: no Zurds, no round, time-driven shader movement frozen, the ship still.
+  The fixed views repeat pixel for pixel, except where `zurd_world01`'s seabed caustics move.
+  The cloud is random catalog objects at a random spot in the sky, and the pedestal's object is
+  random, so cloud and cockpit shots are compared side by side.
+- The "before" shots (the orchard sky, 2026-12-12) are in `user://lighting_shots/2026-12-12_before/`
+  on the dev machine.
 - Every change is also checked on the dev machine's integrated GPU with the frame counter (F3),
   and on the projected walls (or `sandbox/test_wall_rig.tscn`).
 
@@ -220,10 +251,20 @@ compared before and after, side by side or as a pixel diff. **Decided: a committ
 15. The screenshot tool is committed (§9.2).
 16. The orchard HDR is kept (§3).
 
-17. Glow: the target rings only; on in Medium and High, off in Low (§4.5).
+17. Glow: the target rings only; on in Medium and High, off in Low (§4.5). Changed
+    2026-12-13: no glow at all (§4.5).
 18. Below the horizon: yes, as §3.
 19. Fog in the grove: yes, as §7.
 20. Per-world lighting: yes, as §9.1.
 21. The same blue in all three worlds to start, all three converted (§3).
 
 Nothing is open.
+
+## 11. Still to Do
+
+- **Judge it on the projector** (§4.2): AgX or Filmic, the exposure, the blue, the sun and the
+  fog, on the walls. Retune per world in `assets/lighting/` and on the sun.
+- **Check the frame time** with F3 on the integrated GPU against the measured costs in
+  `CLAUDE.md` (fog and AgX should be about free, the sky about the same as the panorama).
+- A fill light (§5) if shade looks flat; per-world sun directions and colours once the worlds
+  should differ.
