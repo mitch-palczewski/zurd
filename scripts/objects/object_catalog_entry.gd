@@ -9,7 +9,9 @@ extends Resource
 ## A label for later systems (HUD, Zurds, combining rules); nothing reads it yet. In the Inspector
 ## it is a dropdown of the catalog's groups.
 @export var group: StringName = ObjectCatalog.DEFAULT_GROUP
-## Unlocked from the start of every run (plan 2026-12-12-object-unlocks). The rest unlock as clouds form.
+## One of the fixed ten a run starts with when [member LaunchObjectComponent.random_starters] is off (plan
+## 2026-12-12-object-unlocks); with it on (the default since plan 2026-12-14-random-starters), runs start with a
+## random ten and this tick is ignored. The rest unlock as clouds form.
 @export var starter: bool = false
 
 ## The catalog's group names, for the Inspector's dropdown. Set by the catalog; not saved.

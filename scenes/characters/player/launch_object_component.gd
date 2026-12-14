@@ -35,6 +35,12 @@ const LAUNCHED_META := &"player_launched"
 @export_group("Unlocks")
 ## Off: every catalog object can be launched from the start, and clouds unlock nothing.
 @export var unlocks_enabled: bool = true
+## On: a run starts with [member starter_count] objects picked at random from the whole catalog, a
+## different set every run (plan 2026-12-14-random-starters). Off: the entries ticked
+## [member ObjectCatalogEntry.starter] instead (the fixed ten of plan 2026-12-12-object-unlocks).
+@export var random_starters: bool = true
+## How many objects a run starts with when [member random_starters] is on.
+@export var starter_count: int = 10
 ## How likely a cloud unlocks one, two or three objects (plan 2026-12-12-object-unlocks). Weights, not
 ## shares: [75, 20, 5] is 75% one, 20% two, 5% three.
 @export var unlock_weights: PackedFloat32Array = [75.0, 20.0, 5.0]
@@ -48,12 +54,45 @@ var _unlocked: Dictionary[ObjectCatalogEntry, bool] = {}
 ## The entries latched Zurds have eaten this run (plan 2026-12-13-latch-drains-arsenal): locked again,
 ## starters too, until a cloud unlocks them again.
 var _removed: Dictionary[ObjectCatalogEntry, bool] = {}
+## This run's random starters ([member random_starters]); rolled the first time anything asks.
+var _starters: Dictionary[ObjectCatalogEntry, bool] = {}
+var _starters_rolled: bool = false
 var _rng := RandomNumberGenerator.new()
 
 
-func _ready() -> void:
+func _init() -> void:
 	_rng.randomize()
+
+
+func _ready() -> void:
 	EventBus.cloud_formed.connect(_on_cloud_formed)
+
+
+## The objects this run started with, in catalog order (tests).
+func get_starter_scenes() -> Array[PackedScene]:
+	var scenes: Array[PackedScene] = []
+	if catalog:
+		for entry in catalog.get_usable_entries():
+			if _is_starter(entry):
+				scenes.append(entry.scene)
+	return scenes
+
+
+## Picks this run's [member starter_count] starters evenly at random from the whole catalog, once.
+func _roll_starters() -> void:
+	if _starters_rolled or catalog == null:
+		return
+	_starters_rolled = true
+	var pool := catalog.get_usable_entries()
+	for i in mini(starter_count, pool.size()):
+		_starters[pool.pop_at(_rng.randi_range(0, pool.size() - 1))] = true
+
+
+func _is_starter(entry: ObjectCatalogEntry) -> bool:
+	if not random_starters:
+		return entry.starter
+	_roll_starters()
+	return _starters.has(entry)
 
 
 ## True when [param scene] can be launched now: a starter, unlocked by a cloud, or unlocks are off.
@@ -254,7 +293,7 @@ func _pick_random_entry() -> ObjectCatalogEntry:
 
 
 func _is_entry_unlocked(entry: ObjectCatalogEntry) -> bool:
-	return not _removed.has(entry) and (not unlocks_enabled or entry.starter or _unlocked.has(entry))
+	return not _removed.has(entry) and (not unlocks_enabled or _is_starter(entry) or _unlocked.has(entry))
 
 
 ## A new cloud unlocks 1–3 more objects, if any are left (plan 2026-12-12-object-unlocks).

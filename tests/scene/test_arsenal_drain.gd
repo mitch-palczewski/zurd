@@ -47,7 +47,7 @@ func test_a_latched_zurd_eats_the_shown_object_every_drain_time() -> void:
 	check(eaten[0][0] == first_shown, "the one shown on the pedestal")
 	check(eaten[0][1] == zurd, "and says which Zurd ate it")
 	check(not launcher.is_unlocked(first_shown), "it's out of the arsenal")
-	check(launcher.catalog.find_entry(first_shown).starter, "even though it was a starter")
+	check(launcher.get_starter_scenes().has(first_shown), "even though it was a starter")
 	check_equal(launcher.get_object_count(), 9, "nine left")
 	check(station.get_selected_scene() != first_shown, "the pedestal moves on to another")
 	var never_again := true

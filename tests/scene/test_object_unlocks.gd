@@ -1,6 +1,7 @@
 extends "res://tests/test_case.gd"
 
-## Object unlocks (plan 2026-12-12-object-unlocks): a run starts with the catalog's ten starters, and
+## Object unlocks (plan 2026-12-12-object-unlocks): a run starts with ten objects picked at random (plan
+## 2026-12-14-random-starters), and
 ## every cloud unlocks 1–3 more, shown on the unlock card while the game is frozen.
 
 const AREA := Vector3(0.0, 100.0, 300.0)
@@ -26,21 +27,58 @@ func after_each() -> void:
 	get_tree().paused = false
 
 
-func test_a_run_starts_with_the_starters_only() -> void:
+func test_a_run_starts_with_ten_random_objects() -> void:
+	var starters := launcher.get_starter_scenes()
+	check_equal(starters.size(), launcher.starter_count, "ten starters")
 	var unlocked := launcher.get_unlocked_entries()
 	check_equal(unlocked.size(), 10, "ten objects to start with")
-	check(unlocked.all(func(entry: ObjectCatalogEntry) -> bool: return entry.starter), "all of them starters")
+	check(unlocked.all(func(entry: ObjectCatalogEntry) -> bool: return starters.has(entry.scene)), "all of them the run's starters")
 	check_equal(launcher.get_object_count(), 10, "the station steps through those ten")
 	var only_starters := true
 	for i in 40:
-		var scene := launcher.get_object_scene(launcher.pick_random_index())
-		only_starters = only_starters and launcher.catalog.find_entry(scene).starter
+		only_starters = only_starters and starters.has(launcher.get_object_scene(launcher.pick_random_index()))
 	check(only_starters, "and random picks are only ever starters")
 	var stepped_ok := true
 	for i in 15:
 		station.step(1)
 		stepped_ok = stepped_ok and launcher.is_unlocked(station.get_selected_scene())
 	check(stepped_ok, "stepping only shows unlocked objects")
+
+
+func test_every_run_starts_with_a_different_ten() -> void:
+	# Plan 2026-12-14-random-starters: from the whole catalog. Two runs drawing the same ten by luck is
+	# about 1 in 8 billion; a few tries keep the check safe anyway.
+	var mine := _names(launcher.get_starter_scenes())
+	var different := false
+	for attempt in 5:
+		var other := LaunchObjectComponent.new()
+		other.catalog = launcher.catalog
+		different = _names(other.get_starter_scenes()) != mine
+		other.free()
+		if different:
+			break
+	check(different, "another run starts with a different ten")
+
+
+func test_with_random_starters_off_the_ticked_ten_start() -> void:
+	var fixed := LaunchObjectComponent.new()
+	fixed.catalog = launcher.catalog
+	fixed.random_starters = false
+	var ticked: Array[PackedScene] = []
+	for entry in launcher.catalog.get_usable_entries():
+		if entry.starter:
+			ticked.append(entry.scene)
+	check_equal(fixed.get_starter_scenes(), ticked, "the catalog's ticked starters, as before")
+	check_equal(fixed.get_unlocked_entries().size(), ticked.size(), "and only those are launchable")
+	fixed.free()
+
+
+func _names(scenes: Array[PackedScene]) -> Array[String]:
+	var names: Array[String] = []
+	for scene in scenes:
+		names.append(scene.resource_path)
+	names.sort()
+	return names
 
 
 func test_a_cloud_unlocks_one_to_three_new_objects() -> void:
@@ -51,7 +89,7 @@ func test_a_cloud_unlocks_one_to_three_new_objects() -> void:
 	check_equal(events.size(), 1, "and announce it")
 	var first: Array = events[0][0]
 	check(first.size() == 1 and launcher.is_unlocked(first[0]), "the one unlocked")
-	check(not launcher.catalog.find_entry(first[0]).starter, "a locked one, not a starter")
+	check(not launcher.get_starter_scenes().has(first[0]), "a locked one, not a starter")
 	launcher.unlock_weights = PackedFloat32Array([0.0, 0.0, 1.0])
 	launcher._on_cloud_formed(null)
 	check_equal(launcher.get_object_count(), 14, "[0, 0, 1] unlock three")
@@ -77,7 +115,8 @@ func test_with_everything_unlocked_a_cloud_unlocks_nothing() -> void:
 func test_the_pedestal_jumps_to_the_new_object_unless_locked() -> void:
 	launcher.unlock_weights = PackedFloat32Array([1.0, 0.0, 0.0])
 	launcher._on_cloud_formed(null)
-	var newest := launcher.get_unlocked_entries().filter(func(entry: ObjectCatalogEntry) -> bool: return not entry.starter)
+	var starters := launcher.get_starter_scenes()
+	var newest := launcher.get_unlocked_entries().filter(func(entry: ObjectCatalogEntry) -> bool: return not starters.has(entry.scene))
 	check_equal(station.get_selected_scene(), newest[0].scene, "the pedestal shows the new object")
 	check(station.preview == null or station.preview.get_shown_scene() == newest[0].scene, "on the pedestal itself")
 	station.toggle_lock()
