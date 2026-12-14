@@ -83,7 +83,7 @@ All parameters are exposed as exported values so they can be tuned.
 - The object count drops **only when eating finishes**.
 - **Combined objects are eaten one part per bite.** Each bite takes *Eat duration* and removes the most recently added part, so the object visibly shrinks back the way it grew. The Zurd keeps chewing while the object stays in its mouth, and the object is gone when its last part is eaten. The count drops by one per bite. This applies to loose combined objects too.
 - When an object (or a part) is eaten, the whole mass **blinks red** and a **scream of devastation sound** plays (placeholders).
-- If the eaten object was holding other objects to the mass, the dependents fall off (see 4.8).
+- If the eaten object was holding other objects to the mass, the dependents leave it: as their own mass if two or more, else loose (see 4.8).
 - A mass that is a cloud can no longer be eaten. Zurds may still try, but nothing happens.
 
 ### 4.6 Ship collision
@@ -107,8 +107,8 @@ All parameters are exposed as exported values so they can be tuned.
 ### 4.8 Structural dependents
 
 - Each fused object remembers which fused objects it was touching when it fused.
-- When an object is removed (eaten or knocked off), any objects no longer connected to the main body fall off as loose rigid bodies.
-- If the structure splits into two chunks, the larger chunk (by count) stays as the mass. The smaller chunk falls off as loose objects.
+- When an object is removed (eaten or knocked off), any objects no longer connected to the main body leave it (see below).
+- If the structure splits into two chunks, the larger chunk (by count) stays as the mass. Since 2026-12-13 (plan `2026-12-13-cut-branches-stay`), a smaller chunk of two or more objects stays together as its own mass, a *split-off*: it carries the old mass's velocity at its middle plus *Detach speed* away from it, keeps its objects' progress, doesn't lure Zurds, and can't merge with the mass it left for *Split merge delay* (1 s; halves still touching then merge). A smaller chunk of one object falls off as a loose object, as before.
 - A combined object that shrinks from a bite keeps everything it is attached to, even if a gap opens. Only removing it breaks its links.
 
 ### 4.9 Cloud look (material)

@@ -59,6 +59,9 @@ const CHEAT_CATALOG := "res://data/object_catalog.tres"
 ## Extra speed pushing an object that leaves a mass away from the mass's centre. 0 = only the mass's
 ## own velocity at that point.
 @export var detach_speed: float = 1.0
+## Seconds after a sculpture splits in two before the halves may merge again (plan
+## 2026-12-13-cut-branches-stay). Halves still touching then merge at once.
+@export var split_merge_delay: float = 1.0
 ## How close a fusing object must be to a fused object to count as touching it (structure links).
 @export var neighbor_margin: float = 0.25
 ## How far a fused object that grows must push into a neighbour before the neighbour breaks off.
@@ -97,6 +100,9 @@ var _launch_grace: Dictionary = {}
 var _mass_changes: Dictionary = {}
 var _time: float = 0.0
 var _detach_left: float = 0.0
+## Halves of a split that may not merge yet: [split-off mass, the mass it left, game time it may].
+## Untyped, because a mass may have been freed.
+var _split_pairs: Array = []
 
 
 func _ready() -> void:
@@ -131,6 +137,7 @@ func _refresh_masses() -> void:
 func _physics_process(delta: float) -> void:
 	_time += delta
 	_update_launch_grace()
+	_update_split_pairs()
 	_update_detaching(delta)
 	if _requests.is_empty():
 		return
@@ -353,7 +360,7 @@ func _process_merge(piece_a: Variant, piece_b: Variant) -> void:
 		return
 	var a: MassPiece = followed_a
 	var b: MassPiece = followed_b
-	if a.mass == b.mass:
+	if a.mass == b.mass or _is_split_pair(a.mass, b.mass):
 		return
 	if a.mass.get_part_count() >= b.mass.get_part_count():
 		_merge(a.mass, b.mass, a, b)
@@ -509,6 +516,8 @@ func _merge(keep: SculptureMass, absorb: SculptureMass, a: MassPiece, b: MassPie
 
 	var absorbed_count := absorb.get_part_count()
 	keep.has_launched_object = keep.has_launched_object or absorb.has_launched_object
+	# Only two split-offs together stay a split-off (plan 2026-12-13-cut-branches-stay).
+	keep.split_off = keep.split_off and absorb.split_off
 	for piece in absorb.pieces.duplicate():
 		keep.adopt_piece(piece)
 		# Reparenting takes the piece out of the tree, which drops it from the tracker.
@@ -764,12 +773,15 @@ func _spawn_loose(piece: MassPiece, xform: Transform3D, velocity: Vector3, spin:
 
 
 ## Cleans up [param mass] after pieces left it (Design Doc §4.8). Chunks that are no longer connected
-## to the largest one fall off, a one-object remnant becomes loose, and an empty mass is freed.
-## Returns the objects that became loose.
+## to the largest one leave it: a chunk of two or more objects as its own sculpture ([method _split_off],
+## plan 2026-12-13-cut-branches-stay), a single object as a loose one. A one-object remnant becomes
+## loose, and an empty mass is freed. Returns the objects that became loose.
 func _settle(mass: SculptureMass) -> Array[RigidBody3D]:
 	var loose: Array[RigidBody3D] = []
 	var chunks := mass.get_chunks()
 	for i in range(1, chunks.size()):
+		if chunks[i].size() >= 2 and _split_off(mass, chunks[i]):
+			continue
 		for piece in chunks[i]:
 			var body := _detach(piece)
 			if body:
@@ -785,6 +797,66 @@ func _settle(mass: SculptureMass) -> Array[RigidBody3D]:
 	else:
 		mass.refresh()
 	return loose
+
+
+## Moves [param group] (pieces of [param mass] no longer connected to its largest chunk) into a new
+## sculpture of their own, moving with [param mass]'s velocity at their middle plus
+## [member detach_speed] away from its centre. It doesn't lure Zurds (a split isn't a stage reached), and
+## the two may not merge for [member split_merge_delay]. False if no mass could be made.
+func _split_off(mass: SculptureMass, group: Array) -> bool:
+	var middle := Vector3.ZERO
+	for piece: MassPiece in group:
+		middle += piece.get_center()
+	middle /= group.size()
+	var velocity := mass.get_point_velocity(middle)
+	var away := middle - mass.get_global_center_of_mass()
+	if away.length_squared() > 0.0001:
+		velocity += away.normalized() * detach_speed
+	var split := _create_mass(middle)
+	if split == null:
+		return false
+	split.split_off = true
+	for piece: MassPiece in group:
+		split.adopt_piece(piece)
+		# Reparenting takes the piece out of the tree, which drops it from the tracker.
+		ObjectTracker.register_object(piece)
+		if piece.has_meta(LaunchObjectComponent.LAUNCHED_META):
+			split.has_launched_object = true
+	split.linear_velocity = velocity
+	split.angular_velocity = mass.angular_velocity
+	split.refresh()
+	_split_pairs.append([split, mass, _time + split_merge_delay])
+	EventBus.mass_split.emit(mass, split)
+	return true
+
+
+## True while [param a] and [param b] are the two halves of a split that may not merge yet.
+func _is_split_pair(a: SculptureMass, b: SculptureMass) -> bool:
+	for pair: Array in _split_pairs:
+		if (pair[0] == a and pair[1] == b) or (pair[0] == b and pair[1] == a):
+			return true
+	return false
+
+
+## Ends the halves' wait once [member split_merge_delay] is up. Contacts are only reported when they
+## begin, so halves still touching then merge now.
+func _update_split_pairs() -> void:
+	for i in range(_split_pairs.size() - 1, -1, -1):
+		var pair: Array = _split_pairs[i]
+		if not _is_live_mass(pair[0]) or not _is_live_mass(pair[1]):
+			_split_pairs.remove_at(i)
+			continue
+		if _time < float(pair[2]):
+			continue
+		_split_pairs.remove_at(i)
+		var split: SculptureMass = pair[0]
+		var other: SculptureMass = pair[1]
+		if split.is_cloud or other.is_cloud or not split.get_colliding_bodies().has(other):
+			continue
+		var mine := split.get_closest_piece(other.get_global_center_of_mass())
+		var theirs := other.get_closest_piece(mine.get_center()) if mine else null
+		if mine and theirs:
+			_requests.append(_process_merge.bind(mine, theirs))
 
 
 # ==============================================================================

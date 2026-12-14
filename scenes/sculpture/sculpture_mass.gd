@@ -26,6 +26,10 @@ var is_cloud: bool = false
 ## stays true even if those objects are eaten later. The HUD marks only these masses
 ## (plan 2026-11-26-compass-cloud-marker-and-bank).
 var has_launched_object: bool = false
+## True for a sculpture split off another when a cut left it on its own (plan
+## 2026-12-13-cut-branches-stay). It doesn't lure Zurds. Merged with a sculpture that isn't one, it
+## stops being one.
+var split_off: bool = false
 
 var _material: ShaderMaterial
 ## This mass's copy of [member cloud_material]; null until it becomes a cloud.

@@ -1156,8 +1156,9 @@ func _stage_value(values: PackedFloat32Array, fallback: float) -> float:
 ## True while [param mass] lures a pack: a sculpture, not a cloud, at least [method get_lure_start] of the
 ## way to one.
 func is_luring(mass: SculptureMass) -> bool:
+	# A sculpture split off another doesn't lure (plan 2026-12-13-cut-branches-stay).
 	return (is_instance_valid(mass) and not mass.is_queued_for_deletion() and not mass.is_cloud
-			and mass.cloud_progress >= get_lure_start())
+			and not mass.split_off and mass.cloud_progress >= get_lure_start())
 
 
 ## Heads a lured [param pack] for a spot [member lure_standoff] short of its sculpture, at the sculpture's

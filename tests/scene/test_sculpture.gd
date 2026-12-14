@@ -10,6 +10,15 @@ const AREA := Vector3(0.0, 100.0, 300.0)
 const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
 const OTHER := "res://scenes/objects/rigid/GEO_Stock_06_rigid.tscn"
 const THIRD := "res://scenes/objects/rigid/GEO_Stock_05_rigid.tscn"
+## Six different objects, so none combines with another.
+const CHAIN: Array[String] = [
+	"res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn",
+	"res://scenes/objects/rigid/GEO_Stock_06_rigid.tscn",
+	"res://scenes/objects/rigid/GEO_Stock_05_rigid.tscn",
+	"res://scenes/objects/rigid/BT_02_rigid.tscn",
+	"res://scenes/objects/rigid/BT_07_rigid.tscn",
+	"res://scenes/objects/rigid/Bull_01_rigid.tscn",
+]
 ## Far enough apart that a fused slab can grow without reaching its neighbour.
 const CLEAR_GAP := 6.0
 
@@ -322,6 +331,92 @@ func test_real_collisions_fuse_objects() -> void:
 	spawn_object(OTHER, AREA + Vector3(5.0, 0.0, 0.0), 1.0, Vector3(-4.0, 0.0, 0.0))
 	var met := await wait_until(func() -> bool: return fused.size() >= 2, 5.0)
 	check(met, "two objects flown into each other fuse on contact")
+
+
+# Cut branches (plan 2026-12-13-cut-branches-stay) -------------------------------------------------
+
+func test_eating_a_bridge_splits_the_sculpture_and_the_cut_branch_stays_together() -> void:
+	var splits := watch(EventBus.mass_split)
+	var mass := await _make_chain(6)
+	var branch: Array = [mass.pieces[0], mass.pieces[1]]
+	EventBus.eat_requested.emit(null, mass.pieces[2])
+	await wait_physics(3)
+	if not check_equal(splits.size(), 1, "eating the middle object splits the sculpture"):
+		return
+	var split: SculptureMass = splits[0][1]
+	check(splits[0][0] == mass, "off the sculpture it was cut from")
+	check_equal(mass.pieces.size(), 3, "the bigger side stays the sculpture")
+	check(split.pieces.size() == 2 and branch.all(func(p: MassPiece) -> bool: return split.pieces.has(p)),
+			"the cut branch stays together as its own sculpture")
+	check(_tracked_bodies(CHAIN[0]).is_empty() and _tracked_bodies(CHAIN[1]).is_empty(), "none of its objects comes loose")
+	check(split.split_off, "marked as a split-off")
+	var away := split.get_global_center_of_mass() - mass.get_global_center_of_mass()
+	check(split.linear_velocity.dot(away) > 0.0, "pushed away from the sculpture it left")
+
+
+func test_a_cut_off_single_object_comes_loose() -> void:
+	var splits := watch(EventBus.mass_split)
+	var mass := await _make_chain(4)
+	EventBus.eat_requested.emit(null, mass.pieces[1])
+	await wait_physics(3)
+	check(splits.is_empty(), "a single cut-off object doesn't make a sculpture")
+	check_equal(_tracked_bodies(CHAIN[0]).size(), 1, "it comes loose")
+	check_equal(mass.pieces.size(), 2, "and the rest stays")
+
+
+func test_the_halves_wait_before_merging_and_a_split_off_doesnt_lure() -> void:
+	manager.split_merge_delay = 0.5
+	var splits := watch(EventBus.mass_split)
+	var first := spawn_object(CHAIN[0], AREA)
+	first.set_meta(LaunchObjectComponent.LAUNCHED_META, true)
+	var mass := await _make_chain(6, first)
+	EventBus.eat_requested.emit(null, mass.pieces[2])
+	await wait_physics(3)
+	if not check_equal(splits.size(), 1, "set-up: split"):
+		return
+	var split: SculptureMass = splits[0][1]
+	check(split.has_launched_object, "a split-off holding a launched object keeps the HUD's marker")
+	var director := get_zurd_director(world)
+	split.cloud_progress = 0.95
+	mass.cloud_progress = 0.95
+	check(not director.is_luring(split), "a split-off doesn't lure, however far along")
+	check(director.is_luring(mass), "set-up: the sculpture it left does")
+	_touch_masses(split, mass)
+	await wait_physics(2)
+	check(is_instance_valid(split) and not split.is_queued_for_deletion() and split.pieces.size() == 2,
+			"touching within split_merge_delay, the halves don't merge")
+	await wait_seconds(manager.split_merge_delay + 0.1)
+	_touch_masses(split, mass)
+	await wait_physics(2)
+	check(not is_instance_valid(split) or split.is_queued_for_deletion(), "after it, they merge again")
+	check(is_instance_valid(mass) and mass.pieces.size() == 5, "into one sculpture")
+	check(not mass.split_off, "which isn't a split-off")
+
+
+## A sculpture of [param count] different objects in a row, 12 m apart along X, each fused onto the
+## one before it, so each links only to its neighbours in the row: cutting one splits the row. Starts
+## from [param first] when given.
+func _make_chain(count: int, first: RigidBody3D = null) -> SculptureMass:
+	var a := first if first else spawn_object(CHAIN[0], AREA)
+	var b := spawn_object(CHAIN[1], AREA + Vector3(12.0, 0.0, 0.0))
+	_hit(a, b)
+	await wait_physics(2)
+	var mass: SculptureMass = fused[-1][0]
+	for i in range(2, count):
+		var loose := spawn_object(CHAIN[i], AREA + Vector3(12.0 * i, 0.0, 0.0))
+		_touch(loose, mass, mass.pieces[-1])
+		_hit(loose, mass)
+		await wait_physics(2)
+	for piece in mass.pieces:
+		piece.unlink_all()
+	for i in range(1, mass.pieces.size()):
+		mass.pieces[i].link(mass.pieces[i - 1])
+	return mass
+
+
+## Emits the contact physics reports when sculptures [param a] and [param b] touch.
+func _touch_masses(a: SculptureMass, b: SculptureMass) -> void:
+	a.body_shape_entered.emit(b.get_rid(), b, _shape_index(b, b.pieces[0]), _shape_index(a, a.pieces[0]))
 
 
 ## Emits [param body]'s contact signal [param times] times (default: the hit count), as physics does

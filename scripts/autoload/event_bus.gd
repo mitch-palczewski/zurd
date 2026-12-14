@@ -62,6 +62,12 @@ signal object_fused(mass: SculptureMass, piece: MassPiece)
 @warning_ignore("unused_signal")
 signal masses_merged(mass: SculptureMass, absorbed_count: int)
 
+## Fired when a cut leaves part of a sculpture on its own and that part becomes its own sculpture
+## (plan 2026-12-13-cut-branches-stay).[br]
+## [param from]: the sculpture it left. [param split_off]: the new sculpture.
+@warning_ignore("unused_signal")
+signal mass_split(from: SculptureMass, split_off: SculptureMass)
+
 
 ## Fired when the ship, or a fused object that grew, breaks objects off a mass.[br]
 ## [param objects]: the new loose bodies: the objects that were hit or grown into, plus any that fell off
