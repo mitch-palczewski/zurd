@@ -309,6 +309,9 @@ func _update_consuming(delta: float) -> void:
 		var t: float = entry.age / maxf(consume_time, 0.01)
 		if t >= 1.0 or not is_instance_valid(node):
 			if is_instance_valid(node):
+				# Its overlay comes off first, so the copy never holds the last reference to it: a
+				# material freed while its mesh is being freed trips the renderer ("material is null").
+				_set_overlay(node, null)
 				node.queue_free()
 			_consuming.erase(entry)
 			continue
