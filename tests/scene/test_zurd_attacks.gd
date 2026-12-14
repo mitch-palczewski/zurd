@@ -308,7 +308,7 @@ func test_latched_zurds_have_spots_on_every_edge_and_corner() -> void:
 	await _setup()
 	var zurd := _hostile_zurd(Vector3(300.0, 0.0, 0.0))
 	await wait_physics(1)
-	check(director.threat.ship_attacker_caps[ZurdThreat.MAX_LEVEL] >= 9, "the top cap leaves room for the middle and eight around it")
+	check(director.threat.latcher_caps[ZurdThreat.MAX_LEVEL] <= 1 + Zurd.LATCH_EDGE_SPOTS, "no more latch on at once than there are spots: the middle and eight around it")
 	var camera := ship.camera
 	var size := camera.get_viewport().get_visible_rect().size
 	var seen: Array[Vector2] = []
@@ -430,7 +430,7 @@ func test_level_3_unlocks_charges_and_level_4_latching() -> void:
 	var charged := await wait_until(func() -> bool: return zurd.is_charging(), 5.0)
 	check(charged, "at level 3 it charges the ship")
 	check(not zurd.is_attacking_ship() and not zurd.is_latched(), "but doesn't latch on, even with latch_chance 1")
-	check_equal(director.threat.get_ship_attacker_cap(), 2, "and at most 2 attack the ship at once")
+	check_equal(director.threat.get_ship_attacker_cap(), 1, "and only one attacks the ship at once (plan 2026-12-14-difficulty-floor)")
 	_set_threat(4)
 	var other := _hostile_zurd(Vector3(-60.0, 0.0, -60.0), 1.0)
 	var latching := await wait_until(func() -> bool: return other.is_attacking_ship() or other.is_latched(), 5.0)
@@ -629,3 +629,19 @@ func _setup() -> void:
 ## True when [param at] (a point on screen, 0 to 1 across) is on the view's border.
 func _on_border(at: Vector2) -> bool:
 	return absf(at.x) < 0.03 or absf(at.x - 1.0) < 0.03 or absf(at.y) < 0.03 or absf(at.y - 1.0) < 0.03
+
+
+func test_at_level_4_only_one_zurd_latches_on() -> void:
+	# Plan 2026-12-14-difficulty-floor.
+	await _setup()
+	_set_threat(4)
+	ship.stamina.recover_rate = 1000.0
+	var zurds: Array[Zurd] = [_hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0), _hostile_zurd(Vector3(-40.0, 0.0, -40.0), 1.0)]
+	var most := 0
+	var latched := false
+	for frame in 480:
+		await wait_physics(1)
+		most = maxi(most, director.get_latcher_count())
+		latched = latched or zurds.any(func(z: Zurd) -> bool: return z.is_latched())
+	check(latched, "set-up: one latched on")
+	check_equal(most, 1, "but never more than one at once")

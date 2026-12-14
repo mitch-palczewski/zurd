@@ -371,3 +371,26 @@ func _raise_level() -> void:
 	director.start_threat()
 	director.threat.quiet_time = 1000.0
 	director.threat.add(director.threat.level_scores[1])
+
+
+func test_the_wanted_level_has_a_floor_that_rises_with_the_clouds_made() -> void:
+	# Plan 2026-12-14-difficulty-floor.
+	director.start_threat()
+	director.blast_calm_time = 0.5
+	var floors := []
+	for clouds in [0, 1, 2, 4, 6]:
+		director.clouds_made = clouds
+		floors.append(director.get_threat_floor())
+	check(floors == [0, 0, 1, 2, 3], "the floor rises with the clouds made: %s" % [floors])
+	director.clouds_made = 3
+	director._on_cloud_formed(null)
+	check_equal(director.get_threat_level(), 0, "a cloud's blast still drops the level to 0")
+	await wait_physics(2)
+	check_equal(director.get_threat_level(), 0, "for the calm after it")
+	await wait_seconds(director.blast_calm_time + 0.3)
+	check_equal(director.get_threat_level(), 2, "then the floor comes back")
+	director.threat.quiet_time = 0.0
+	director.threat.decay_rate = 1000.0
+	director.threat.drop_hold = 0.0
+	await wait_seconds(0.5)
+	check_equal(director.get_threat_level(), 2, "and the level never drains below it")

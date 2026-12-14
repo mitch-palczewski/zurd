@@ -101,6 +101,13 @@ class GrazerPack:
 ## Seconds between picking a new height to drift to (min, max).
 @export var pack_height_interval: Vector2 = Vector2(8.0, 20.0)
 
+@export_group("Danger Floor")
+## The wanted level never drains below a floor that rises with the clouds made (plan
+## 2026-12-14-difficulty-floor): the floor is how many of these cloud counts [member clouds_made] has
+## reached, so 2 clouds keep it at 1, 4 at 2 and 6 at 3. A cloud's blast still drops the level to 0 for
+## the calm after it; the floor comes back once the calm ends. Empty keeps no floor.
+@export var threat_floor_clouds: PackedInt32Array = [2, 4, 6]
+
 @export_group("Sculpture Lure")
 ## A sculpture far enough to a cloud (its cloud progress, [method get_lure_start]) lures the nearest free
 ## Grazer pack, however far: the neighbour pack and packs already lured stay put (plan
@@ -531,8 +538,18 @@ func start_threat() -> void:
 	threat = ZurdThreat.new()
 	if difficulty:
 		threat.apply_difficulty(difficulty)
+	threat.floor_level = get_threat_floor()
 	_wave_left = pursuit_first_wave_delay
 	EventBus.zurd_stunned.connect(_on_zurd_stunned)
+
+
+## The lowest level the wanted level drains to for the clouds made ([member threat_floor_clouds]).
+func get_threat_floor() -> int:
+	var reached := 0
+	for clouds in threat_floor_clouds:
+		if clouds_made >= clouds:
+			reached += 1
+	return mini(reached, ZurdThreat.MAX_LEVEL)
 
 
 func get_threat_level() -> int:
@@ -980,9 +997,19 @@ func may_attack_ship() -> bool:
 	return threat != null and threat.can_charge() and not is_ship_lost() and get_ship_attacker_count() < threat.get_ship_attacker_cap()
 
 
-## True once the wanted level has unlocked latching onto the ship (4).
+## True once the wanted level has unlocked latching onto the ship (4) and fewer than its cap
+## ([method ZurdThreat.get_latcher_cap]) are latched on or flying at the ship to latch.
 func may_latch() -> bool:
-	return threat != null and threat.can_latch()
+	return threat != null and threat.can_latch() and get_latcher_count() < threat.get_latcher_cap()
+
+
+## Zurds latched onto the ship or flying at it to latch.
+func get_latcher_count() -> int:
+	var count := 0
+	for zurd in get_zurds():
+		if zurd.is_attacking_ship() or zurd.is_latched():
+			count += 1
+	return count
 
 
 ## A launch is stolen (plan 2026-11-28-tougher-zurds-variants, Blend 1) once the wanted level has
@@ -1007,6 +1034,8 @@ func _try_steal(obj: RigidBody3D, ship: Node3D) -> void:
 ## A new cloud: its blast knocks the Zurds near the ship away ([method cloud_blast]).
 func _on_cloud_formed(_mass: SculptureMass) -> void:
 	clouds_made += 1
+	if threat:
+		threat.floor_level = get_threat_floor()
 	cloud_blast()
 
 

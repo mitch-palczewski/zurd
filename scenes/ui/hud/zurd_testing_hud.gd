@@ -48,9 +48,10 @@ func _process(_delta: float) -> void:
 
 	var lines := PackedStringArray([
 		"ZURDS (testing)   difficulty %s" % (_director.difficulty.level_name if _director.difficulty else "Normal"),
-		"threat  %s %d/%d   score %d   pursuit %d/%d" % [
+		"threat  %s %d/%d   floor %d   score %d   pursuit %d/%d" % [
 			_bar(_director.get_threat_level() / float(ZurdThreat.MAX_LEVEL)),
-			_director.get_threat_level(), ZurdThreat.MAX_LEVEL, roundi(_director.get_threat_score()),
+			_director.get_threat_level(), ZurdThreat.MAX_LEVEL, _director.get_threat_floor(),
+			roundi(_director.get_threat_score()),
 			_director.get_pursuit_zurds().size(), _director.get_pursuit_cap()],
 		_stamina_line(ship as PlayerShip),
 		_arsenal_line(ship as PlayerShip),

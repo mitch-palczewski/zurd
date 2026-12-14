@@ -19,8 +19,12 @@ var pursuit_caps: Array[int] = [0, 0, 0, 1, 2, 3]
 var wave_intervals: Array[float] = [0.0, 30.0, 25.0, 21.0, 18.0, 16.0]
 ## Pursuit Zurds per wave at each level.
 var wave_sizes: Array[int] = [0, 0, 0, 1, 1, 1]
-## The most Zurds attacking the ship at once at each level (none until charges are unlocked).
-var ship_attacker_caps: Array[int] = [0, 0, 0, 2, 5, 9]
+## The most Zurds attacking the ship at once at each level (none until charges are unlocked). Gentler
+## steps since plan 2026-12-14-difficulty-floor (was 0, 0, 0, 2, 5, 9).
+var ship_attacker_caps: Array[int] = [0, 0, 0, 1, 3, 6]
+## The most Zurds latched onto the ship, or flying at it to latch, at once at each level (plan
+## 2026-12-14-difficulty-floor): one at the level that unlocks latching, a crowd only at the top.
+var latcher_caps: Array[int] = [0, 0, 0, 0, 1, 9]
 
 ## The lowest level each Hostile behaviour is unlocked at.
 var steal_level: int = 2
@@ -51,6 +55,9 @@ var extra_pursuit: int = 0
 
 var score: float = 0.0
 var level: int = 0
+## The lowest level the score drains to (plan 2026-12-14-difficulty-floor): the director raises it with
+## the clouds made. A reset (a cloud's blast) still goes to 0; the next update brings it back up.
+var floor_level: int = 0
 
 var _quiet: float = 0.0
 var _below: float = 0.0
@@ -78,9 +85,16 @@ func reset() -> void:
 ## down once it has been below the level for [member drop_hold].
 func update(delta: float) -> void:
 	_quiet += delta
+	var lowest := get_floor_score()
 	if _quiet >= quiet_time:
-		score = maxf(score - decay_rate * delta, 0.0)
+		score = maxf(score - decay_rate * delta, lowest)
+	if score < lowest:
+		score = lowest
 	var reached := get_level_for(score)
+	if reached > level:
+		level = reached
+		_below = 0.0
+		return
 	if reached >= level:
 		_below = 0.0
 		return
@@ -88,6 +102,12 @@ func update(delta: float) -> void:
 	if _below >= drop_hold:
 		level = reached
 		_below = 0.0
+
+
+## The score of [member floor_level]: the score never drains below it. The difficulty's top level
+## ([member max_level]) still caps the level it reaches.
+func get_floor_score() -> float:
+	return level_scores[clampi(floor_level, 0, MAX_LEVEL)]
 
 
 ## The level [param value] of score reaches.
@@ -117,6 +137,10 @@ func can_latch() -> bool:
 
 func get_ship_attacker_cap() -> int:
 	return ship_attacker_caps[level]
+
+
+func get_latcher_cap() -> int:
+	return latcher_caps[level]
 
 
 func get_pursuit_cap() -> int:

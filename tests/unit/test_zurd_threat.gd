@@ -80,3 +80,34 @@ func test_launches_swats_and_dispatches_raise_the_level() -> void:
 	var threat := ZurdThreat.new()
 	check(threat.launch_score > 0.0 and threat.stun_score > 0.0, "launches seen and stuns raise the score")
 	check(threat.dispatch_score > 0.0 and threat.dispatch_score < threat.stun_score, "a dispatch raises it slightly, less than a stun")
+
+
+func test_the_score_never_drains_below_the_floor() -> void:
+	# Plan 2026-12-14-difficulty-floor.
+	var threat := ZurdThreat.new()
+	threat.floor_level = 2
+	threat.add(threat.level_scores[4])
+	threat.quiet_time = 0.0
+	for i in 200:
+		threat.update(1.0)
+	check_equal(threat.level, 2, "it drains down to the floor")
+	check_equal(threat.score, threat.level_scores[2], "and the score stops at the floor's")
+	threat.reset()
+	check_equal(threat.level, 0, "a reset (a cloud's blast) still drops it to 0")
+	threat.update(0.1)
+	check_equal(threat.level, 2, "and the next update brings it back up to the floor")
+	threat.max_level = 1
+	threat.reset()
+	threat.update(0.1)
+	check_equal(threat.level, 1, "the difficulty's top level still caps it")
+
+
+func test_one_latcher_at_the_latch_level_a_crowd_only_at_the_top() -> void:
+	# Plan 2026-12-14-difficulty-floor.
+	var threat := ZurdThreat.new()
+	for level in range(0, ZurdThreat.MAX_LEVEL + 1):
+		threat.reset()
+		threat.add(threat.level_scores[level])
+		check_equal(threat.get_latcher_cap() > 0, threat.can_latch(), "level %d: latchers only once latching is unlocked" % level)
+	check_equal(threat.latcher_caps[threat.latch_level], 1, "one at the level that unlocks latching")
+	check(threat.latcher_caps[ZurdThreat.MAX_LEVEL] > 1, "more at the top")
