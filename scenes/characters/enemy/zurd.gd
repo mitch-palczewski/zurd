@@ -80,8 +80,9 @@ const CRUISE_GROUND_CHECK := 0.5
 ## when it loses sight of the ship. Then it waits its cooldown. Without it a Zurd slower than the ship
 ## could chase it across the map (plan 2026-12-01-pre-merge-prune).
 @export var ship_attack_give_up_time: float = 8.0
-## Once latching is unlocked, the chance an attack is a latch rather than a charge.
-@export_range(0.0, 1.0) var latch_chance: float = 0.5
+## Once latching is unlocked, the chance an attack is a latch rather than a charge (0.5 until plan
+## 2026-12-14-more-latches).
+@export_range(0.0, 1.0) var latch_chance: float = 0.65
 ## It latches on once it's this close to the ship (plus its own body radius).
 @export var latch_distance: float = 15.0
 ## Launch stamina it adds to the ship's meter per second while latched, at Threat 5 (scaled by the
@@ -103,8 +104,9 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var latch_edge_peek: float = 0.2
 ## Seconds after it lets go before the ship, launches and swats hit it again.
 @export var unlatch_pass_time: float = 0.75
-## Seconds after it lets go (or is knocked off) before it may go for the ship again.
-@export var latch_cooldown: float = 12.0
+## Seconds after it lets go (or is knocked off) before it may go for the ship again (12 until plan
+## 2026-12-14-more-latches).
+@export var latch_cooldown: float = 9.0
 ## Seconds between its bumps while latched.
 @export var bump_interval: float = 1.5
 ## A bump at Threat 5 (scaled by the Threat factor), while latched (Blend 1) or charging (Blend 3): a
@@ -297,6 +299,10 @@ var _latch_saved_layer: int = 0
 var _unlatch_pass_left: float = -1.0
 var _bump_left: float = 0.0
 var _ship_roll_left: float = 0.0
+## Seconds left of skipping food for the ship ([member ZurdRole.ship_over_food_chance]), and until the
+## next roll for it.
+var _skip_food_left: float = 0.0
+var _skip_roll_left: float = 0.0
 var _ship_attack_wait: float = 0.0
 ## Seconds it has been going for the ship, to latch on or charge.
 var _attack_time: float = 0.0
@@ -496,6 +502,7 @@ func _physics_process(delta: float) -> void:
 		_process_latched(delta)
 		return
 
+	_update_food_skip(delta)
 	_look_timer -= delta
 	if _look_timer <= 0.0 or not ObjectTracker.is_trackable(_target):
 		_look_timer = sight_component.look_interval
@@ -1079,6 +1086,35 @@ func calm_down() -> void:
 	set_hostile(false)
 
 
+## Once latching is unlocked, a Zurd whose role has a [member ZurdRole.ship_over_food_chance] rolls it
+## every [member ship_attack_roll_interval] (plan 2026-12-14-more-latches). A win skips food for that
+## long and rolls a ship attack at once; an attack it starts keeps food skipped until it ends. Never
+## mid-bite, and only while the ship is in sight and the director allows another attacker.
+func _update_food_skip(delta: float) -> void:
+	_skip_food_left = maxf(_skip_food_left - delta, 0.0)
+	if _skip_food_left > 0.0 and (_ship_attack or _charging):
+		_skip_food_left = maxf(_skip_food_left, delta + 0.001)
+		return
+	_skip_roll_left -= delta
+	if _skip_roll_left > 0.0:
+		return
+	_skip_roll_left = ship_attack_roll_interval
+	if _may_skip_food() and randf() < role.ship_over_food_chance:
+		_skip_food_left = ship_attack_roll_interval
+		_ship_roll_left = 0.0
+
+
+func _may_skip_food() -> bool:
+	if not is_hostile or role == null or role.ship_over_food_chance <= 0.0:
+		return false
+	if director == null or director.threat == null or not director.threat.can_latch() or not director.may_attack_ship():
+		return false
+	if mouth_component.is_eating() or ObjectTracker.is_trackable(_caught) or _stealing:
+		return false
+	var ship := _get_ship()
+	return ship != null and can_see(ship.global_position)
+
+
 ## The target to go after now, claimed so no other Zurd goes after it too. An object thrown to it
 ## comes first. Hostile, the nearest object it sees, loose or in a sculpture; calm, the nearest loose
 ## object it sees that has been loose a while.
@@ -1086,6 +1122,11 @@ func _choose_target() -> Node3D:
 	if ObjectTracker.is_trackable(_caught):
 		return _caught
 	_caught = null
+	# Skipping food for the ship (plan 2026-12-14-more-latches): nothing to eat, so it may attack.
+	if _skip_food_left > 0.0:
+		if director:
+			director.release(self)
+		return null
 	# Each new meal rolls whether it goes for a large object first, kept until that target is gone.
 	if not ObjectTracker.is_trackable(_target):
 		_prefers_large = randf() < large_first_chance

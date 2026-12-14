@@ -35,6 +35,10 @@ enum Home {
 ## Its hunting speed at Threat 5, as a multiple of its own; it rises with the Threat Level from ×1 at
 ## Threat 0 (plan 2026-11-28-tougher-zurds-variants, Blend 1).
 @export var full_threat_hunt_boost: float = 1.5
+## Once latching is unlocked (wanted level 4), the chance each look for food skips it, so it may go for
+## the ship instead (plan 2026-12-14-more-latches): a latch can come mid-build, not only once the area
+## is eaten clean. 0 keeps food always first.
+@export_range(0.0, 1.0) var ship_over_food_chance: float = 0.0
 
 @export_group("Shadow")
 ## How far from the ship its spot is (min, max): the boldest nearest.

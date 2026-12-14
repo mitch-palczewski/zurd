@@ -13,3 +13,4 @@ ship_distance = Vector2(150, 300)
 ship_height = Vector2(-5, 15)
 view_arc = 50.0
 boldness = Vector2(0.3, 1)
+ship_over_food_chance = 0.25

@@ -6,6 +6,8 @@ extends "res://tests/test_case.gd"
 ## charges from 3, latching from 4 (one shared cap by level), and faster hunting, bites and shorter
 ## stuns toward 5. The world has no terrain; the ship hovers at a height of 100 m.
 
+const OVER_FOOD := "res://scenes/objects/rigid/GEO_Stock_06_rigid.tscn"
+
 var world: Node3D
 var director: ZurdDirector
 var ship: PlayerShip
@@ -647,3 +649,34 @@ func test_at_level_4_only_one_zurd_latches_on() -> void:
 		latched = latched or zurds.any(func(z: Zurd) -> bool: return z.is_latched())
 	check(latched, "set-up: one latched on")
 	check_equal(most, 1, "but never more than one at once")
+
+
+func test_from_level_4_a_shadow_may_pick_the_ship_over_food() -> void:
+	# Plan 2026-12-14-more-latches: a role's ship_over_food_chance lets it skip food it sees.
+	await _setup()
+	_set_threat(4)
+	ship.stamina.recover_rate = 1000.0
+	ship.get_node(^"Stations/ArsenalDrain").process_mode = Node.PROCESS_MODE_DISABLED
+	var food: Array = [spawn_object(OVER_FOOD, ship.global_position + Vector3(60.0, 0.0, -100.0))]
+	var role := director.shadow_role.duplicate() as ZurdRole
+	role.ship_over_food_chance = 1.0
+	var zurd := director.spawn_zurd(ship.global_position + Vector3(60.0, 0.0, -60.0), role)
+	zurd.ship_attack_chance = 1.0
+	zurd.set_hostile(true)
+	var went := await wait_until(func() -> bool: return is_instance_valid(food[0]) and ObjectTracker.is_trackable(food[0]) and (zurd.is_attacking_ship() or zurd.is_latched() or zurd.is_charging()), 6.0)
+	check(went, "with food in sight, it goes for the ship while the food is still there")
+
+
+func test_below_level_4_and_for_a_grazer_food_comes_first() -> void:
+	# Plan 2026-12-14-more-latches.
+	await _setup()
+	_set_threat(3)
+	var role := director.shadow_role.duplicate() as ZurdRole
+	role.ship_over_food_chance = 1.0
+	var shadow := director.spawn_zurd(ship.global_position + Vector3(60.0, 0.0, -60.0), role)
+	shadow.ship_attack_chance = 1.0
+	shadow.set_hostile(true)
+	var food: Array = [spawn_object(OVER_FOOD, shadow.global_position + Vector3(0.0, 0.0, -40.0))]
+	var attacked := await wait_until(func() -> bool: return is_instance_valid(food[0]) and ObjectTracker.is_trackable(food[0]) and (shadow.is_attacking_ship() or shadow.is_charging()), 4.0)
+	check(not attacked, "at level 3 a Shadow with food in sight doesn't attack the ship while the food lasts")
+	check_equal(director.grazer_role.ship_over_food_chance, 0.0, "and a Grazer never skips food")
