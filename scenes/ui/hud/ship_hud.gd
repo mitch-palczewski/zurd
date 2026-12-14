@@ -66,7 +66,11 @@ extends CanvasLayer
 @export_group("Exhaustion")
 ## While the ship is exhausted, a red vignette pulses with the dashboard's lockout pulse (plan
 ## 2026-12-13-tuning-batch): this opaque at the corners at the pulse's peak, clear in the middle.
-@export_range(0.0, 1.0) var exhausted_screen_alpha: float = 0.25
+@export_range(0.0, 1.0) var exhausted_screen_alpha: float = 0.4
+## Where the red starts and where it's full, as a share of the way from the middle to a corner
+## (0.35 and 1.0 until 2026-12-14; lower creeps further into the view).
+@export_range(0.0, 1.0) var exhausted_screen_inner: float = 0.2
+@export_range(0.0, 1.5) var exhausted_screen_outer: float = 0.85
 
 const EXHAUST_VIGNETTE := preload("res://assets/shaders/exhaust_vignette.gdshader")
 
@@ -88,6 +92,8 @@ func _ready() -> void:
 	# First, so the pips and markers draw over it.
 	_vignette_material = ShaderMaterial.new()
 	_vignette_material.shader = EXHAUST_VIGNETTE
+	_vignette_material.set_shader_parameter(&"inner", exhausted_screen_inner)
+	_vignette_material.set_shader_parameter(&"outer", exhausted_screen_outer)
 	_vignette = ColorRect.new()
 	_vignette.name = "ExhaustVignette"
 	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
