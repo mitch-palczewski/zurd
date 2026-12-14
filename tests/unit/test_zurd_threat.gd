@@ -111,3 +111,12 @@ func test_one_latcher_at_the_latch_level_a_crowd_only_at_the_top() -> void:
 		check_equal(threat.get_latcher_cap() > 0, threat.can_latch(), "level %d: latchers only once latching is unlocked" % level)
 	check_equal(threat.latcher_caps[threat.latch_level], 1, "one at the level that unlocks latching")
 	check(threat.latcher_caps[ZurdThreat.MAX_LEVEL] > 1, "more at the top")
+
+
+func test_the_score_lingers_through_a_pause_to_aim() -> void:
+	# Plan 2026-12-14-scent: a 12 s pause to line up the next shot doesn't drain the score.
+	var threat := ZurdThreat.new()
+	threat.add(10.0)
+	for i in 120:
+		threat.update(0.1)
+	check_equal(threat.score, 10.0, "12 s without a launch keeps every point")

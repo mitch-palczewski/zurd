@@ -32,17 +32,22 @@ var charge_level: int = 3
 var latch_level: int = 4
 
 var max_score: float = 150.0
-## Added when a Zurd sees the ship launch (once per launch).
-var launch_score: float = 1.5
+## Added when a Zurd sees the ship launch (once per launch). 1.5 until plan 2026-12-14-scent, which
+## also counts joins: launches fired close together fuse, so most launches count twice.
+var launch_score: float = 1.0
+## Added each time one of the players' objects joins a sculpture (plan 2026-12-14-scent): building
+## always smells, seen or not.
+var join_score: float = 1.0
 ## Added when a swat or the ship ramming stuns a Zurd.
 var stun_score: float = 5.0
 ## Added when a swat dispatches a Zurd (plan 2026-12-05-dispatch-and-respawn): a little, so fighting
 ## back isn't punished much.
 var dispatch_score: float = 3.0
-## Seconds without provocation before the score starts to fall.
-var quiet_time: float = 10.0
-## How fast the score falls once it does, per second.
-var decay_rate: float = 2.0
+## Seconds without provocation before the score starts to fall (10 until plan 2026-12-14-scent: pauses
+## to line up a shot wiped the score).
+var quiet_time: float = 30.0
+## How fast the score falls once it does, per second (2 until plan 2026-12-14-scent).
+var decay_rate: float = 1.0
 ## Seconds the score must stay below the level before the level drops.
 var drop_hold: float = 3.0
 

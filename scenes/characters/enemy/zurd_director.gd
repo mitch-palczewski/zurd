@@ -115,7 +115,9 @@ class GrazerPack:
 ## stage i starts once [member clouds_made] reaches [member lure_stage_clouds][i], and sets when a
 ## sculpture lures, how soon its pack arrives, and the score its arrival adds to the wanted level.
 @export var lure_stage_clouds: PackedInt32Array = [0, 2, 4]
-@export var lure_start_stages: PackedFloat32Array = [0.8, 0.65, 0.5]
+## Lure starts creep earlier with each stage (plan 2026-12-14-scent; were 0.8, 0.65, 0.5), so a pack heads
+## for the first sculpture while it is being built.
+@export var lure_start_stages: PackedFloat32Array = [0.4, 0.35, 0.3]
 @export var lure_arrive_time_stages: PackedFloat32Array = [25.0, 18.0, 12.0]
 @export var lure_arrival_score_stages: PackedFloat32Array = [4.0, 7.0, 12.0]
 ## A lured pack travels at its distance ÷ the stage's arrival time, never slower than this.
@@ -266,6 +268,7 @@ func _ready() -> void:
 	EventBus.object_launched.connect(_on_object_launched)
 	EventBus.cloud_formed.connect(_on_cloud_formed)
 	EventBus.zurd_dispatched.connect(_on_zurd_dispatched)
+	EventBus.launched_object_joined.connect(_on_launched_object_joined)
 	if show_testing_hud and testing_hud_scene:
 		add_child(testing_hud_scene.instantiate())
 	if spawn_at_start and threat_enabled:
@@ -394,6 +397,12 @@ func calm_hostiles() -> void:
 	for zurd in get_zurds():
 		if zurd.is_hostile:
 			zurd.calm_down()
+
+
+## One of the players' objects joined a sculpture: building smells, seen or not (plan 2026-12-14-scent).
+func _on_launched_object_joined(_mass: SculptureMass) -> void:
+	if threat:
+		_provoke(threat.join_score)
 
 
 ## A Grazer or Shadow was dispatched (its last swat): it adds to the Threat, and a replacement is

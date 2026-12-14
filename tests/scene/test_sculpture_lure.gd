@@ -140,19 +140,21 @@ func test_the_lure_ramps_up_with_the_clouds_made() -> void:
 	# Plan 2026-12-13-gentler-lure-ramp.
 	director.clouds_made = 0
 	check_equal(director.get_lure_stage(), 0, "no clouds yet: the first stage")
-	check_near(director.get_lure_start(), 0.8, 0.001, "luring from 80%")
+	var first := director.get_lure_start()
+	check(first < 0.5, "luring early, while the first sculpture is being built (plan 2026-12-14-scent)")
 	director.clouds_made = 2
-	check_near(director.get_lure_start(), 0.65, 0.001, "two clouds: from 65%")
+	var second := director.get_lure_start()
+	check(second <= first, "two clouds: no later than before")
 	director.clouds_made = 7
-	check_near(director.get_lure_start(), 0.5, 0.001, "four or more: from 50%")
+	check(director.get_lure_start() <= second, "four or more: no later still")
 	check(director.get_lure_arrive_time() < 25.0, "arriving sooner")
 	check(director.get_lure_arrival_score() > director.lure_arrival_score_stages[0], "and nudging harder")
 	director.clouds_made = 0
 	director.add_pack(SPOT + Vector3(300.0, 0.0, 0.0))
 	var mass := await _make_sculpture(SPOT)
-	mass.cloud_progress = 0.7
+	mass.cloud_progress = (director.lure_start_stages[0] + director.lure_start_stages[-1]) / 2.0
 	await wait_seconds(1.0)
-	check(director.get_lured_packs().is_empty(), "with no clouds yet, 70% lures nobody")
+	check(director.get_lured_packs().is_empty(), "with no clouds yet, a sculpture between the first and last stages' starts lures nobody")
 	director.clouds_made = 4
 	check(await wait_until(func() -> bool: return not director.get_lured_packs().is_empty(), 2.0),
 			"after four clouds it does")

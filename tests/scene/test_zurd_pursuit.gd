@@ -179,3 +179,18 @@ func _setup() -> void:
 	ship.global_position = Vector3(0.0, 100.0, 0.0)
 	director.start_threat()
 	await wait_physics(1)
+
+
+func test_building_always_smells() -> void:
+	# Plan 2026-12-14-scent: each of the players' objects joining a sculpture raises the wanted score,
+	# with no Zurd anywhere to see it; not during the calm after a blast.
+	await _setup()
+	var threat := director.threat
+	check(director.get_zurds().is_empty(), "set-up: no Zurd to see it")
+	EventBus.launched_object_joined.emit(null)
+	check_equal(threat.score, threat.join_score, "a launched object joining a sculpture adds join_score")
+	EventBus.launched_object_joined.emit(null)
+	check_equal(threat.score, threat.join_score * 2.0, "every join adds again")
+	director.cloud_blast()
+	EventBus.launched_object_joined.emit(null)
+	check_equal(threat.score, 0.0, "but not during the calm after a cloud's blast")
