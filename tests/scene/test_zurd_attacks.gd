@@ -636,6 +636,8 @@ func test_at_level_4_only_one_zurd_latches_on() -> void:
 	await _setup()
 	_set_threat(4)
 	ship.stamina.recover_rate = 1000.0
+	# Not a drain test: no arsenal drain, which trips a headless-renderer error on long latches.
+	ship.get_node(^"Stations/ArsenalDrain").process_mode = Node.PROCESS_MODE_DISABLED
 	var zurds: Array[Zurd] = [_hostile_zurd(Vector3(40.0, 0.0, -40.0), 1.0), _hostile_zurd(Vector3(-40.0, 0.0, -40.0), 1.0)]
 	var most := 0
 	var latched := false
