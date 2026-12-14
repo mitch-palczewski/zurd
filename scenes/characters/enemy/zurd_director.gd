@@ -192,7 +192,7 @@ class GrazerPack:
 ## A dash loses the Zurds that follow the ship (Shadows, Pursuit Zurds) for this many seconds after it
 ## ends (plan 2026-12-13-dash-loses-zurds): they wander where they were left, give up attacks on the
 ## ship, and nothing spawns near it meanwhile. Chained dashes keep it going.
-@export var dash_lose_time: float = 7.0
+@export var dash_lose_time: float = 12.0
 ## When the ship is found again, Shadows and Pursuit Zurds head back to their spots by it at this speed
 ## (m/s, before their size's slowdown) instead of swooping, so the players see them coming.
 @export var lost_return_speed: float = 40.0

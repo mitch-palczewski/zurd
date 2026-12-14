@@ -126,9 +126,9 @@ const DASH_BLUR_SHADER := preload("res://assets/shaders/dash_blur.gdshader")
 ## rare burst straight ahead, following the nose, to escape the Zurds or catch a drifting sculpture.
 ## It needs [member LaunchStamina.dash_cost] of room on the meter. It throws off every latched Zurd.
 ## How far a dash carries the ship in all, on top of its own flying.
-@export var dash_distance: float = 180.0
+@export var dash_distance: float = 270.0
 ## The dash's top speed. It surges up to it, holds it as long as the distance needs, then eases off.
-@export var dash_speed: float = 90.0
+@export var dash_speed: float = 110.0
 ## How long the surge up to [member dash_speed] takes.
 @export var dash_ramp_time: float = 0.15
 ## How long the dash takes to ease back into normal flight.

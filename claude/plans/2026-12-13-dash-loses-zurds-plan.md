@@ -85,3 +85,9 @@ The testing HUD gets a line: "ship lost: 7 s" while it runs.
 3. **Yes**: replacements for dispatched Shadows and Grazers, and Zurds returning after a blast, wait
    out the window too. Nothing spawns near the lost ship.
 4. **Every follower**, in view or not.
+
+## Retuned after playtesting (2026-12-13)
+
+- `dash_lose_time` 7 → **12 s**.
+- The dash itself (`PlayerFlightController`): `dash_distance` 180 → **270 m**, `dash_speed` 90 → **110 m/s**
+  (about 3.0 s per dash, was 2.6 s). The cost stays 45.
