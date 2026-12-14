@@ -5,7 +5,8 @@ extends RefCounted
 ## A hidden score rises when the players provoke the Zurds (launches a Zurd sees, swats and rams,
 ## dispatches) and sets the level. The level is every Zurd's mood: calm at 0, Hostile from 1. Each level
 ## unlocks what Hostile Zurds do, a fixed ladder: 1 hunt objects, 2 steal launches, 3 charge the ship
-## (and Pursuit Zurds come), 4 latch on, 5 full speed. After a quiet spell the score drains; the level
+## and latch on (and Pursuit Zurds come; latching moved from 4 by plan 2026-12-14-latch-at-level-3), 4 more
+## attackers, 5 full speed and a crowd of latchers. After a quiet spell the score drains; the level
 ## holds a moment before it drops, so it doesn't flicker at a boundary. Plain rules with no scene,
 ## unit-tested on their own.
 
@@ -20,16 +21,18 @@ var wave_intervals: Array[float] = [0.0, 30.0, 25.0, 21.0, 18.0, 16.0]
 ## Pursuit Zurds per wave at each level.
 var wave_sizes: Array[int] = [0, 0, 0, 1, 1, 1]
 ## The most Zurds attacking the ship at once at each level (none until charges are unlocked). Gentler
-## steps since plan 2026-12-14-difficulty-floor (was 0, 0, 0, 2, 5, 9).
-var ship_attacker_caps: Array[int] = [0, 0, 0, 1, 3, 6]
+## steps since plan 2026-12-14-difficulty-floor (was 0, 0, 0, 2, 5, 9); level 3 back to 2 with latching
+## there (plan 2026-12-14-latch-at-level-3), so a latch and a charge can come together.
+var ship_attacker_caps: Array[int] = [0, 0, 0, 2, 3, 6]
 ## The most Zurds latched onto the ship, or flying at it to latch, at once at each level (plan
 ## 2026-12-14-difficulty-floor): one at the level that unlocks latching, a crowd only at the top.
-var latcher_caps: Array[int] = [0, 0, 0, 0, 1, 9]
+var latcher_caps: Array[int] = [0, 0, 0, 1, 1, 9]
 
 ## The lowest level each Hostile behaviour is unlocked at.
 var steal_level: int = 2
 var charge_level: int = 3
-var latch_level: int = 4
+## Latching from 3 since plan 2026-12-14-latch-at-level-3 (was 4: the level was rarely reached).
+var latch_level: int = 3
 
 var max_score: float = 150.0
 ## Added when a Zurd sees the ship launch (once per launch). 1.5 until plan 2026-12-14-scent, which

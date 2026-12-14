@@ -202,3 +202,6 @@ func test_the_first_latch_level_drains_slower() -> void:
 	director.threat.add(director.threat.level_scores[4])
 	check(drain.slow_drain_time > drain.drain_time, "below it, slower")
 	check_equal(drain.get_drain_time(zurd), drain.slow_drain_time, "at level 4 it eats every slow_drain_time")
+	director.threat.reset()
+	director.threat.add(director.threat.level_scores[director.threat.latch_level])
+	check_equal(drain.get_drain_time(zurd), drain.slow_drain_time, "and at the latch level too")

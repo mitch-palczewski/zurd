@@ -57,13 +57,14 @@ func test_higher_levels_send_more() -> void:
 
 
 func test_each_level_unlocks_a_fixed_ladder() -> void:
-	# Plan 2026-12-12-zurd-wanted-level: 1 hunt, 2 steal, 3 charge and Pursuit Zurds, 4 latch, 5 full speed.
+	# Plan 2026-12-12-zurd-wanted-level: 1 hunt, 2 steal, 3 charge and Pursuit Zurds, 5 full speed; latching
+	# from 3 since plan 2026-12-14-latch-at-level-3.
 	var threat := ZurdThreat.new()
 	var expected := [
 		[false, false, false, false, false],
 		[true, false, false, false, false],
 		[true, true, false, false, false],
-		[true, true, true, false, true],
+		[true, true, true, true, true],
 		[true, true, true, true, true],
 		[true, true, true, true, true],
 	]

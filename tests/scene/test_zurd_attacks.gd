@@ -425,18 +425,22 @@ func test_below_level_3_zurds_leave_the_ship_alone() -> void:
 		check(not zurd.is_attacking_ship() and not zurd.is_latched() and not zurd.is_charging(), "no ship attack at level %d" % level)
 
 
-func test_level_3_unlocks_charges_and_level_4_latching() -> void:
+func test_level_3_unlocks_charges_and_latching() -> void:
+	# Latching from 3 since plan 2026-12-14-latch-at-level-3.
 	await _setup()
 	_set_threat(3)
-	var zurd := _hostile_zurd(Vector3(60.0, 0.0, -60.0), 1.0)
+	ship.get_node(^"Stations/ArsenalDrain").process_mode = Node.PROCESS_MODE_DISABLED
+	var zurd := _hostile_zurd(Vector3(60.0, 0.0, -60.0), 0.0)
 	var charged := await wait_until(func() -> bool: return zurd.is_charging(), 5.0)
 	check(charged, "at level 3 it charges the ship")
-	check(not zurd.is_attacking_ship() and not zurd.is_latched(), "but doesn't latch on, even with latch_chance 1")
-	check_equal(director.threat.get_ship_attacker_cap(), 1, "and only one attacks the ship at once (plan 2026-12-14-difficulty-floor)")
-	_set_threat(4)
 	var other := _hostile_zurd(Vector3(-60.0, 0.0, -60.0), 1.0)
 	var latching := await wait_until(func() -> bool: return other.is_attacking_ship() or other.is_latched(), 5.0)
-	check(latching, "from level 4 one may latch on")
+	check(latching, "and one may latch on")
+	check_equal(director.threat.get_latcher_cap(), 1, "one latcher at a time")
+	_set_threat(2)
+	var third := _hostile_zurd(Vector3(0.0, 0.0, -90.0), 1.0)
+	await wait_seconds(2.5)
+	check(not third.is_attacking_ship() and not third.is_latched() and not third.is_charging(), "but not at level 2")
 
 
 func test_stuns_get_shorter_as_the_threat_rises() -> void:
@@ -633,10 +637,10 @@ func _on_border(at: Vector2) -> bool:
 	return absf(at.x) < 0.03 or absf(at.x - 1.0) < 0.03 or absf(at.y) < 0.03 or absf(at.y - 1.0) < 0.03
 
 
-func test_at_level_4_only_one_zurd_latches_on() -> void:
+func test_at_the_latch_level_only_one_zurd_latches_on() -> void:
 	# Plan 2026-12-14-difficulty-floor.
 	await _setup()
-	_set_threat(4)
+	_set_threat(director.threat.latch_level)
 	ship.stamina.recover_rate = 1000.0
 	# Not a drain test: no arsenal drain, which trips a headless-renderer error on long latches.
 	ship.get_node(^"Stations/ArsenalDrain").process_mode = Node.PROCESS_MODE_DISABLED
@@ -651,10 +655,10 @@ func test_at_level_4_only_one_zurd_latches_on() -> void:
 	check_equal(most, 1, "but never more than one at once")
 
 
-func test_from_level_4_a_shadow_may_pick_the_ship_over_food() -> void:
+func test_from_the_latch_level_a_shadow_may_pick_the_ship_over_food() -> void:
 	# Plan 2026-12-14-more-latches: a role's ship_over_food_chance lets it skip food it sees.
 	await _setup()
-	_set_threat(4)
+	_set_threat(director.threat.latch_level)
 	ship.stamina.recover_rate = 1000.0
 	ship.get_node(^"Stations/ArsenalDrain").process_mode = Node.PROCESS_MODE_DISABLED
 	var food: Array = [spawn_object(OVER_FOOD, ship.global_position + Vector3(60.0, 0.0, -100.0))]
@@ -667,10 +671,10 @@ func test_from_level_4_a_shadow_may_pick_the_ship_over_food() -> void:
 	check(went, "with food in sight, it goes for the ship while the food is still there")
 
 
-func test_below_level_4_and_for_a_grazer_food_comes_first() -> void:
+func test_below_the_latch_level_and_for_a_grazer_food_comes_first() -> void:
 	# Plan 2026-12-14-more-latches.
 	await _setup()
-	_set_threat(3)
+	_set_threat(director.threat.latch_level - 1)
 	var role := director.shadow_role.duplicate() as ZurdRole
 	role.ship_over_food_chance = 1.0
 	var shadow := director.spawn_zurd(ship.global_position + Vector3(60.0, 0.0, -60.0), role)
@@ -678,5 +682,5 @@ func test_below_level_4_and_for_a_grazer_food_comes_first() -> void:
 	shadow.set_hostile(true)
 	var food: Array = [spawn_object(OVER_FOOD, shadow.global_position + Vector3(0.0, 0.0, -40.0))]
 	var attacked := await wait_until(func() -> bool: return is_instance_valid(food[0]) and ObjectTracker.is_trackable(food[0]) and (shadow.is_attacking_ship() or shadow.is_charging()), 4.0)
-	check(not attacked, "at level 3 a Shadow with food in sight doesn't attack the ship while the food lasts")
+	check(not attacked, "below the latch level a Shadow with food in sight doesn't attack the ship while the food lasts")
 	check_equal(director.grazer_role.ship_over_food_chance, 0.0, "and a Grazer never skips food")
