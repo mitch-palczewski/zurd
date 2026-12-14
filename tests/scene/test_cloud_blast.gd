@@ -181,8 +181,9 @@ func test_a_hostile_grazer_is_thrown_out() -> void:
 	check(grazer.is_expelled(), "a Hostile Grazer leaves like the others")
 
 
-func test_zurds_the_blast_drives_off_count_as_dispatched() -> void:
-	# Plan 2026-12-13-tuning-batch: toward the stamina rewards.
+func test_zurds_the_blast_drives_off_dont_count_as_dispatched() -> void:
+	# Plan 2026-12-13-tuning-batch (rolled back): only the players' swats, rams and dashes earn the
+	# stamina rewards.
 	var calm := director.spawn_zurd(_ahead(80.0), director.grazer_role)
 	var hostile := director.spawn_zurd(_ahead(90.0) + Vector3(20.0, 0.0, 0.0), director.grazer_role)
 	var shadow := director.spawn_zurd(_ahead(70.0) + Vector3(-20.0, 0.0, 0.0), director.shadow_role)
@@ -193,10 +194,8 @@ func test_zurds_the_blast_drives_off_count_as_dispatched() -> void:
 	director.cloud_blast()
 	await wait_physics(2)
 	check(not calm.is_expelled() and hostile.is_expelled() and shadow.is_expelled(), "set-up: two driven off, the calm Grazer stays")
-	check_equal(director.zurds_dispatched - before, 2, "the two driven off count as dispatched, the calm Grazer doesn't")
-	director.cloud_blast()
-	await wait_physics(1)
-	check_equal(director.zurds_dispatched - before, 2, "and a second blast doesn't count them again")
+	check_equal(director.zurds_dispatched, before, "none of them counts as dispatched")
+	check_equal(director.get_next_dispatch_reward(), director.dispatch_reward_every, "so no stamina reward comes nearer")
 
 
 func test_missing_grazers_and_shadows_return_during_the_calm_out_of_view() -> void:

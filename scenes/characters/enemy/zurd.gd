@@ -133,7 +133,7 @@ const CRUISE_GROUND_CHECK := 0.5
 @export_group("Hits")
 ## Swats that dispatch a Zurd, the same for every Zurd (plan 2026-12-05-dispatch-and-respawn). Each
 ## before the last stuns it.
-@export_range(1, 20) var dispatch_swats: int = 3
+@export_range(1, 20) var dispatch_swats: int = 5
 @export var stun_time: float = 2.0
 ## Speed a hit throws the Zurd back at, easing to a stop over the stun.
 @export var knockback_speed: float = 120.0
@@ -196,7 +196,7 @@ const CRUISE_GROUND_CHECK := 0.5
 ## (0, 1, 2, ..., the last also once dispatched). 0 is the whole head, n the mesh's n-th generated LOD
 ## (each about half the triangles of the last), shown at every distance. Past the end the last value
 ## holds, a level past the mesh's LODs is its coarsest; wounds never heal.
-@export var wound_lods: PackedInt32Array = PackedInt32Array([0, 6, 8, 9])
+@export var wound_lods: PackedInt32Array = PackedInt32Array([0, 5, 6, 7, 8, 9])
 ## Wounded heads already built, by whole head and level, shared by every Zurd.
 static var _wounded_heads: Dictionary = {}
 ## The whole head this Zurd started with.

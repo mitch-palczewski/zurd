@@ -80,3 +80,11 @@ it with the rest of the HUD. The dashboard's own pulse stays.
    latched on when it starts (in place of only throwing them off).
 3. Yes: every Zurd the blast drives off counts, Pursuit Zurds too.
 4. A vignette at up to 25%: red at the edges, clear in the middle. The dashboard keeps its own pulse.
+
+## Rolled back after playtesting (2026-12-13)
+
+- **Part 2:** Zurds take 5 swats again, with the old wound steps (`wound_lods` [0, 5, 6, 7, 8, 9]).
+- **Part 4:** Zurds the cloud blast drives off don't count toward the stamina rewards: only the
+  players' own swats, rams and dashes do. The test now checks they don't count.
+- Kept: the 2.5 s float, the dash dispatching (rammed and latched Zurds, which still count toward the
+  rewards), the red vignette.
