@@ -70,6 +70,9 @@ func _process(_delta: float) -> void:
 			"arrived" if lured.arrived else "%d m" % roundi(lured.distance)])
 	if _director.is_post_blast_calm():
 		lines.insert(3, "calm after cloud blast  %d s" % ceili(_director.get_post_blast_calm_left()))
+	# Plan 2026-12-13-dash-loses-zurds.
+	if _director.is_ship_lost():
+		lines.insert(3, "ship lost  %d s" % ceili(_director.get_ship_lost_left()))
 	for zurd in near:
 		var distance := zurd.global_position.distance_to(ship.global_position) if ship else 0.0
 		lines.append("%s  %s  %d m" % [zurd.get_role_name(), _state(zurd), roundi(distance)])

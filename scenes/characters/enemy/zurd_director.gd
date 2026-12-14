@@ -188,6 +188,15 @@ class GrazerPack:
 ## (plan 2026-12-12-shrink-while-chewed). A single object takes one Zurd.
 @export var max_chewers: int = 3
 
+@export_group("Losing the Ship")
+## A dash loses the Zurds that follow the ship (Shadows, Pursuit Zurds) for this many seconds after it
+## ends (plan 2026-12-13-dash-loses-zurds): they wander where they were left, give up attacks on the
+## ship, and nothing spawns near it meanwhile. Chained dashes keep it going.
+@export var dash_lose_time: float = 7.0
+## When the ship is found again, Shadows and Pursuit Zurds head back to their spots by it at this speed
+## (m/s, before their size's slowdown) instead of swooping, so the players see them coming.
+@export var lost_return_speed: float = 40.0
+
 @export_group("Thieves")
 ## A Hostile Zurd this close to the ship may steal a launch (plan 2026-11-28-tougher-zurds-variants,
 ## Blend 1), from the wanted level that unlocks stealing (2): the nearest one always does.
@@ -224,6 +233,10 @@ var _sniff_timer: float = 0.0
 var clouds_made: int = 0
 ## Zurds dispatched in this world so far (every role), for the stamina rewards and the testing HUD.
 var zurds_dispatched: int = 0
+## Seconds left until the followers find the ship again ([member dash_lose_time]), and the ship's dash
+## count last seen.
+var _lost_left: float = 0.0
+var _seen_dash_count: int = 0
 ## The Threat Level; null until [method start_threat].
 var threat: ZurdThreat
 var _reported_threat: int = 0
@@ -256,6 +269,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_update_lost(delta)
 	_drop_stale_claims()
 	_update_packs(delta)
 	_update_respawns(delta)
@@ -267,6 +281,30 @@ func _physics_process(delta: float) -> void:
 		return
 	if threat:
 		_update_threat(delta)
+
+
+## True while the Zurds that follow the ship have lost it after a dash (plan
+## 2026-12-13-dash-loses-zurds).
+func is_ship_lost() -> bool:
+	return _lost_left > 0.0
+
+
+## Seconds until the ship is found again; 0 when it isn't lost.
+func get_ship_lost_left() -> float:
+	return maxf(_lost_left, 0.0)
+
+
+## A new dash, and every frame of one, sets the ship lost for [member dash_lose_time] from then, so the
+## time counts from the end of the latest dash.
+func _update_lost(delta: float) -> void:
+	_lost_left = maxf(_lost_left - delta, 0.0)
+	var ship := _get_ship() as PlayerShip
+	if ship == null or ship.flight_controller == null:
+		return
+	var flight := ship.flight_controller
+	if flight.dash_count != _seen_dash_count or flight.is_dashing():
+		_seen_dash_count = flight.dash_count
+		_lost_left = dash_lose_time
 
 
 ## A new cloud's blast (plans 2026-11-24-gentle-cloud-blast, 2026-11-24-never-alone-grazers): every
@@ -308,7 +346,8 @@ func cloud_blast() -> void:
 ## (or the nearest pack once that's full). Grazers already waiting to respawn count as on their way.
 ## Missing Shadows return the same way from [member shadow_return_delay] after it.
 func _return_missing(delta: float) -> void:
-	if not spawn_at_start:
+	# Nothing returns near the ship while it's lost after a dash (plan 2026-12-13-dash-loses-zurds).
+	if not spawn_at_start or is_ship_lost():
 		return
 	_return_shadows(delta)
 	if _packs.is_empty():
@@ -411,7 +450,8 @@ func _update_respawns(delta: float) -> void:
 	for i in range(_respawns.size() - 1, -1, -1):
 		var entry := _respawns[i]
 		entry["left"] -= delta
-		if entry["left"] > 0.0:
+		# A due replacement waits while the ship is lost after a dash (plan 2026-12-13-dash-loses-zurds).
+		if entry["left"] > 0.0 or is_ship_lost():
 			continue
 		var role: ZurdRole = entry["role"]
 		var alive := get_zurds_with_role(role).size()
@@ -591,7 +631,9 @@ func _update_threat(delta: float) -> void:
 		return
 	_wave_left -= delta
 	_dispatch_wait_left = maxf(_dispatch_wait_left - delta, 0.0)
-	if _wave_left > 0.0 or _dispatch_wait_left > 0.0:
+	# A wave due while the ship is lost after a dash waits until it's found (plan
+	# 2026-12-13-dash-loses-zurds).
+	if _wave_left > 0.0 or _dispatch_wait_left > 0.0 or is_ship_lost():
 		return
 	var wanted := mini(threat.get_wave_size(), cap - pursuers.size())
 	var spawned := 0
@@ -934,7 +976,8 @@ func _drop_stale_latches() -> void:
 ## True while another Zurd may attack the ship: the wanted level has unlocked charges (3) and fewer
 ## than its cap ([method ZurdThreat.get_ship_attacker_cap]) are attacking it.
 func may_attack_ship() -> bool:
-	return threat != null and threat.can_charge() and get_ship_attacker_count() < threat.get_ship_attacker_cap()
+	# Not while the ship is lost after a dash (plan 2026-12-13-dash-loses-zurds).
+	return threat != null and threat.can_charge() and not is_ship_lost() and get_ship_attacker_count() < threat.get_ship_attacker_cap()
 
 
 ## True once the wanted level has unlocked latching onto the ship (4).

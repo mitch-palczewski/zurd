@@ -311,6 +311,11 @@ var _hit_cooldown_left: float = 0.0
 ## Seconds a Shadow has been out of the camera's view, and whether it's swooping back.
 var _out_of_view_time: float = 0.0
 var _swooping: bool = false
+## Plan 2026-12-13-dash-loses-zurds: where a Shadow or Pursuit Zurd was when the ship was lost after a
+## dash (it wanders there; INF while the ship isn't lost), and true on its way back once the ship is
+## found, at the director's searching speed until it reaches its spot.
+var _lost_at: Vector3 = Vector3.INF
+var _searching: bool = false
 ## Its parts at size 1: shape radii (the shapes are its own copies) and node positions.
 var _base_radii: Dictionary[CollisionShape3D, float] = {}
 var _base_positions: Dictionary[Node3D, Vector3] = {}
@@ -472,6 +477,7 @@ func _physics_process(delta: float) -> void:
 		if _unlatch_pass_left < 0.0 and not _latched:
 			collision_layer = _latch_saved_layer
 	_update_hostility()
+	_update_lost()
 	_update_view(delta)
 	_update_look()
 
@@ -1036,7 +1042,9 @@ func _process_charge(delta: float) -> void:
 ## for [member ship_attack_give_up_time].
 func _gives_up_on(ship: Node3D, delta: float) -> bool:
 	_attack_time += delta
-	return _attack_time >= ship_attack_give_up_time or not can_see(ship.global_position)
+	# A dash loses it too (plan 2026-12-13-dash-loses-zurds).
+	var lost := director != null and director.is_ship_lost()
+	return lost or _attack_time >= ship_attack_give_up_time or not can_see(ship.global_position)
 
 
 ## Stops a charge or a bounce back; a stopped charge still waits its cooldown.
@@ -1103,11 +1111,23 @@ func _process_home(delta: float) -> void:
 	var home := role.home if role else ZurdRole.Home.PACK
 	var travel := (role.travel_speed if role else 0.0) * get_speed_factor()
 	if home == ZurdRole.Home.SHIP or home == ZurdRole.Home.PURSUIT:
+		# The ship is lost after a dash: it wanders where it was, at its own pace, not carried along
+		# (plan 2026-12-13-dash-loses-zurds).
+		if _lost_at.is_finite():
+			movement_component.process_wander(self, _lost_at, role.home_radius, delta, travel)
+			return
 		_update_cruise(delta)
 	match home:
 		ZurdRole.Home.SHIP:
 			var spot := get_ship_spot()
 			var carry := _get_ship_flat_velocity()
+			if _searching:
+				if global_position.distance_to(spot) > role.home_radius:
+					movement_component.process_fly_to(self, spot, _get_search_speed(), delta, carry)
+					return
+				_searching = false
+				_swooping = false
+				_out_of_view_time = 0.0
 			if _swooping and global_position.distance_to(spot) > role.home_radius:
 				movement_component.process_fly_to(self, spot, swoop_speed * get_speed_factor(), delta, carry)
 				return
@@ -1130,8 +1150,10 @@ func _process_pursuit(delta: float, travel: float) -> void:
 	ship_bearing = deg_to_rad(role.view_arc) * sin(pursuit_phase)
 	var spot := get_ship_spot()
 	if global_position.distance_to(spot) > role.home_radius * 2.0:
-		movement_component.process_fly_to(self, spot, travel, delta)
+		# Searching its way back after losing the ship, it's slower (plan 2026-12-13-dash-loses-zurds).
+		movement_component.process_fly_to(self, spot, minf(travel, _get_search_speed()) if _searching else travel, delta)
 		return
+	_searching = false
 	movement_component.process_wander(self, spot, role.home_radius, delta, travel, _get_ship_flat_velocity())
 
 
@@ -1229,6 +1251,11 @@ func _process_expelled(delta: float) -> void:
 func _update_view(delta: float) -> void:
 	if role == null or role.home != ZurdRole.Home.SHIP:
 		return
+	# A lost ship isn't swooped back to (plan 2026-12-13-dash-loses-zurds).
+	if _lost_at.is_finite():
+		_out_of_view_time = 0.0
+		_swooping = false
+		return
 	if _is_in_view():
 		_out_of_view_time = 0.0
 		_swooping = false
@@ -1236,6 +1263,41 @@ func _update_view(delta: float) -> void:
 	_out_of_view_time += delta
 	if _out_of_view_time >= view_lost_time:
 		_swooping = true
+
+
+## True for a Zurd whose home is the ship: a Shadow or a Pursuit Zurd.
+func follows_ship() -> bool:
+	return role != null and (role.home == ZurdRole.Home.SHIP or role.home == ZurdRole.Home.PURSUIT)
+
+
+## True while it has lost the ship after a dash and wanders where it was (plan
+## 2026-12-13-dash-loses-zurds).
+func is_ship_lost() -> bool:
+	return _lost_at.is_finite()
+
+
+## True on its way back to its spot by the ship after losing it, at the searching speed.
+func is_searching() -> bool:
+	return _searching
+
+
+## A Shadow or Pursuit Zurd loses the ship while the director says it's lost, keeping the spot it was
+## at; when the ship is found again it starts searching its way back.
+func _update_lost() -> void:
+	var lost := director != null and director.is_ship_lost() and follows_ship()
+	if lost:
+		if not _lost_at.is_finite():
+			_lost_at = global_position
+		_searching = false
+	elif _lost_at.is_finite():
+		_lost_at = Vector3.INF
+		_searching = true
+
+
+## The speed it searches its way back to the ship at (scaled for its size).
+func _get_search_speed() -> float:
+	var speed := director.lost_return_speed if director else 40.0
+	return speed * get_speed_factor()
 
 
 ## True when the players can see it: inside the current camera's view. Without a camera it counts as
