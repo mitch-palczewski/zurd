@@ -48,6 +48,26 @@ func test_ek_test_scatters_bricks_over_the_play_area() -> void:
 	check(apart, "at least brick_spacing apart")
 	check(above, "each hovering above the floor")
 
+	# Plan 2026-12-15-brick-heights: a random height in the range, never inside scenery.
+	var in_range := true
+	var clear := true
+	var heights: Array[float] = []
+	var box := BoxShape3D.new()
+	for brick in list:
+		var at := brick.global_position
+		var gap := at.y - brick.size * 0.5 - bricks.get_floor_height(at)
+		heights.append(gap)
+		in_range = in_range and gap >= bricks.min_height - 0.01 and gap <= bricks.max_height + 0.01
+		box.size = Vector3.ONE * brick.size
+		var shape_query := PhysicsShapeQueryParameters3D.new()
+		shape_query.shape = box
+		shape_query.transform = Transform3D(Basis.IDENTITY, at)
+		shape_query.collision_mask = 1
+		clear = clear and space.intersect_shape(shape_query, 1).is_empty()
+	check(in_range, "each between min_height and max_height above the floor (%s)" % str(heights))
+	check(clear, "none inside scenery")
+	check(heights.max() - heights.min() > 10.0, "the heights vary")
+
 
 func test_world_01_has_no_bricks() -> void:
 	world = await load_world(false)

@@ -1,9 +1,10 @@
 class_name PowerupBricks
 extends Node3D
 
-## Scatters Powerup Bricks over the floor of the play area (plan 2026-12-15-powerup-bricks): [member
-## brick_count] at once, each at least [member brick_spacing] from the others, hovering
-## [member brick_hover] above the first solid thing straight below (layer 1). With 6 on the 7 km² disc
+## Scatters Powerup Bricks over the play area (plan 2026-12-15-powerup-bricks): [member
+## brick_count] at once, each at least [member brick_spacing] from the others (across the ground),
+## at a random height, evenly between [member min_height] and [member max_height] over the first solid thing
+## straight below (layer 1), never inside scenery (plan 2026-12-15-brick-heights). With 6 on the 7 km² disc
 ## and the ship averaging about 25 m/s, one comes into view about every two minutes. A collected brick
 ## comes back after [member brick_respawn_delay] somewhere else, out of the ship's view. Placed in the
 ## EK Test world only, for now.
@@ -18,8 +19,10 @@ const ENVIRONMENT_MASK := 1
 ## The least distance (metres, across the ground) between two bricks, and between a returning brick and
 ## where it was.
 @export var brick_spacing: float = 400.0
-## How high above the floor a brick's middle hovers, over its half height.
-@export var brick_hover: float = 3.0
+## A brick's gap above the first solid thing below it (its bottom over the floor, in metres): rolled
+## evenly between the two for every placement.
+@export var min_height: float = 3.0
+@export var max_height: float = 150.0
 ## Kept this far inside the play area's edge.
 @export var edge_margin: float = 60.0
 ## A returning brick comes back at least this far from the ship, and outside the camera's view.
@@ -86,15 +89,16 @@ func place_all() -> void:
 		brick.collected.connect(_on_brick_collected)
 		var at := find_spot(Vector3.INF, false)
 		if not at.is_finite():
-			at = _hover_over(_random_point())
+			at = _lift(_random_point())
 		brick.place(at)
 		# Listed once placed, so the spacing check doesn't measure it against itself.
 		_bricks.append(brick)
 
 
 ## A spot for a brick: inside the play area, [member brick_spacing] from the others (and from
-## [param away_from] when it's finite), hovering over the floor. [param hidden]: also out of the camera's
-## view and [member respawn_min_distance] from the ship. [constant Vector3.INF] when none was found.
+## [param away_from] when it's finite), at a random height and clear of scenery. [param hidden]: also
+## out of the camera's view and [member respawn_min_distance] from the ship. [constant Vector3.INF] when
+## none was found.
 func find_spot(away_from: Vector3, hidden: bool) -> Vector3:
 	var camera := get_viewport().get_camera_3d() if hidden else null
 	var ship := _get_ship() if hidden else null
@@ -102,7 +106,9 @@ func find_spot(away_from: Vector3, hidden: bool) -> Vector3:
 		var point := _random_point()
 		if not _is_spaced(point, away_from):
 			continue
-		var at := _hover_over(point)
+		var at := _lift(point)
+		if _is_in_scenery(at):
+			continue
 		if ship and _flat_distance(at, ship.global_position) < respawn_min_distance:
 			continue
 		if camera and _is_in_view(camera, at):
@@ -137,20 +143,42 @@ func _is_spaced(point: Vector3, away_from: Vector3) -> bool:
 	return true
 
 
-## [param point] raised to hover over the first solid thing straight below it.
-func _hover_over(point: Vector3) -> Vector3:
-	var floor_y := fallback_floor
+## [param point] raised to a random height over the first solid thing straight below it: its bottom
+## between [member min_height] and [member max_height] above it, evenly.
+func _lift(point: Vector3) -> Vector3:
+	var height := _rng.randf_range(min_height, maxf(max_height, min_height))
+	return Vector3(point.x, get_floor_height(point) + _brick_half() + height, point.z)
+
+
+## The height of the first solid thing (layer 1) straight below [param point], from high above;
+## [member fallback_floor] where there is none.
+func get_floor_height(point: Vector3) -> float:
 	var world := get_world_3d()
 	if world:
 		var from := Vector3(point.x, 3000.0, point.z)
 		var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 6000.0, ENVIRONMENT_MASK)
 		var hit := world.direct_space_state.intersect_ray(query)
 		if not hit.is_empty():
-			floor_y = hit["position"].y
-	var half := 3.0
-	if not _bricks.is_empty():
-		half = _bricks[0].size * 0.5
-	return Vector3(point.x, floor_y + half + brick_hover, point.z)
+			return hit["position"].y
+	return fallback_floor
+
+
+## True when a brick at [param at] would overlap solid scenery (layer 1).
+func _is_in_scenery(at: Vector3) -> bool:
+	var world := get_world_3d()
+	if world == null:
+		return false
+	var box := BoxShape3D.new()
+	box.size = Vector3.ONE * _brick_half() * 2.0
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = box
+	query.transform = Transform3D(Basis.IDENTITY, at)
+	query.collision_mask = ENVIRONMENT_MASK
+	return not world.direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+func _brick_half() -> float:
+	return _bricks[0].size * 0.5 if not _bricks.is_empty() else 3.0
 
 
 static func _flat_distance(a: Vector3, b: Vector3) -> float:
