@@ -2,6 +2,7 @@
 
 [ext_resource type="PackedScene" uid="uid://x0l623new2xy" path="res://scenes/world/zurd_world01.tscn" id="1_world"]
 [ext_resource type="Texture2D" uid="uid://bqwcx5o4ofubv" path="res://assets/_misc/citrus_orchard_road.hdr" id="2_sky"]
+[ext_resource type="Script" path="res://scenes/world/powerup_bricks.gd" id="3_bricks"]
 
 [sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_ek"]
 panorama = ExtResource("2_sky")
@@ -20,5 +21,8 @@ volumetric_fog_albedo = Color(0.7254902, 1, 1, 1)
 
 [node name="WorldEnvironment" parent="Environment" index="1"]
 environment = SubResource("Environment_ek")
+
+[node name="PowerupBricks" type="Node3D" parent="."]
+script = ExtResource("3_bricks")
 
 [editable path="Environment"]

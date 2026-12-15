@@ -93,6 +93,7 @@ func test_up_and_down_move_and_x_resumes() -> void:
 
 
 func test_reset_world_asks_first_and_starts_on_no() -> void:
+	Toolbox.add(&"A")
 	pause_screen.open()
 	pause_screen.choose(PauseScreen.Item.RESET_WORLD)
 	check_equal(pause_screen.get_page(), PauseScreen.Page.CONFIRM, "Reset World asks first")
@@ -115,6 +116,7 @@ func test_reset_world_asks_first_and_starts_on_no() -> void:
 	await wait_frames(2)
 	check_equal(requested, [world.scene_file_path], "Yes reloads this world")
 	check(not pause_screen.is_open(), "and closes the menu")
+	check(Toolbox.get_entries().is_empty(), "and empties the Tool Box, for a fresh run (plan 2026-12-15-powerup-bricks)")
 
 
 func test_main_menu_asks_and_the_y_key_answers() -> void:

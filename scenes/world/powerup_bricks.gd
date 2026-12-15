@@ -1,0 +1,169 @@
+class_name PowerupBricks
+extends Node3D
+
+## Scatters Powerup Bricks over the floor of the play area (plan 2026-12-15-powerup-bricks): [member
+## brick_count] at once, each at least [member brick_spacing] from the others, hovering
+## [member brick_hover] above the first solid thing straight below (layer 1). With 6 on the 7 km² disc
+## and the ship averaging about 25 m/s, one comes into view about every two minutes. A collected brick
+## comes back after [member brick_respawn_delay] somewhere else, out of the ship's view. Placed in the
+## EK Test world only, for now.
+
+const BRICK_SCENE := preload("res://scenes/pickups/powerup_brick.tscn")
+const ENVIRONMENT_MASK := 1
+
+## The director whose grazing disc is the play area; found in the world when not set.
+@export var director: ZurdDirector
+@export var brick_count: int = 6
+@export var brick_respawn_delay: float = 60.0
+## The least distance (metres, across the ground) between two bricks, and between a returning brick and
+## where it was.
+@export var brick_spacing: float = 400.0
+## How high above the floor a brick's middle hovers, over its half height.
+@export var brick_hover: float = 3.0
+## Kept this far inside the play area's edge.
+@export var edge_margin: float = 60.0
+## A returning brick comes back at least this far from the ship, and outside the camera's view.
+@export var respawn_min_distance: float = 300.0
+## Tries at finding a spot before giving up on the spacing.
+@export var placement_attempts: int = 60
+## The floor's height where nothing is below (a world with no floor).
+@export var fallback_floor: float = 0.0
+
+var _bricks: Array[PowerupBrick] = []
+## Seconds left before each collected brick returns: { brick: seconds }.
+var _returning: Dictionary = {}
+var _placed: bool = false
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	_rng.randomize()
+	if director == null:
+		var world := get_parent()
+		director = world.find_child("ZurdDirector", true, false) as ZurdDirector if world else null
+
+
+func _physics_process(delta: float) -> void:
+	# Placed on the first physics frame, once the floor's colliders are in the physics space.
+	if not _placed:
+		_placed = true
+		place_all()
+		return
+	for brick: PowerupBrick in _returning.keys():
+		var left: float = _returning[brick] - delta
+		if left > 0.0:
+			_returning[brick] = left
+			continue
+		var at := find_spot(brick.global_position, true)
+		if at.is_finite():
+			_returning.erase(brick)
+			brick.place(at)
+		else:
+			# Nowhere out of view yet: try again in a moment.
+			_returning[brick] = 1.0
+
+
+func get_bricks() -> Array[PowerupBrick]:
+	return _bricks
+
+
+## Seconds before [param brick] returns, or -1 while it's out in the world.
+func get_return_left(brick: PowerupBrick) -> float:
+	return _returning.get(brick, -1.0)
+
+
+## Places [member brick_count] bricks (tests call it again after changing the settings).
+func place_all() -> void:
+	_placed = true
+	for brick in _bricks:
+		brick.queue_free()
+	_bricks.clear()
+	_returning.clear()
+	for i in brick_count:
+		var brick := BRICK_SCENE.instantiate() as PowerupBrick
+		brick.name = "PowerupBrick%d" % (i + 1)
+		add_child(brick)
+		brick.collected.connect(_on_brick_collected)
+		var at := find_spot(Vector3.INF, false)
+		if not at.is_finite():
+			at = _hover_over(_random_point())
+		brick.place(at)
+		# Listed once placed, so the spacing check doesn't measure it against itself.
+		_bricks.append(brick)
+
+
+## A spot for a brick: inside the play area, [member brick_spacing] from the others (and from
+## [param away_from] when it's finite), hovering over the floor. [param hidden]: also out of the camera's
+## view and [member respawn_min_distance] from the ship. [constant Vector3.INF] when none was found.
+func find_spot(away_from: Vector3, hidden: bool) -> Vector3:
+	var camera := get_viewport().get_camera_3d() if hidden else null
+	var ship := _get_ship() if hidden else null
+	for attempt in placement_attempts:
+		var point := _random_point()
+		if not _is_spaced(point, away_from):
+			continue
+		var at := _hover_over(point)
+		if ship and _flat_distance(at, ship.global_position) < respawn_min_distance:
+			continue
+		if camera and _is_in_view(camera, at):
+			continue
+		return at
+	return Vector3.INF
+
+
+func _on_brick_collected(brick: PowerupBrick) -> void:
+	_returning[brick] = brick_respawn_delay
+
+
+func _random_point() -> Vector3:
+	var center := Vector3.ZERO
+	var radius := 1500.0
+	if director:
+		center = Vector3(director.grazing_center.x, 0.0, director.grazing_center.y)
+		radius = director.grazing_radius
+	radius = maxf(radius - edge_margin, 0.0)
+	var angle := _rng.randf() * TAU
+	var distance := radius * sqrt(_rng.randf())
+	return center + Vector3(cos(angle), 0.0, sin(angle)) * distance
+
+
+func _is_spaced(point: Vector3, away_from: Vector3) -> bool:
+	if away_from.is_finite() and _flat_distance(point, away_from) < brick_spacing:
+		return false
+	for brick in _bricks:
+		if brick.visible and brick.is_inside_tree() and not _returning.has(brick) \
+				and _flat_distance(point, brick.global_position) < brick_spacing:
+			return false
+	return true
+
+
+## [param point] raised to hover over the first solid thing straight below it.
+func _hover_over(point: Vector3) -> Vector3:
+	var floor_y := fallback_floor
+	var world := get_world_3d()
+	if world:
+		var from := Vector3(point.x, 3000.0, point.z)
+		var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 6000.0, ENVIRONMENT_MASK)
+		var hit := world.direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			floor_y = hit["position"].y
+	var half := 3.0
+	if not _bricks.is_empty():
+		half = _bricks[0].size * 0.5
+	return Vector3(point.x, floor_y + half + brick_hover, point.z)
+
+
+static func _flat_distance(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+static func _is_in_view(camera: Camera3D, at: Vector3) -> bool:
+	for plane in camera.get_frustum():
+		if plane.distance_to(at) > 10.0:
+			return false
+	return true
+
+
+func _get_ship() -> Node3D:
+	var world := get_parent()
+	return world.find_child("PlayerShip", true, false) as Node3D if world else null

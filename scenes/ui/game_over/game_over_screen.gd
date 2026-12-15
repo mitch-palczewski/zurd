@@ -122,6 +122,7 @@ func answer(yes: bool) -> void:
 	_open = false
 	visible = false
 	CloudLog.clear()
+	Toolbox.clear()
 	var path := MAIN_MENU_PATH
 	if yes:
 		var world := get_parent()

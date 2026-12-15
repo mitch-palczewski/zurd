@@ -174,3 +174,8 @@ signal threat_level_changed(level: int)
 ## [param origin]: where the blast started (the ship).
 @warning_ignore("unused_signal")
 signal cloud_blast(origin: Vector3)
+
+## The ship flew into a Powerup Brick (plan 2026-12-15-powerup-bricks); the powerup card rolls a
+## powerup for it.
+@warning_ignore("unused_signal")
+signal powerup_brick_collected(brick: Node3D)

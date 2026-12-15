@@ -20,6 +20,7 @@ var fused: Array
 
 func before_each() -> void:
 	CloudLog.clear()
+	Toolbox.clear()
 	world = await load_world(false)
 	manager = get_mass_manager(world)
 	overlay = world.get_node(^"ProgressOverlay") as ProgressOverlay
@@ -31,6 +32,7 @@ func after_each() -> void:
 		overlay.close()
 	get_tree().paused = false
 	CloudLog.clear()
+	Toolbox.clear()
 
 
 func test_a_cloud_is_recorded_with_its_size_and_objects() -> void:
@@ -85,6 +87,7 @@ func test_opening_pauses_the_game_and_hides_the_huds() -> void:
 	var body := spawn_object(SLAB, AREA, 1.0, Vector3(0.0, 0.0, 20.0))
 	await wait_physics(2)
 	await overlay.open()
+	overlay.enter_grid()
 	check(overlay.is_open() and overlay.visible, "the overlay opens")
 	check(get_tree().paused, "the game pauses")
 	check(not ship_hud.visible, "and the ship HUD is hidden")
@@ -109,6 +112,7 @@ func test_the_open_button_opens_and_closes_it() -> void:
 
 func test_the_backdrop_is_out_of_focus_like_the_pause_screen() -> void:
 	await overlay.open()
+	overlay.enter_grid()
 	var blur := overlay.get_blur()
 	var pause := world.get_node(^"PauseScreen") as PauseScreen
 	check(blur != null and blur.visible, "a blur covers the game")
@@ -117,10 +121,12 @@ func test_the_backdrop_is_out_of_focus_like_the_pause_screen() -> void:
 	check(not ResourceLoader.exists("res://assets/shaders/desaturate.gdshader"), "and nothing desaturates any more")
 
 
-func test_the_grid_runs_left_to_right_and_only_the_selection_moves() -> void:
+func test_the_grid_runs_left_to_right_and_the_selection_faces_front() -> void:
 	for i in 7:
 		CloudLog.records.append(_fake_record(i + 1))
 	await overlay.open()
+	check_equal(overlay.get_selected(), -1, "nothing is selected while the tab bar has the focus")
+	overlay.enter_grid()
 	check_equal(overlay.get_selected(), 0, "the top-left cloud is selected")
 	var slots: Array[Vector2] = []
 	for i in 7:
@@ -154,17 +160,23 @@ func test_the_grid_runs_left_to_right_and_only_the_selection_moves() -> void:
 	overlay.select(1)
 	var selected := overlay.get_model(CloudLog.records[1])
 	var other := overlay.get_model(CloudLog.records[2])
-	var turned := selected.rotation.y
+	await wait_frames(_frames(overlay.face_time * 3.0))
+	check(overlay.is_facing_front(selected), "the selected cloud eases round to face the front")
 	var other_turn := other.rotation.y
 	await wait_frames(5)
-	check(not is_equal_approx(selected.rotation.y, turned), "the selected cloud turns")
-	check(is_equal_approx(other.rotation.y, other_turn), "the others stand still")
+	check(overlay.is_facing_front(selected), "and holds still there")
+	check(not is_equal_approx(other.rotation.y, other_turn), "the others turn slowly")
+	overlay.select(2)
+	var held := selected.rotation.y
+	await wait_frames(5)
+	check(not is_equal_approx(selected.rotation.y, held), "moved off, it turns again")
 
 
 func test_past_its_rows_the_grid_shifts_a_row() -> void:
 	for i in 14:
 		CloudLog.records.append(_fake_record(i + 1))
 	await overlay.open()
+	overlay.enter_grid()
 	check_equal(overlay.get_first_visible(), 0, "the grid opens at its top row")
 	check(overlay.get_slot_for(13) == null, "the fourth row is out of view")
 	overlay.move_row(1)
@@ -176,21 +188,60 @@ func test_past_its_rows_the_grid_shifts_a_row() -> void:
 	check(overlay.get_slot_for(13) != null, "the last cloud is in view")
 
 
-func test_it_always_opens_at_the_top_left_cloud() -> void:
+func test_it_always_opens_on_the_tab_bar_with_nothing_selected() -> void:
+	# Plan 2026-12-15-powerup-bricks (it opened at the top-left cloud until then).
 	for i in 14:
 		CloudLog.records.append(_fake_record(i + 1))
 	await overlay.open()
-	check_equal(overlay.get_selected(), 0, "the top-left cloud is selected")
+	check(overlay.is_on_tabs() and overlay.get_tab() == ProgressOverlay.Tab.CLOUDS, "it opens on the tab bar, on Cloud Inspection")
+	check_equal(overlay.get_selected(), -1, "with nothing selected")
+	check(overlay.get_halo_slot() == null and not overlay.get_card().visible, "nothing glows and the card is hidden")
+	await tap(ProgressOverlay.DOWN_ACTION)
+	await wait_frames(1)
+	check_equal(overlay.get_selected(), 0, "down enters the grid at the top-left cloud")
+	check(not overlay.is_on_tabs() and overlay.get_card().visible, "the card shows it")
 	overlay.select(13)
 	overlay.close()
 	CloudLog.records.append(_fake_record(15))
 	await overlay.open()
-	check_equal(overlay.get_selected(), 0, "reopened, after moving away and another cloud, it is the top-left again")
+	check(overlay.is_on_tabs() and overlay.get_selected() == -1, "reopened, after moving away and another cloud, it is on the tab bar again")
 	check_equal(overlay.get_first_visible(), 0, "with the grid back at its top row")
+
+
+func test_up_from_the_top_row_or_a_goes_back_to_the_tab_bar() -> void:
+	for i in 6:
+		CloudLog.records.append(_fake_record(i + 1))
+	await overlay.open()
+	await tap(ProgressOverlay.INSPECT_ACTION)
+	await wait_frames(1)
+	check(not overlay.is_on_tabs() and overlay.get_selected() == 0 and not overlay.is_inspecting(),
+			"X on the tab bar enters the grid too, without inspecting")
+	overlay.select(5)
+	await tap(ProgressOverlay.UP_ACTION)
+	await wait_frames(1)
+	check_equal(overlay.get_selected(), 1, "up from the second row moves a row")
+	await tap(ProgressOverlay.UP_ACTION)
+	await wait_frames(1)
+	check(overlay.is_on_tabs() and overlay.get_selected() == -1, "up from the top row goes back to the tab bar")
+	await tap(ProgressOverlay.DOWN_ACTION)
+	await wait_frames(1)
+	await tap(ProgressOverlay.BACK_ACTION)
+	await wait_frames(1)
+	check(overlay.is_on_tabs() and overlay.get_selected() == -1, "A goes back to the tab bar too")
+	await tap(ProgressOverlay.RIGHT_ACTION)
+	await wait_frames(1)
+	check(overlay.get_tab() == ProgressOverlay.Tab.TOOLS, "on the tab bar, right switches to the Tool Box")
+	await tap(ProgressOverlay.RIGHT_ACTION)
+	await wait_frames(1)
+	check(overlay.get_tab() == ProgressOverlay.Tab.TOOLS, "and stops at the last tab")
+	await tap(ProgressOverlay.LEFT_ACTION)
+	await wait_frames(1)
+	check(overlay.get_tab() == ProgressOverlay.Tab.CLOUDS, "left goes back to Cloud Inspection")
 
 
 func test_no_clouds_yet_is_in_the_pause_screen_typeface() -> void:
 	await overlay.open()
+	overlay.enter_grid()
 	var pause := world.get_node(^"PauseScreen") as PauseScreen
 	var label := overlay.find_child("Empty", true, false) as Label
 	check(label.visible and label.get_theme_font(&"font") == pause.font, "the empty message is in the pause screen's face")
@@ -203,6 +254,7 @@ func test_no_clouds_yet_is_in_the_pause_screen_typeface() -> void:
 func test_the_card_uses_the_pause_screen_typeface() -> void:
 	CloudLog.records.append(_fake_record(1))
 	await overlay.open()
+	overlay.enter_grid()
 	var pause := world.get_node(^"PauseScreen") as PauseScreen
 	var label := overlay.get_card_label()
 	check(label.has_theme_font_override(&"font") and label.get_theme_font(&"font") == pause.font, "the data card is in the pause screen's face")
@@ -212,6 +264,7 @@ func test_the_card_is_frosted_glass_hugging_its_text() -> void:
 	# Plan 2026-12-08-jiggle-colour-card.
 	CloudLog.records.append(_fake_record(1))
 	await overlay.open()
+	overlay.enter_grid()
 	await wait_frames(2)
 	var card := overlay.get_card()
 	check_equal(overlay.get_card_label().get_theme_color(&"font_color"), Color.BLACK, "its text is black")
@@ -228,6 +281,7 @@ func test_the_selected_cloud_grows() -> void:
 	for i in 3:
 		CloudLog.records.append(_fake_record(i + 1))
 	await overlay.open()
+	overlay.enter_grid()
 	await wait_frames(30)
 	var selected := overlay.get_model(CloudLog.records[0])
 	var other := overlay.get_model(CloudLog.records[1])
@@ -244,6 +298,7 @@ func test_the_halo_hugs_the_selection_and_swells_with_the_pause_pulse() -> void:
 	for i in 3:
 		CloudLog.records.append(_fake_record(i + 1))
 	await overlay.open()
+	overlay.enter_grid()
 	await wait_frames(1)
 	check(overlay.get_halo_slot() == overlay.get_slot_for(0), "the selected cloud glows")
 	var glowing := 0
@@ -271,10 +326,11 @@ func test_the_halo_hugs_the_selection_and_swells_with_the_pause_pulse() -> void:
 
 func test_with_no_clouds_it_still_opens() -> void:
 	await overlay.open()
+	overlay.enter_grid()
 	check(overlay.is_open() and overlay.get_selected_record() == null, "it opens with nothing selected")
 	check(overlay.get_halo_slot() == null, "and nothing glows")
 	overlay.move_selection(1)
-	check_equal(overlay.get_selected(), 0, "and moving does nothing")
+	check(overlay.get_selected() == -1 and overlay.is_on_tabs(), "and moving or entering the grid does nothing")
 
 
 func test_inspecting_brings_the_cloud_to_the_middle_and_back() -> void:
@@ -282,6 +338,7 @@ func test_inspecting_brings_the_cloud_to_the_middle_and_back() -> void:
 	for i in 3:
 		CloudLog.records.append(_fake_record(i + 1))
 	await overlay.open()
+	overlay.enter_grid()
 	overlay.select(1)
 	await wait_frames(2)
 	var model := overlay.get_model(CloudLog.records[1])
@@ -320,14 +377,13 @@ func test_inspecting_brings_the_cloud_to_the_middle_and_back() -> void:
 	check(overlay.get_dim_alpha() > 0.0, "the darkening is still fading out, slowly")
 	await wait_frames(_frames(overlay.dim_time))
 	check_equal(overlay.get_dim_alpha(), 0.0, "and then gone")
-	var turned := model.rotation.y
-	await wait_frames(5)
-	check(not is_equal_approx(model.rotation.y, turned), "it turns on its own again")
+	check(overlay.is_facing_front(model), "home, still selected, it faces the front again")
 
 
 func test_the_stick_turns_and_tilts_and_y_b_zoom() -> void:
 	CloudLog.records.append(_fake_record(1))
 	await overlay.open()
+	overlay.enter_grid()
 	await wait_frames(1)
 	overlay.inspect()
 	await wait_frames(_frames(overlay.inspect_time) + 2)
@@ -367,6 +423,7 @@ func test_the_triggers_slide_the_view_and_it_orbits_what_it_looks_at() -> void:
 	# Plan 2026-12-09-inspect-strafe: as in flight, strafing right moves the view right.
 	CloudLog.records.append(_fake_record(1))
 	await overlay.open()
+	overlay.enter_grid()
 	await wait_frames(1)
 	var model := overlay.get_model(CloudLog.records[0])
 	overlay.inspect()
@@ -402,6 +459,7 @@ func test_the_triggers_slide_the_view_and_it_orbits_what_it_looks_at() -> void:
 func test_the_rest_size_does_not_depend_on_the_zoom_limit() -> void:
 	CloudLog.records.append(_fake_record(1))
 	await overlay.open()
+	overlay.enter_grid()
 	await wait_frames(1)
 	overlay.zoom_max = 1.5
 	overlay.inspect()
@@ -422,6 +480,7 @@ func test_the_rest_size_does_not_depend_on_the_zoom_limit() -> void:
 func test_select_while_inspecting_closes_everything() -> void:
 	CloudLog.records.append(_fake_record(1))
 	await overlay.open()
+	overlay.enter_grid()
 	await wait_frames(1)
 	overlay.inspect()
 	await wait_frames(5)
@@ -429,6 +488,7 @@ func test_select_while_inspecting_closes_everything() -> void:
 	await wait_frames(2)
 	check(not overlay.is_open() and not get_tree().paused, "Select closes the whole menu")
 	await overlay.open()
+	overlay.enter_grid()
 	await wait_frames(1)
 	check(not overlay.is_inspecting() and not overlay.get_inspect_view().visible, "reopened, it shows the grid")
 	check_equal(overlay.get_dim_alpha(), 0.0, "undimmed")
@@ -440,6 +500,7 @@ func test_an_inspected_cloud_fades_into_its_own_colours_and_back() -> void:
 	# Plan 2026-12-08-jiggle-colour-card.
 	CloudLog.records.append(_fake_record(1))
 	await overlay.open()
+	overlay.enter_grid()
 	await wait_frames(1)
 	var model := overlay.get_model(CloudLog.records[0])
 	check_equal(overlay.get_model_colour(model), 0.0, "in its slot it's a white cloud")
@@ -469,9 +530,93 @@ func test_an_inspected_cloud_fades_into_its_own_colours_and_back() -> void:
 
 func test_with_no_clouds_inspect_does_nothing() -> void:
 	await overlay.open()
+	overlay.enter_grid()
 	await tap(ProgressOverlay.INSPECT_ACTION)
 	await wait_frames(1)
 	check(not overlay.is_inspecting(), "nothing to inspect")
+
+
+func test_the_tool_box_lists_powerups_a_to_z_with_their_counts() -> void:
+	# Plan 2026-12-15-powerup-bricks.
+	CloudLog.records.append(_fake_record(1))
+	Toolbox.add(&"Q")
+	Toolbox.add(&"C", 3)
+	Toolbox.add(&"A")
+	await overlay.open()
+	overlay.set_tab(ProgressOverlay.Tab.TOOLS)
+	await wait_frames(1)
+	check_equal(overlay.get_items(), [&"A", &"C", &"Q"] as Array[StringName], "the Tool Box lists what's held, A to Z")
+	check(overlay.get_slot_for(2) != null and overlay.get_slot_for(3) == null, "one slot each, however many there are")
+	check(not overlay.get_badge_for(0).visible, "a single one has no count")
+	check(overlay.get_badge_for(1).visible and overlay.get_badge_for(1).text == "x3", "three of one show x3 at its slot")
+	var slot := overlay.get_slot_for(1)
+	var badge := overlay.get_badge_for(1)
+	check(badge.get_parent() == slot.get_parent() and badge.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT
+			and badge.position.x >= slot.position.x + slot.size.x * 0.5 - 6.1 and badge.position.y <= slot.position.y + 4.1,
+			"at its top right, right-aligned")
+	check(not overlay.get_card().visible, "the card is hidden while the tab bar has the focus")
+	overlay.enter_grid()
+	overlay.move_selection(1)
+	await wait_frames(2)
+	check_equal(overlay.get_selected_tool(), &"C", "the stick steps through them")
+	var text := overlay.get_card_label().text
+	check(overlay.get_card().visible and text.contains("Powerup C") and text.contains("3"), "the card names the hovered powerup and its count")
+	check(not text.contains("Hello"), "without its description")
+	var token := overlay.get_item_model(&"C")
+	var other := overlay.get_item_model(&"A")
+	await wait_frames(_frames(overlay.face_time * 3.0))
+	check(overlay.is_facing_front(token), "the hovered token faces the front, still")
+	var turn := other.rotation.y
+	await wait_frames(5)
+	check(not is_equal_approx(other.rotation.y, turn), "the others turn slowly")
+	check(overlay.get_halo_slot() == overlay.get_slot_for(1), "it glows like a selected cloud")
+	overlay.set_tab(ProgressOverlay.Tab.CLOUDS)
+	check_equal(overlay.get_items().size(), 1, "back on Cloud Inspection, the clouds show again")
+	check(not overlay.get_badge_for(0).visible, "with no counts")
+
+
+func test_with_no_powerups_the_tool_box_says_so() -> void:
+	await overlay.open()
+	overlay.set_tab(ProgressOverlay.Tab.TOOLS)
+	var label := overlay.find_child("Empty", true, false) as Label
+	check(label.visible and label.text == "No tools yet", "No tools yet")
+	overlay.enter_grid()
+	check(overlay.is_on_tabs(), "and there's no grid to enter")
+
+
+func test_inspecting_a_powerup_shows_its_description_beside_it() -> void:
+	Toolbox.add(&"B", 2)
+	await overlay.open()
+	overlay.set_tab(ProgressOverlay.Tab.TOOLS)
+	overlay.enter_grid()
+	await wait_frames(2)
+	var model := overlay.get_item_model(&"B")
+	await tap(ProgressOverlay.INSPECT_ACTION)
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	check(overlay.is_inspecting() and overlay.get_inspect_view().is_ancestor_of(model), "X inspects it")
+	var screen := overlay.get_viewport().get_visible_rect().size
+	var view := overlay.get_inspect_view()
+	check(view.get_global_rect().get_center().distance_to(overlay.get_inspect_center()) < 2.0
+			and overlay.get_inspect_center().x < screen.x * 0.5, "it settles left of the middle")
+	check(view.get_global_rect().size.y > overlay.get_slot_for(0).size.y * 1.5, "larger than in its slot")
+	var text := overlay.get_tool_text()
+	check(text.visible and text.text == Toolbox.get_description(&"B"), "its description shows")
+	check(text.get_global_rect().position.x > overlay.get_inspect_center().x, "to its right")
+	check(not overlay.get_card().visible, "in place of the card")
+	hold(ProgressOverlay.ZOOM_IN_ACTION)
+	await wait_frames(20)
+	release(ProgressOverlay.ZOOM_IN_ACTION)
+	check_equal(overlay.get_inspect_zoom(), 1.0, "Y doesn't zoom a powerup")
+	var yaw := overlay.get_inspect_yaw()
+	hold(ProgressOverlay.RIGHT_ACTION)
+	await wait_frames(20)
+	release(ProgressOverlay.RIGHT_ACTION)
+	check(overlay.get_inspect_yaw() > yaw, "the stick turns it")
+	await tap(ProgressOverlay.BACK_ACTION)
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	check(overlay.get_slot_for(0).is_ancestor_of(model), "A puts it back")
+	check(not text.visible and overlay.get_card().visible, "the description goes and the card is back")
+	check(not overlay.is_on_tabs(), "still in the grid")
 
 
 func _frames(seconds: float) -> int:

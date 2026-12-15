@@ -28,6 +28,7 @@ Controllers="*res://scripts/autoload/controllers.gd"
 Graphics="*res://scripts/autoload/graphics.gd"
 Difficulty="*res://scripts/autoload/difficulty.gd"
 CloudLog="*res://scripts/autoload/cloud_log.gd"
+Toolbox="*res://scripts/autoload/toolbox.gd"
 
 [display]
 

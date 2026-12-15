@@ -1,0 +1,170 @@
+extends "res://tests/test_case.gd"
+
+## Powerup Bricks and the powerup card (plan 2026-12-15-powerup-bricks): the EK Test world scatters
+## bricks over its floor; the ship flies into one, a card spins through the letters A to Z, lands on the
+## rolled powerup, which goes into the Toolbox, blinks, and then X closes it.
+
+const EK_TEST := "res://scenes/world/ek_test.tscn"
+const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
+
+var world: Node3D
+var card: PowerupCard
+
+
+func before_each() -> void:
+	Toolbox.clear()
+
+
+func after_each() -> void:
+	if card and is_instance_valid(card):
+		card.close()
+	get_tree().paused = false
+	Toolbox.clear()
+
+
+func test_ek_test_scatters_bricks_over_the_play_area() -> void:
+	world = await _load_ek()
+	await wait_physics(2)
+	var bricks := world.find_child("PowerupBricks", true, false) as PowerupBricks
+	if not check(bricks != null, "set-up: EK Test has Powerup Bricks"):
+		return
+	var list := bricks.get_bricks()
+	check_equal(list.size(), bricks.brick_count, "it places brick_count bricks")
+	var director := get_zurd_director(world)
+	var inside := true
+	var apart := true
+	var above := true
+	var space := world.get_world_3d().direct_space_state
+	for i in list.size():
+		var at := list[i].global_position
+		inside = inside and Vector2(at.x, at.z).distance_to(director.grazing_center) <= director.grazing_radius
+		for j in range(i + 1, list.size()):
+			var other := list[j].global_position
+			apart = apart and Vector2(at.x - other.x, at.z - other.z).length() >= bricks.brick_spacing - 0.01
+		var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 2000.0, at + Vector3.DOWN * 4000.0, 1)
+		var hit := space.intersect_ray(query)
+		above = above and not hit.is_empty() and at.y - list[i].size * 0.5 > hit["position"].y + 0.5
+	check(inside, "every brick is inside the play area")
+	check(apart, "at least brick_spacing apart")
+	check(above, "each hovering above the floor")
+
+
+func test_world_01_has_no_bricks() -> void:
+	world = await load_world(false)
+	check(world.find_child("PowerupBricks", true, false) == null, "World 01 has none: bricks are in EK Test only")
+
+
+func test_flying_into_a_brick_spins_the_card_and_stores_the_powerup() -> void:
+	world = await _load_ek()
+	await wait_physics(2)
+	card = world.get_node(^"PowerupCard") as PowerupCard
+	var brick := (world.find_child("PowerupBricks", true, false) as PowerupBricks).get_bricks()[0]
+	var letters := watch(card.letter_shown)
+	var ship := get_ship(world)
+	ship.global_position = brick.global_position
+	var opened := await wait_until(func() -> bool: return card.is_open(), 2.0)
+	if not check(opened, "flying into a brick opens the powerup card"):
+		return
+	check(not brick.is_active(), "the brick is collected")
+	check(get_tree().paused, "the game pauses")
+	var result := card.get_result()
+	check(Toolbox.IDS.has(result), "a powerup was rolled: %s" % result)
+	check(Toolbox.get_entries().is_empty(), "it isn't stored until the letter lands")
+	await wait_frames(10)
+	await tap(PowerupCard.CLOSE_ACTION)
+	await wait_frames(1)
+	check(card.is_open(), "X during the spin doesn't close it")
+	var frames := 11
+	while not card.can_close() and frames < 1000:
+		await wait_frames(1)
+		frames += 1
+	check(frames >= ceili((card.spin_time + card.blink_time) * 60.0) - 2, "it spins and blinks before it can close (%d frames)" % frames)
+	check_equal(Toolbox.get_count(result), 1, "the landed powerup is in the Tool Box")
+	var shown: Array = letters.map(func(args: Array) -> StringName: return args[0])
+	var repeats := 0
+	for i in range(1, shown.size()):
+		if shown[i] == shown[i - 1]:
+			repeats += 1
+	check(shown.size() >= 8, "it cycles through many letters (%d)" % shown.size())
+	check_equal(repeats, 0, "never the same letter twice in a row")
+	check_equal(shown[-1], result, "and lands on the rolled one")
+	await tap(PowerupCard.CLOSE_ACTION)
+	await wait_frames(2)
+	check(not card.is_open() and not get_tree().paused, "after the blinks X closes it and the game carries on")
+
+
+func test_only_the_ship_collects_a_brick() -> void:
+	world = await _load_ek()
+	await wait_physics(2)
+	var brick := (world.find_child("PowerupBricks", true, false) as PowerupBricks).get_bricks()[0]
+	spawn_object(SLAB, brick.global_position)
+	await wait_physics(10)
+	check(brick.is_active(), "an object passing through doesn't collect it")
+
+
+func test_a_collected_brick_comes_back_elsewhere_out_of_view() -> void:
+	world = await _load_ek()
+	await wait_physics(2)
+	card = world.get_node(^"PowerupCard") as PowerupCard
+	var bricks := world.find_child("PowerupBricks", true, false) as PowerupBricks
+	bricks.brick_respawn_delay = 0.5
+	var brick := bricks.get_bricks()[0]
+	var was := brick.global_position
+	brick.collect()
+	check(not brick.is_active(), "set-up: collected")
+	await wait_until(func() -> bool: return card.is_open(), 1.0)
+	card.close()
+	await wait_frames(2)
+	var back := await wait_until(func() -> bool: return brick.is_active(), 3.0)
+	if not check(back, "it comes back after brick_respawn_delay"):
+		return
+	var at := brick.global_position
+	check(Vector2(at.x - was.x, at.z - was.z).length() >= bricks.brick_spacing - 0.01, "somewhere else")
+	var ship := get_ship(world)
+	check(Vector2(at.x - ship.global_position.x, at.z - ship.global_position.z).length() >= bricks.respawn_min_distance - 0.01,
+			"away from the ship")
+	var camera := world.get_viewport().get_camera_3d()
+	var in_view := true
+	for plane in camera.get_frustum():
+		in_view = in_view and plane.distance_to(at) <= 10.0
+	check(not in_view, "out of its view")
+
+
+func test_the_card_waits_while_paused_and_nothing_opens_over_it() -> void:
+	world = await load_world(false)
+	card = world.get_node(^"PowerupCard") as PowerupCard
+	var pause_screen := world.get_node(^"PauseScreen") as PauseScreen
+	var overlay := world.get_node(^"ProgressOverlay") as ProgressOverlay
+	pause_screen.open()
+	EventBus.powerup_brick_collected.emit(null)
+	EventBus.powerup_brick_collected.emit(null)
+	await wait_frames(5)
+	check(not card.is_open(), "a brick's card waits while the pause menu is open")
+	pause_screen.close()
+	var opened := await wait_until(func() -> bool: return card.is_open(), 2.0)
+	check(opened, "and opens once the game carries on")
+	await tap(PauseScreen.PAUSE_ACTION)
+	await wait_frames(2)
+	check(not pause_screen.is_open(), "the pause button does nothing while the card is open")
+	await tap(ProgressOverlay.OPEN_ACTION)
+	await wait_frames(2)
+	check(not overlay.is_open(), "nor does the progress button")
+	card.close()
+	var second := await wait_until(func() -> bool: return card.is_open(), 2.0)
+	check(second, "a second brick's card follows the first")
+	card.close()
+	await wait_frames(2)
+	check_equal(Toolbox.get_entries().reduce(func(total: int, id: StringName) -> int: return total + Toolbox.get_count(id), 0), 2,
+			"both powerups are stored")
+
+
+func _load_ek() -> Node3D:
+	var ek := (load(EK_TEST) as PackedScene).instantiate() as Node3D
+	var director := ek.find_child("ZurdDirector", true, false)
+	if director:
+		director.set(&"spawn_at_start", false)
+	get_tree().root.add_child(ek)
+	_worlds.append(ek)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	return ek

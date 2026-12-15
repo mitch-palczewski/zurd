@@ -26,6 +26,8 @@ const BACK_ACTION := &"ship_swat_ahead"
 @export var progress_overlay: ProgressOverlay
 ## The unlock card; the pause button does nothing while it's open.
 @export var unlock_card: UnlockCard
+## The powerup card: the pause button does nothing while it is open (plan 2026-12-15-powerup-bricks).
+@export var powerup_card: PowerupCard
 ## The game over screen; the pause button does nothing while it's open (plan 2026-12-13-latch-drains-arsenal).
 @export var game_over: GameOverScreen
 ## A menu line's height, as a share of the screen's.
@@ -80,7 +82,7 @@ func _process(delta: float) -> void:
 		if _open:
 			close()
 		elif not (progress_overlay and progress_overlay.is_open()) and not (unlock_card and unlock_card.is_open()) \
-				and not (game_over and game_over.is_open()):
+				and not (game_over and game_over.is_open()) and not (powerup_card and powerup_card.is_open()):
 			open()
 		return
 	if not _open:
@@ -236,6 +238,7 @@ func answer(yes: bool) -> void:
 		return
 	# A fresh run: the progress screen's clouds go too (plan 2026-12-12-object-unlocks, Q12).
 	CloudLog.clear()
+	Toolbox.clear()
 	var path := MAIN_MENU_PATH
 	if _confirming == Item.RESET_WORLD:
 		var world := get_parent()

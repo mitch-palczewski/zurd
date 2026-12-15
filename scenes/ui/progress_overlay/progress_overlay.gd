@@ -2,16 +2,22 @@ class_name ProgressOverlay
 extends CanvasLayer
 
 ## The progress overlay (plans 2026-12-06-progress-screen, 2026-12-08-progress-grid): Select (or Tab),
-## action `progress_screen`, pauses the game and shows every cloud made since the game started
-## ([code]CloudLog[/code]) as puffy white models in a grid [member columns] across, reading left to
-## right, at the top right of the space beside the data card. The turn actions step one cloud (running
-## on into the next row), forward / reverse step a row; the selection stops at the ends. The grid stays
-## still and shifts a row only when the selection moves past its [member visible_rows] rows. The
-## selected cloud turns, grows to [member selected_scale] and wears a soft glow hugging its outline (the
-## halo, plan 2026-12-08-form-fitting-halo) that swells at the pause screen's pulse and cycles through
-## [member halo_colors]. A data card on the right shows its size and the objects that made it. The game
-## behind is frozen as a still and out of focus, exactly as on the pause screen; the world's HUDs are
-## hidden. No UI design yet.
+## action `progress_screen`, pauses the game and shows two tabs (plan 2026-12-15-powerup-bricks):
+## *Cloud Inspection*, every cloud made since the game started ([code]CloudLog[/code]) as puffy white
+## models, and *Tool Box*, the powerups picked up this run ([code]Toolbox[/code]) as placeholder tokens,
+## A to Z, a duplicate's count at its slot's top right. Each tab is a grid [member columns] across,
+## reading left to right, at the top right of the space beside the card, under the tab bar.
+## It opens with the tab bar in focus on *Cloud Inspection* and nothing selected: left / right switch
+## tabs, and down (or X) enters the tab's grid at its first item. In the grid the turn actions step one
+## item (running on into the next row), forward / reverse a row; the selection stops at the ends; up from
+## the top row, or A, goes back to the tab bar. The grid stays still and shifts a row only when the
+## selection moves past its [member visible_rows] rows. Every model turns slowly; the selected one eases
+## round to face the camera and holds still, grows to [member selected_scale] and wears a soft glow
+## hugging its outline (the halo, plan 2026-12-08-form-fitting-halo) that swells at the pause screen's
+## pulse and cycles through [member halo_colors]. A card on the right shows the selected cloud's size and
+## objects, or the selected powerup's name and count. X inspects the selection. The game behind is frozen
+## as a still and out of focus, exactly as on the pause screen; the world's HUDs are hidden. No UI design
+## yet.
 
 const OPEN_ACTION := &"progress_screen"
 const LEFT_ACTION := &"ship_turn_left"
@@ -52,12 +58,21 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 @export var unlock_card: UnlockCard
 ## The game over screen; the progress button does nothing while it's open (plan 2026-12-13-latch-drains-arsenal).
 @export var game_over: GameOverScreen
-## Clouds across each row.
+## The powerup card; the progress button does nothing while it's open (plan 2026-12-15-powerup-bricks).
+@export var powerup_card: PowerupCard
+## Items across each row.
 @export_range(1, 8) var columns: int = 4
 ## Rows on screen at once.
 @export_range(1, 6) var visible_rows: int = 3
-## How fast the selected cloud turns (radians per second).
-@export var turn_speed: float = 0.6
+## How fast every unselected model turns (radians per second; the selected one turned at 0.6 until
+## 2026-12-15).
+@export var idle_turn_speed: float = 0.3
+## Seconds for the selected model to ease round to face the camera (most of the way).
+@export var face_time: float = 0.35
+## Unselected slots are redrawn every this many frames (their turn is slow), to spare the GPU.
+@export_range(1, 10) var idle_redraw_frames: int = 3
+## The tab bar's height above the grid, in pixels on a 1080-pixel-high screen.
+@export var tab_bar_height: float = 64.0
 ## How big an unselected cloud is in its slot (1 fills it), leaving room for the selected one to grow.
 @export_range(0.3, 1.0) var model_fit: float = 0.67
 ## The selected cloud's size, times an unselected one's.
@@ -114,6 +129,10 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 ## The grid's blur at its strongest while inspecting (the blur shader's own settings).
 @export var inspect_blur_amount: float = 3.0
 @export var inspect_blur_spread: float = 12.0
+## An inspected powerup sits this share of the way across the screen, its description starting at
+## [member tool_text_left] and reaching to the right margin, so the pair is centred.
+@export_range(0.1, 0.5) var tool_inspect_x: float = 0.3
+@export_range(0.3, 0.9) var tool_text_left: float = 0.52
 
 @export_group("Card")
 ## The data card is frosted glass (plan 2026-12-08-jiggle-colour-card): the view behind it blurred
@@ -126,14 +145,26 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 @export var card_shader: Shader = preload("res://assets/shaders/frosted_card.gdshader")
 @export_group("")
 
+## The tabs, in the tab bar's order.
+enum Tab { CLOUDS, TOOLS }
+const TAB_NAMES: PackedStringArray = ["Cloud Inspection", "Tool Box"]
+## A powerup token's gold (placeholder).
+const TOKEN_GOLD := Color(1.0, 0.76, 0.18)
+
 var _open: bool = false
 var _was_paused: bool = false
-var _selected: int = 0
+## The tab shown, and whether the tab bar has the focus (then nothing in the grid is selected).
+var _tab: Tab = Tab.CLOUDS
+var _on_tabs: bool = true
+## The selected item's place in the tab's list, -1 when none is.
+var _selected: int = -1
 var _first_row: int = 0
 ## Seconds since it opened, counted while paused, for the halo's pulse and colours.
 var _open_time: float = 0.0
-## Each cloud's model, built the first time it's shown: { CloudRecord: Node3D }.
+## Each item's model, built the first time it's shown: { CloudRecord or powerup id: Node3D }.
 var _models: Dictionary = {}
+## Frames since it opened, to take turns redrawing the unselected slots.
+var _frame: int = 0
 var _hidden_layers: Array[CanvasLayer] = []
 var _disabled_3d: bool = false
 var _rng := RandomNumberGenerator.new()
@@ -149,9 +180,14 @@ var _card: PanelContainer
 var _card_style: StyleBoxFlat
 var _card_label: Label
 var _slots: Array[SubViewportContainer] = []
-## Whether each slot's view is drawn every frame (its cloud turns or changes size).
-var _slot_live: Array[bool] = []
+## Each slot's stack count (x2, x3…) at its top right, in the Tool Box.
+var _badges: Array[Label] = []
 var _slot_side: float = 0.0
+var _tab_bar: HBoxContainer
+var _tab_labels: Array[Label] = []
+var _tab_lines: Array[ColorRect] = []
+## The inspected powerup's description, on the screen beside it.
+var _tool_text: Label
 
 ## Inspecting: whether it's on (or going back), how far the drift is (0 in the grid, 1 in the middle)
 ## and the dimming (0 to 1, slower), the slot it came from, and the hand-turned yaw, tilt and zoom
@@ -200,33 +236,46 @@ func _process(delta: float) -> void:
 		if _open:
 			close()
 		elif not (pause_screen and pause_screen.is_open()) and not (unlock_card and unlock_card.is_open()) \
-				and not (game_over and game_over.is_open()):
+				and not (game_over and game_over.is_open()) and not (powerup_card and powerup_card.is_open()):
 			open()
 		return
 	if not _open:
 		return
 	_open_time += delta
+	_frame += 1
 	if _inspect_model:
 		if _inspecting and Input.is_action_just_pressed(BACK_ACTION):
 			stop_inspecting()
 		_update_inspect(delta)
+	elif _on_tabs:
+		if Input.is_action_just_pressed(LEFT_ACTION):
+			set_tab(_tab - 1)
+		elif Input.is_action_just_pressed(RIGHT_ACTION):
+			set_tab(_tab + 1)
+		elif Input.is_action_just_pressed(DOWN_ACTION) or Input.is_action_just_pressed(INSPECT_ACTION):
+			enter_grid()
 	else:
 		if Input.is_action_just_pressed(INSPECT_ACTION):
 			inspect()
+		elif Input.is_action_just_pressed(BACK_ACTION):
+			leave_grid()
 		elif Input.is_action_just_pressed(LEFT_ACTION):
 			move_selection(-1)
 		elif Input.is_action_just_pressed(RIGHT_ACTION):
 			move_selection(1)
 		elif Input.is_action_just_pressed(UP_ACTION):
-			move_row(-1)
+			if _row_of(_selected) == 0:
+				leave_grid()
+			else:
+				move_row(-1)
 		elif Input.is_action_just_pressed(DOWN_ACTION):
 			move_row(1)
-		var model := _get_model_node(get_selected_record())
-		if model and not _inspect_model:
-			model.rotate_y(turn_speed * delta)
+	_update_turning(delta)
 	_update_dim(delta)
 	_update_sizes(delta)
 	_update_halo()
+	_update_tab_bar()
+	_update_tool_text()
 	# The text's height settles once it's laid out at the card's width.
 	_fit_card()
 
@@ -288,8 +337,7 @@ func get_inspect_rest_size() -> float:
 ## Takes the selected cloud out of its slot: it drifts and grows to the middle of the screen while the
 ## grid blurs and the screen behind it darkens (plan 2026-12-08-cloud-inspect).
 func inspect() -> void:
-	var record := get_selected_record()
-	var model := _get_model_node(record)
+	var model := _get_model_node(get_selected_item())
 	var slot := get_slot_for(_selected)
 	if not _open or _inspect_model or model == null or slot == null:
 		return
@@ -312,6 +360,7 @@ func inspect() -> void:
 	_inspect_view.visible = true
 	(_inspect_view.get_child(0) as SubViewport).render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_inspect_blur.visible = true
+	_update_card()
 	_update_inspect(0.0)
 
 
@@ -333,18 +382,28 @@ func _fit_inspect_size(model: Node3D) -> float:
 			var at := camera.unproject_position(mesh.global_transform * box.get_endpoint(corner))
 			reach.x = maxf(reach.x, absf(at.x - middle.x))
 			reach.y = maxf(reach.y, absf(at.y - middle.y))
-	var screen := get_viewport().get_visible_rect().size
-	var room := Vector2(screen.x * (1.0 - card_width) * 0.5 - margin, screen.y * 0.5 - margin)
+	var room := _get_inspect_room()
 	if reach.x <= 0.0 or reach.y <= 0.0 or room.x <= 0.0 or room.y <= 0.0:
 		return selected_scale
 	var full := inspect_max_fill * minf(room.x / reach.x, room.y / reach.y)
 	return full / maxf(inspect_fit_zoom, 0.01)
 
 
-## Where the inspected cloud settles: the middle of the space between the screen's left edge and the
-## data card.
+## Half the space the inspected model may fill, around [method get_inspect_center]: for a cloud, between
+## the screen's left edge and the card; for a powerup, between the left edge and its description.
+func _get_inspect_room() -> Vector2:
+	var screen := get_viewport().get_visible_rect().size
+	var center := get_inspect_center()
+	var right := screen.x * (1.0 - card_width) if _tab == Tab.CLOUDS else screen.x * tool_text_left
+	return Vector2(minf(center.x, right - center.x) - margin, screen.y * 0.5 - margin)
+
+
+## Where the inspected model settles: a cloud in the middle of the space between the screen's left edge
+## and the data card; a powerup [member tool_inspect_x] across, its description to its right.
 func get_inspect_center() -> Vector2:
 	var screen := get_viewport().get_visible_rect().size
+	if _tab == Tab.TOOLS:
+		return Vector2(screen.x * tool_inspect_x, screen.y * 0.5)
 	return Vector2(screen.x * (1.0 - card_width) * 0.5, screen.y * 0.5)
 
 
@@ -371,7 +430,8 @@ func _update_inspect(delta: float) -> void:
 		_yaw += _yaw_speed * delta
 		# Up and down tilt it all the way round, as far as the stick is held.
 		_tilt += _tilt_speed * delta
-		var zoom := Input.get_axis(ZOOM_OUT_ACTION, ZOOM_IN_ACTION)
+		# A powerup is only turned and tilted: no zoom, no slide.
+		var zoom := Input.get_axis(ZOOM_OUT_ACTION, ZOOM_IN_ACTION) if _tab == Tab.CLOUDS else 0.0
 		_zoom_speed = move_toward(_zoom_speed, zoom * zoom_speed, zoom_speed / maxf(zoom_ease, 0.001) * delta)
 		_zoom = clampf(_zoom * pow(2.0, _zoom_speed * delta), zoom_min, zoom_max)
 		if _zoom <= zoom_min or _zoom >= zoom_max:
@@ -379,7 +439,7 @@ func _update_inspect(delta: float) -> void:
 		# The triggers slide the view along the screen's left-right, as they strafe the ship: the focus
 		# point moves the view's way, so the cloud slides the other way on screen. It stays inside the
 		# cloud's own box.
-		var strafe := Input.get_axis(STRAFE_LEFT_ACTION, STRAFE_RIGHT_ACTION)
+		var strafe := Input.get_axis(STRAFE_LEFT_ACTION, STRAFE_RIGHT_ACTION) if _tab == Tab.CLOUDS else 0.0
 		_strafe_speed = move_toward(_strafe_speed, strafe * strafe_speed, strafe_speed / maxf(inspect_turn_ease, 0.001) * delta)
 		var turned := Basis(Vector3.RIGHT, _tilt) * Basis(Vector3.UP, _yaw)
 		var across := turned.inverse() * Vector3.RIGHT
@@ -455,30 +515,99 @@ func _update_dim(delta: float) -> void:
 	_dim.visible = _dim_amount > 0.0
 	_dim.color = Color(0.0, 0.0, 0.0, dim_strength * smoothstep(0.0, 1.0, _dim_amount))
 
-## The selected cloud's place in [code]CloudLog.records[/code].
+## The selected item's place in the tab's list, -1 while the tab bar has the focus.
 func get_selected() -> int:
 	return _selected
 
 
+## The selected cloud, or null (none selected, or the Tool Box is shown).
 func get_selected_record() -> CloudRecord:
-	var records := CloudLog.records
-	return records[_selected] if _selected >= 0 and _selected < records.size() else null
+	return get_selected_item() as CloudRecord if _tab == Tab.CLOUDS else null
 
 
-## The first cloud in view (the top-left slot's).
+## The selected powerup's id, or &"" (none selected, or the clouds are shown).
+func get_selected_tool() -> StringName:
+	return get_selected_item() if _tab == Tab.TOOLS and get_selected_item() != null else &""
+
+
+## The selected item: a CloudRecord or a powerup id; null when none is.
+func get_selected_item() -> Variant:
+	var items := get_items()
+	return items[_selected] if _selected >= 0 and _selected < items.size() else null
+
+
+## The shown tab's items, in grid order: the clouds, or the powerups held (A to Z).
+func get_items() -> Array:
+	if _tab == Tab.TOOLS:
+		return Toolbox.get_entries()
+	return CloudLog.records
+
+
+func get_tab() -> Tab:
+	return _tab
+
+
+## True while the tab bar has the focus (nothing in the grid is selected).
+func is_on_tabs() -> bool:
+	return _on_tabs
+
+
+## Shows tab [param tab] (clamped to the tabs there are), the tab bar keeping the focus.
+func set_tab(tab: int) -> void:
+	tab = clampi(tab, 0, TAB_NAMES.size() - 1)
+	if _inspect_model:
+		return
+	_on_tabs = true
+	_selected = -1
+	if tab == _tab:
+		return
+	_tab = tab as Tab
+	_first_row = 0
+	if _open:
+		_refresh()
+
+
+## Moves the focus from the tab bar into the grid, at its first item. Nothing happens with an empty tab.
+func enter_grid() -> void:
+	if get_items().is_empty() or _inspect_model:
+		return
+	_on_tabs = false
+	_selected = 0
+	_first_row = 0
+	if _open:
+		_refresh()
+
+
+## Moves the focus back to the tab bar; nothing stays selected.
+func leave_grid() -> void:
+	if _inspect_model:
+		return
+	_on_tabs = true
+	_selected = -1
+	if _open:
+		_refresh()
+
+
+## The first item in view (the top-left slot's).
 func get_first_visible() -> int:
 	return _first_row * columns
 
 
-## The slot showing the cloud at [param index], or null when it isn't in view.
+## The slot showing the item at [param index], or null when it isn't in view.
 func get_slot_for(index: int) -> Control:
 	var slot := index - get_first_visible()
-	if index < 0 or index >= CloudLog.records.size() or slot < 0 or slot >= _slots.size():
+	if index < 0 or index >= get_items().size() or slot < 0 or slot >= _slots.size():
 		return null
 	return _slots[slot]
 
 
-## The slot whose cloud glows now (the selected one), or null when none does.
+## The stack count label on the slot showing the item at [param index] (tests).
+func get_badge_for(index: int) -> Label:
+	var slot := get_slot_for(index)
+	return _badges[_slots.find(slot)] if slot else null
+
+
+## The slot whose item glows now (the selected one), or null when none does.
 func get_halo_slot() -> Control:
 	for slot in _slots:
 		if slot.material == _glow:
@@ -497,7 +626,7 @@ func get_halo_color() -> Color:
 
 
 ## Pauses the game, hides the world's HUDs, freezes the view as a still out of focus and shows the
-## clouds, the top-left one always selected.
+## clouds, the tab bar in focus on Cloud Inspection and nothing selected (plan 2026-12-15-powerup-bricks).
 func open() -> void:
 	if _open:
 		return
@@ -505,10 +634,12 @@ func open() -> void:
 	_was_paused = get_tree().paused
 	get_tree().paused = true
 	_hide_huds()
-	# Always the top-left cloud, however many there are (2026-12-08).
-	_selected = 0
+	_tab = Tab.CLOUDS
+	_on_tabs = true
+	_selected = -1
 	_first_row = 0
 	_open_time = 0.0
+	_frame = 0
 	await _freeze_backdrop()
 	if not _open:
 		return
@@ -518,6 +649,7 @@ func open() -> void:
 	for model: Node3D in _models.values():
 		model.scale = Vector3.ONE * _get_target_scale(model)
 	_update_halo()
+	_update_tab_bar()
 
 
 ## Hides the overlay, shows the HUDs again and lets the game carry on.
@@ -541,17 +673,19 @@ func close() -> void:
 	get_tree().paused = _was_paused
 
 
-## Moves the selection by [param step] clouds, running on across rows and stopping at the first and
-## last.
+## Moves the selection by [param step] items, running on across rows and stopping at the first and
+## last. Nothing happens while the tab bar has the focus.
 func move_selection(step: int) -> void:
+	if _selected < 0:
+		return
 	select(_selected + step)
 
 
-## Moves the selection [param step] rows down (up when negative). A move past the last cloud lands on
+## Moves the selection [param step] rows down (up when negative). A move past the last item lands on
 ## it when it's in a lower row; past the first or last row it does nothing.
 func move_row(step: int) -> void:
-	var count := CloudLog.records.size()
-	if count == 0:
+	var count := get_items().size()
+	if count == 0 or _selected < 0:
 		return
 	var target := _selected + step * columns
 	if target < 0:
@@ -563,58 +697,72 @@ func move_row(step: int) -> void:
 	select(target)
 
 
+## Selects the item at [param index] (clamped), moving the focus into the grid.
 func select(index: int) -> void:
-	var count := CloudLog.records.size()
+	var count := get_items().size()
 	if count == 0 or _inspect_model:
 		return
 	index = clampi(index, 0, count - 1)
 	if index == _selected and _open:
 		return
 	_selected = index
+	_on_tabs = false
 	if _open:
 		_refresh()
 
 
 ## The model of [param record], building it the first time (tests read it too).
 func get_model(record: CloudRecord) -> Node3D:
-	if record == null:
+	return get_item_model(record)
+
+
+## The model of a cloud record or a powerup id, building it the first time.
+func get_item_model(item: Variant) -> Node3D:
+	if item == null:
 		return null
-	if not _models.has(record):
-		_models[record] = _build_model(record)
-	return _models[record]
+	if not _models.has(item):
+		_models[item] = _build_model(item) if item is CloudRecord else _build_token(item)
+	return _models[item]
 
 
-func _get_model_node(record: CloudRecord) -> Node3D:
-	return _models.get(record) if record and _models.has(record) else null
+func _get_model_node(item: Variant) -> Node3D:
+	return _models.get(item) if item != null and _models.has(item) else null
 
 
-## Which slot shows which cloud: the slots stay put, and the grid shifts a row only when the selection
-## moves past its rows. Slots past the last cloud are left empty.
+## Which slot shows which item: the slots stay put, and the grid shifts a row only when the selection
+## moves past its rows. Slots past the last item are left empty.
 func _refresh() -> void:
-	var count := CloudLog.records.size()
-	var row := _row_of(_selected)
-	if row < _first_row:
-		_first_row = row
-	elif row >= _first_row + visible_rows:
-		_first_row = row - visible_rows + 1
+	var items := get_items()
+	var count := items.size()
+	if _selected >= count:
+		_selected = count - 1 if not _on_tabs else -1
+	if _selected >= 0:
+		var row := _row_of(_selected)
+		if row < _first_row:
+			_first_row = row
+		elif row >= _first_row + visible_rows:
+			_first_row = row - visible_rows + 1
 	_first_row = clampi(_first_row, 0, maxi(_row_of(count - 1) - visible_rows + 1, 0))
+	_empty_label.text = "No tools yet" if _tab == Tab.TOOLS else "No clouds yet"
 	_empty_label.visible = count == 0
-	_card.visible = count > 0
 	var first := get_first_visible()
 	for i in _slots.size():
 		var slot := _slots[i]
 		var index := first + i
-		var record: CloudRecord = CloudLog.records[index] if index < count else null
-		slot.visible = record != null
-		_show_in_slot(i, record)
+		var item: Variant = items[index] if index < count else null
+		slot.visible = item != null
+		_show_in_slot(i, item)
+		var stack := Toolbox.get_count(item) if _tab == Tab.TOOLS and item != null else 0
+		_badges[i].text = "x%d" % stack
+		_badges[i].visible = stack > 1
 	_update_card()
 
 
-func _show_in_slot(slot_index: int, record: CloudRecord) -> void:
+func _show_in_slot(slot_index: int, item: Variant) -> void:
 	var slot := _slots[slot_index]
 	var viewport := slot.get_child(0) as SubViewport
 	var holder := viewport.get_node(^"Holder") as Node3D
-	var model := get_model(record)
+	var model := get_item_model(item)
 	for child in holder.get_children():
 		if child != model:
 			holder.remove_child(child)
@@ -622,37 +770,60 @@ func _show_in_slot(slot_index: int, record: CloudRecord) -> void:
 		if model.get_parent():
 			model.get_parent().remove_child(model)
 		holder.add_child(model)
-	# Drawn once now; _update_sizes keeps the turning or resizing ones drawing every frame.
-	_slot_live[slot_index] = false
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
-## Eases each cloud in view toward its size (the selected one bigger), and draws a slot's view every
-## frame only while its cloud turns or changes size; once it settles it's drawn one last time.
+## Every model in view turns slowly at [member idle_turn_speed]; the selected one eases the short way
+## round to face the camera (yaw 0, as set up in its slot) and holds still there.
+func _update_turning(delta: float) -> void:
+	var items := get_items()
+	var first := get_first_visible()
+	var settle := 1.0 - exp(-3.0 * delta / maxf(face_time, 0.001))
+	for i in _slots.size():
+		var model := _get_model_node(items[first + i]) if first + i < items.size() else null
+		if model == null or model == _inspect_model:
+			continue
+		if first + i == _selected:
+			var yaw := lerp_angle(model.rotation.y, 0.0, settle)
+			model.rotation.y = 0.0 if absf(yaw) < 0.0005 else yaw
+		else:
+			model.rotation.y = wrapf(model.rotation.y + idle_turn_speed * delta, -PI, PI)
+
+
+## True once the model is facing front and still (tests).
+func is_facing_front(model: Node3D) -> bool:
+	return model != null and model.rotation.y == 0.0
+
+
+## Eases each item in view toward its size (the selected one bigger). The selected slot, and any whose
+## item changes size, is drawn every frame; the others, turning slowly, take turns every
+## [member idle_redraw_frames] frames.
 func _update_sizes(delta: float) -> void:
 	var rate := (selected_scale - 1.0) / maxf(grow_time, 0.001) * delta
+	var items := get_items()
 	var first := get_first_visible()
+	var every := maxi(idle_redraw_frames, 1)
 	for i in _slots.size():
-		var model := _get_model_node(CloudLog.records[first + i]) if first + i < CloudLog.records.size() else null
+		var model := _get_model_node(items[first + i]) if first + i < items.size() else null
 		if model == null or model == _inspect_model:
 			continue
 		var target := _get_target_scale(model)
 		var size := move_toward(model.scale.x, target, rate)
 		model.scale = Vector3.ONE * size
-		var live := first + i == _selected or not is_equal_approx(size, target)
-		if live != _slot_live[i]:
-			_slot_live[i] = live
-			var viewport := _slots[i].get_child(0) as SubViewport
-			viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if live else SubViewport.UPDATE_ONCE
+		var viewport := _slots[i].get_child(0) as SubViewport
+		if first + i == _selected or not is_equal_approx(size, target):
+			viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		elif viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS or (_frame + i) % every == 0:
+			viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
-## The grid row of the cloud or slot at [param index].
+## The grid row of the item or slot at [param index].
 func _row_of(index: int) -> int:
 	return floori(float(index) / columns)
 
 
 func _get_target_scale(model: Node3D) -> float:
-	return selected_scale if model == _get_model_node(get_selected_record()) else 1.0
+	return selected_scale if model == _get_model_node(get_selected_item()) else 1.0
 
 
 ## Puts the glow on the selected cloud's slot only, its reach swollen by the pause screen's pulse, in the
@@ -691,7 +862,16 @@ func _clear_slot(slot: SubViewportContainer) -> void:
 		holder.remove_child(child)
 
 
+## The card shows the selection: hidden while the tab bar has the focus (nothing is selected) and while a
+## powerup is inspected (its description is beside it instead).
 func _update_card() -> void:
+	_card.visible = _selected >= 0 and get_selected_item() != null \
+			and not (_tab == Tab.TOOLS and _inspect_model != null)
+	var tool := get_selected_tool()
+	if tool != &"":
+		_card_label.text = "%s\n\nCount: %d" % [Toolbox.get_display_name(tool), Toolbox.get_count(tool)]
+		_fit_card()
+		return
 	var record := get_selected_record()
 	if record == null:
 		_card_label.text = ""
@@ -750,6 +930,46 @@ func get_blur() -> ColorRect:
 	return _blur
 
 
+## The shown tab is white and underlined, the other dim; while the tab bar has the focus, the shown tab's
+## line pulses with the pause screen's pulse.
+func _update_tab_bar() -> void:
+	var period := pause_screen.pulse_period if pause_screen else DEFAULT_PULSE_PERIOD
+	for i in _tab_labels.size():
+		var shown := i == int(_tab)
+		_tab_labels[i].modulate = Color.WHITE if shown else Color(1.0, 1.0, 1.0, 0.4)
+		_tab_lines[i].visible = shown
+		if shown:
+			_tab_lines[i].modulate.a = lerpf(0.35, 1.0, PauseScreen.get_pulse(_open_time, period)) if _on_tabs else 1.0
+
+
+## The tab bar's names (tests).
+func get_tab_labels() -> Array[Label]:
+	return _tab_labels
+
+
+## The inspected powerup's description, beside it, fading in with the drift (tests).
+func get_tool_text() -> Label:
+	return _tool_text
+
+
+func _update_tool_text() -> void:
+	var showing := _tab == Tab.TOOLS and _inspect_model != null
+	_tool_text.visible = showing and _inspect_amount > 0.0
+	if not showing:
+		return
+	var tool := get_selected_tool()
+	_tool_text.text = Toolbox.get_description(tool) if tool != &"" else ""
+	_tool_text.modulate.a = smoothstep(0.0, 1.0, _inspect_amount)
+
+
+## A click on a tab's name shows it.
+func _on_tab_input(event: InputEvent, tab: int) -> void:
+	var click := event as InputEventMouseButton
+	if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT and _open and _inspect_model == null:
+		set_tab(tab)
+		leave_grid()
+
+
 # ==============================================================================
 # Building
 # ==============================================================================
@@ -792,9 +1012,47 @@ func _build() -> void:
 	_glow = ShaderMaterial.new()
 	_glow.shader = halo_shader
 
+	var font: Font = pause_screen.font if pause_screen and pause_screen.font else CARD_FONT
 	for i in columns * visible_rows:
 		_slots.append(_make_slot(i))
-		_slot_live.append(false)
+	# The stack counts, after the slots so they're drawn over them (and never under a slot's glow).
+	for i in _slots.size():
+		var badge := Label.new()
+		badge.name = "Badge%d" % i
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		badge.add_theme_font_override(&"font", font)
+		badge.add_theme_font_size_override(&"font_size", 26)
+		badge.add_theme_color_override(&"font_outline_color", Color.BLACK)
+		badge.add_theme_constant_override(&"outline_size", 6)
+		badge.visible = false
+		_grid.add_child(badge)
+		_badges.append(badge)
+
+	# The tab bar, along the top of the space left of the card.
+	_tab_bar = HBoxContainer.new()
+	_tab_bar.name = "Tabs"
+	_tab_bar.add_theme_constant_override(&"separation", 48)
+	root.add_child(_tab_bar)
+	for i in TAB_NAMES.size():
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override(&"separation", 4)
+		column.mouse_filter = Control.MOUSE_FILTER_STOP
+		column.gui_input.connect(_on_tab_input.bind(i))
+		_tab_bar.add_child(column)
+		var label := Label.new()
+		label.text = TAB_NAMES[i]
+		label.add_theme_font_override(&"font", font)
+		label.add_theme_font_size_override(&"font_size", 28)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(label)
+		var line := ColorRect.new()
+		line.custom_minimum_size = Vector2(0.0, 3.0)
+		line.color = Color.WHITE
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(line)
+		_tab_labels.append(label)
+		_tab_lines.append(line)
 
 	_empty_label = Label.new()
 	_empty_label.name = "Empty"
@@ -836,6 +1094,17 @@ func _build() -> void:
 	inspect_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_inspect_holder = inspect_viewport.get_node(^"Holder") as Node3D
 
+	# An inspected powerup's description, plain white on the dimmed screen to its right.
+	_tool_text = Label.new()
+	_tool_text.name = "ToolText"
+	_tool_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tool_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tool_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_tool_text.add_theme_font_override(&"font", font)
+	_tool_text.add_theme_font_size_override(&"font_size", 26)
+	_tool_text.visible = false
+	root.add_child(_tool_text)
+
 	# Frosted glass (plan 2026-12-08-jiggle-colour-card): the panel's style box draws the shape in
 	# opaque white with soft rounded corners, and its shader fills it with the blurred, whitened view
 	# behind it. The text, a child, isn't affected by the shader.
@@ -869,7 +1138,7 @@ func _make_slot(index: int) -> SubViewportContainer:
 	slot.stretch = true
 	slot.mouse_filter = Control.MOUSE_FILTER_PASS
 	slot.mouse_entered.connect(func() -> void:
-		if get_first_visible() + index < CloudLog.records.size():
+		if get_first_visible() + index < get_items().size():
 			select(get_first_visible() + index))
 	_grid.add_child(slot)
 	return slot
@@ -939,8 +1208,12 @@ func _layout() -> void:
 	_card.position = Vector2(card_left, margin)
 	_card_style.set_corner_radius_all(roundi(card_corner_radius * screen.y / 1080.0))
 	_fit_card()
-	_grid_area.position = Vector2(margin, margin)
-	_grid_area.size = Vector2(card_left - margin * 2.0, screen.y - margin * 2.0)
+	# The tab bar along the top, the grid below it.
+	var tabs := tab_bar_height * screen.y / 1080.0
+	_tab_bar.position = Vector2(margin, margin)
+	_tab_bar.size = Vector2(card_left - margin * 2.0, tabs)
+	_grid_area.position = Vector2(margin, margin + tabs)
+	_grid_area.size = Vector2(card_left - margin * 2.0, screen.y - margin * 2.0 - tabs)
 	var across := (_grid_area.size.x - slot_gap * (columns - 1)) / columns
 	var down := (_grid_area.size.y - slot_gap * (visible_rows - 1)) / visible_rows
 	_slot_side = maxf(minf(across, down), 1.0)
@@ -952,6 +1225,11 @@ func _layout() -> void:
 		var slot := _slots[i]
 		slot.position = Vector2(i % columns, _row_of(i)) * pitch
 		slot.size = Vector2(_slot_side, _slot_side)
+		# Its stack count in its top-right corner.
+		_badges[i].size = Vector2(_slot_side * 0.5, 0.0)
+		_badges[i].position = slot.position + Vector2(_slot_side * 0.5 - 6.0, 4.0)
+	_tool_text.position = Vector2(screen.x * tool_text_left, margin)
+	_tool_text.size = Vector2(screen.x * (1.0 - tool_text_left) - margin * 2.0, screen.y - margin * 2.0)
 	# The inspect view is drawn screen-sized and scaled down to a slot while it drifts.
 	(_inspect_view.get_child(0) as SubViewport).size = Vector2i(maxi(int(screen.x), 1), maxi(int(screen.y), 1))
 	_inspect_view.size = screen
@@ -1020,6 +1298,50 @@ func _build_model(record: CloudRecord) -> Node3D:
 			mesh_instance.add_child(ridges)
 			extras.append(ridges)
 	model.set_meta(EXTRAS_META, extras)
+	return model
+
+
+## A powerup's token (a placeholder): a gold coin standing up, facing the camera at yaw 0, its letter on
+## both faces. The same size in its slot as a cloud.
+func _build_token(id: StringName) -> Node3D:
+	var model := Node3D.new()
+	model.name = "Token%s" % id
+	var radius := model_fit * 0.5
+	var thickness := radius * 0.22
+	var coin := MeshInstance3D.new()
+	coin.name = "Coin"
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = radius
+	cylinder.bottom_radius = radius
+	cylinder.height = thickness
+	cylinder.radial_segments = 48
+	coin.mesh = cylinder
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = TOKEN_GOLD
+	gold.metallic = 0.6
+	gold.roughness = 0.3
+	gold.emission_enabled = true
+	gold.emission = TOKEN_GOLD
+	gold.emission_energy_multiplier = 0.15
+	coin.material_override = gold
+	# Standing up, its round faces toward and away from the camera.
+	coin.rotation = Vector3(PI * 0.5, 0.0, 0.0)
+	coin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	model.add_child(coin)
+	for side in 2:
+		var letter := Label3D.new()
+		letter.name = "Front" if side == 0 else "Back"
+		letter.text = String(id)
+		letter.font = pause_screen.font if pause_screen and pause_screen.font else CARD_FONT
+		letter.font_size = 128
+		letter.outline_size = 0
+		letter.pixel_size = radius * 1.1 / 128.0
+		letter.modulate = Color(0.32, 0.12, 0.0)
+		letter.double_sided = false
+		var face := thickness * 0.5 + 0.002
+		letter.transform = Transform3D(Basis(Vector3.UP, PI * side), Vector3(0.0, 0.0, face if side == 0 else -face))
+		model.add_child(letter)
+	model.set_meta(HALF_SIZE_META, Vector3(radius, radius, thickness * 0.5))
 	return model
 
 
