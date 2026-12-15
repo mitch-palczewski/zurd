@@ -4,9 +4,12 @@ extends CanvasLayer
 ## The progress overlay (plans 2026-12-06-progress-screen, 2026-12-08-progress-grid): Select (or Tab),
 ## action `progress_screen`, pauses the game and shows two tabs (plan 2026-12-15-powerup-bricks):
 ## *Cloud Inspection*, every cloud made since the game started ([code]CloudLog[/code]) as puffy white
-## models, and *Tool Box*, the powerups picked up this run ([code]Toolbox[/code]) as placeholder tokens,
-## A to Z, a duplicate's count at its slot's top right. Each tab is a grid [member columns] across,
-## reading left to right, at the top right of the space beside the card, under the tab bar.
+## models, a grid [member columns] across, reading left to right, at the top right of the space beside
+## the card, under the tab bar; and *Tool Box*, the Ship Ability tokens held ([code]Toolbox[/code]) as
+## placeholder coins, one per socket in pickup order, in [constant Toolbox.MAX_TOKENS] beveled socket
+## frames ([member tool_columns] × [member tool_rows], evenly spaced and centred; empty ones faint), so
+## the frames show how many it holds (plan 2026-12-15-ship-abilities-cap). An inspected token's second X
+## asks "Use Ability?" (Yes / No, starting on No); Yes uses it.
 ## It opens with the tab bar in focus on *Cloud Inspection* and nothing selected: left / right switch
 ## tabs, and down (or X) enters the tab's grid at its first item. In the grid the turn actions step one
 ## item (running on into the next row), forward / reverse a row; the selection stops at the ends; up from
@@ -15,7 +18,7 @@ extends CanvasLayer
 ## round to face the camera and holds still, grows to [member selected_scale] and wears a soft glow
 ## hugging its outline (the halo, plan 2026-12-08-form-fitting-halo) that swells at the pause screen's
 ## pulse and cycles through [member halo_colors]. A card on the right shows the selected cloud's size and
-## objects, or the selected powerup's name and count. X inspects the selection. The game behind is frozen
+## objects, or the selected token's name. X inspects the selection. The game behind is frozen
 ## as a still and out of focus, exactly as on the pause screen; the world's HUDs are hidden. No UI design
 ## yet.
 
@@ -61,12 +64,29 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 @export var unlock_card: UnlockCard
 ## The game over screen; the progress button does nothing while it's open (plan 2026-12-13-latch-drains-arsenal).
 @export var game_over: GameOverScreen
-## The powerup card; the progress button does nothing while it's open (plan 2026-12-15-powerup-bricks).
-@export var powerup_card: PowerupCard
+## The ship ability card; the progress button does nothing while it's open (plan 2026-12-15-powerup-bricks).
+@export var ship_ability_card: ShipAbilityCard
 ## Items across each row.
 @export_range(1, 8) var columns: int = 4
 ## Rows on screen at once.
 @export_range(1, 6) var visible_rows: int = 3
+## The Tool Box's sockets: [member tool_columns] across and [member tool_rows] down, one token each,
+## centred in the space left of the card (plan 2026-12-15-ship-abilities-cap). Together they hold
+## [constant Toolbox.MAX_TOKENS].
+@export_range(1, 6) var tool_columns: int = 3
+@export_range(1, 6) var tool_rows: int = 2
+## An empty socket's frame, faint; a filled one's is whole.
+@export_range(0.0, 1.0) var empty_socket_alpha: float = 0.35
+## The gap between sockets and the space round each token inside its frame, in pixels on a
+## 1080-pixel-high screen.
+@export var socket_gap: float = 36.0
+@export var socket_padding: float = 14.0
+## Using a token: the frozen view behind flashes toward this colour and back over this many seconds
+## (the world itself isn't drawn while the overlay is open, so its pulse is played on the still).
+@export var use_flash_color: Color = Color(1.6, 1.35, 1.8)
+@export var use_flash_time: float = 0.6
+## The "Use Ability?" question's height down the screen, as a share of it.
+@export_range(0.0, 1.0) var use_prompt_y: float = 0.72
 ## How fast every unselected model turns (radians per second; the selected one turned at 0.6 until
 ## 2026-12-15).
 @export var idle_turn_speed: float = 0.3
@@ -145,7 +165,7 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 ## The grid's blur at its strongest while inspecting (the blur shader's own settings).
 @export var inspect_blur_amount: float = 3.0
 @export var inspect_blur_spread: float = 12.0
-## An inspected powerup sits this share of the way across the screen, its description starting at
+## An inspected ship ability sits this share of the way across the screen, its description starting at
 ## [member tool_text_left] and reaching to the right margin, so the pair is centred.
 @export_range(0.1, 0.5) var tool_inspect_x: float = 0.3
 @export_range(0.3, 0.9) var tool_text_left: float = 0.52
@@ -164,7 +184,7 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 ## The tabs, in the tab bar's order.
 enum Tab { CLOUDS, TOOLS }
 const TAB_NAMES: PackedStringArray = ["Cloud Inspection", "Tool Box"]
-## A powerup token's gold (placeholder).
+## A ship ability token's gold (placeholder).
 const TOKEN_GOLD := Color(1.0, 0.76, 0.18)
 
 var _open: bool = false
@@ -177,7 +197,7 @@ var _selected: int = -1
 var _first_row: int = 0
 ## Seconds since it opened, counted while paused, for the halo's pulse and colours.
 var _open_time: float = 0.0
-## Each item's model, built the first time it's shown: { CloudRecord or powerup id: Node3D }.
+## Each item's model, built the first time it's shown: { CloudRecord or ship ability id: Node3D }.
 var _models: Dictionary = {}
 ## Frames since it opened, to take turns redrawing the unselected slots.
 var _frame: int = 0
@@ -196,15 +216,24 @@ var _card: PanelContainer
 var _card_style: StyleBoxFlat
 var _card_label: Label
 var _slots: Array[SubViewportContainer] = []
-## Each slot's stack count (x2, x3…) at its top right, in the Tool Box.
-var _badges: Array[Label] = []
+## The Tool Box's socket frames behind its slots, one per token place (plan 2026-12-15-ship-abilities-cap).
+var _sockets: Array[BeveledPanel] = []
+## "Use Ability?" (plan 2026-12-15-ship-abilities-cap): whether it's being asked about the inspected
+## token, and whether Yes is picked (it starts on No). Using one flashes the frozen view behind.
+var _asking: bool = false
+var _use_yes: bool = false
+var _use_box: VBoxContainer
+var _use_question: Label
+var _use_yes_label: Label
+var _use_no_label: Label
+var _use_flash_left: float = 0.0
 var _slot_side: float = 0.0
 var _tab_bar: HBoxContainer
 ## The darker, beveled header behind the tab bar (2026-12-15).
 var _tab_header: BeveledPanel
 var _tab_labels: Array[Label] = []
 var _tab_lines: Array[ColorRect] = []
-## The inspected powerup's description, on the screen beside it.
+## The inspected ship ability's description, on the screen beside it.
 var _tool_text: Label
 
 ## Inspecting: whether it's on (or going back), how far the drift is (0 in the grid, 1 in the middle)
@@ -258,7 +287,7 @@ func _process(delta: float) -> void:
 		if _open:
 			close()
 		elif not (pause_screen and pause_screen.is_open()) and not (unlock_card and unlock_card.is_open()) \
-				and not (game_over and game_over.is_open()) and not (powerup_card and powerup_card.is_open()):
+				and not (game_over and game_over.is_open()) and not (ship_ability_card and ship_ability_card.is_open()):
 			open()
 		return
 	if not _open:
@@ -266,9 +295,22 @@ func _process(delta: float) -> void:
 	_open_time += delta
 	_frame += 1
 	if _inspect_model:
-		if _inspecting and Input.is_action_just_pressed(BACK_ACTION):
+		if _asking:
+			# "Use Ability?": the stick picks, X answers, A means No.
+			if Input.is_action_just_pressed(LEFT_ACTION):
+				pick_use(true)
+			elif Input.is_action_just_pressed(RIGHT_ACTION):
+				pick_use(false)
+			elif Input.is_action_just_pressed(INSPECT_ACTION):
+				answer_use(_use_yes)
+			elif Input.is_action_just_pressed(BACK_ACTION):
+				answer_use(false)
+		elif _inspecting and Input.is_action_just_pressed(BACK_ACTION):
 			stop_inspecting()
-		_update_inspect(delta)
+		elif _inspecting and _tab == Tab.TOOLS and Input.is_action_just_pressed(INSPECT_ACTION):
+			ask_use()
+		if _inspect_model:
+			_update_inspect(delta)
 	elif _on_tabs:
 		if Input.is_action_just_pressed(LEFT_ACTION):
 			set_tab(_tab - 1)
@@ -298,6 +340,7 @@ func _process(delta: float) -> void:
 	_update_halo()
 	_update_tab_bar()
 	_update_tool_text()
+	_update_use_prompt(delta)
 	# The text's height settles once it's laid out at the card's width.
 	_fit_card()
 
@@ -414,7 +457,7 @@ func _fit_inspect_size(model: Node3D) -> float:
 
 
 ## Half the space the inspected model may fill, around [method get_inspect_center]: for a cloud, between
-## the screen's left edge and the card; for a powerup, between the left edge and its description.
+## the screen's left edge and the card; for a ship ability, between the left edge and its description.
 func _get_inspect_room() -> Vector2:
 	var screen := get_viewport().get_visible_rect().size
 	var center := get_inspect_center()
@@ -423,7 +466,7 @@ func _get_inspect_room() -> Vector2:
 
 
 ## Where the inspected model settles: a cloud in the middle of the space between the screen's left edge
-## and the data card; a powerup [member tool_inspect_x] across, its description to its right.
+## and the data card; a ship ability [member tool_inspect_x] across, its description to its right.
 func get_inspect_center() -> Vector2:
 	var screen := get_viewport().get_visible_rect().size
 	if _tab == Tab.TOOLS:
@@ -434,8 +477,98 @@ func get_inspect_center() -> Vector2:
 ## Sends the inspected cloud back: the same drift in reverse, then it's back in its slot.
 func stop_inspecting() -> void:
 	_inspecting = false
+	_asking = false
 	# The tilt eases back the short way, however many times it went round.
 	_tilt = wrapf(_tilt, -PI, PI)
+
+
+## Asks "Use Ability?" about the inspected token, starting on No; the stick stops turning it meanwhile.
+func ask_use() -> void:
+	if not (_inspecting and _tab == Tab.TOOLS and get_selected_tool() != &""):
+		return
+	_asking = true
+	_use_yes = false
+	_yaw_speed = 0.0
+	_tilt_speed = 0.0
+
+
+## True while "Use Ability?" is asked (tests).
+func is_asking_use() -> bool:
+	return _asking
+
+
+## Picks Yes ([param yes] true) or No.
+func pick_use(yes: bool) -> void:
+	if _asking:
+		_use_yes = yes
+
+
+func is_use_yes_picked() -> bool:
+	return _use_yes
+
+
+## Answers the question. Yes uses the token: it's gone from its socket at once (the ones after it move up
+## a place), the view behind flashes, and a brick comes back on the map for it. No goes back to
+## inspecting it.
+func answer_use(yes: bool) -> void:
+	if not _asking:
+		return
+	_asking = false
+	if not yes:
+		return
+	var index := _selected
+	_inspecting = false
+	Toolbox.use_at(index)
+	_use_flash_left = use_flash_time
+	_end_inspect()
+	if Toolbox.get_total() == 0:
+		leave_grid()
+	else:
+		select(mini(index, Toolbox.get_total() - 1))
+
+
+## The question's box (tests).
+func get_use_prompt() -> Control:
+	return _use_box
+
+
+## The question shows while asked, the picked answer marked ">" and pulsing like the pause menu's; the
+## view behind flashes after a token is used.
+func _update_use_prompt(delta: float) -> void:
+	_use_box.visible = _asking
+	if _asking:
+		var period := pause_screen.pulse_period if pause_screen else DEFAULT_PULSE_PERIOD
+		var pulse := lerpf(0.35, 1.0, PauseScreen.get_pulse(_open_time, period))
+		_use_yes_label.text = ("> " if _use_yes else "  ") + "Yes"
+		_use_no_label.text = ("> " if not _use_yes else "  ") + "No"
+		_use_yes_label.modulate.a = pulse if _use_yes else 0.6
+		_use_no_label.modulate.a = pulse if not _use_yes else 0.6
+	if _use_flash_left > 0.0:
+		_use_flash_left = maxf(_use_flash_left - delta, 0.0)
+		var beat := sin(PI * (1.0 - _use_flash_left / maxf(use_flash_time, 0.001)))
+		_backdrop.modulate = Color.WHITE.lerp(use_flash_color, beat)
+	else:
+		_backdrop.modulate = Color.WHITE
+
+
+## How strongly the view behind flashes now, 0 to 1 (tests).
+func get_use_flash() -> float:
+	return clampf((_backdrop.modulate.r - 1.0) / maxf(use_flash_color.r - 1.0, 0.001), 0.0, 1.0)
+
+
+## The Y and N keys answer the question, as on the pause menu.
+func _input(event: InputEvent) -> void:
+	if not (_open and _asking):
+		return
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo:
+		return
+	if key.physical_keycode == KEY_Y:
+		answer_use(true)
+		get_viewport().set_input_as_handled()
+	elif key.physical_keycode == KEY_N:
+		answer_use(false)
+		get_viewport().set_input_as_handled()
 
 
 func _update_inspect(delta: float) -> void:
@@ -445,7 +578,7 @@ func _update_inspect(delta: float) -> void:
 		_end_inspect()
 		return
 	var eased := smoothstep(0.0, 1.0, _inspect_amount)
-	if _inspecting:
+	if _inspecting and not _asking:
 		var ease_rate := inspect_turn_speed / maxf(inspect_turn_ease, 0.001) * delta
 		var turn := Input.get_axis(LEFT_ACTION, RIGHT_ACTION)
 		var lean := Input.get_axis(UP_ACTION, DOWN_ACTION)
@@ -454,7 +587,7 @@ func _update_inspect(delta: float) -> void:
 		_yaw += _yaw_speed * delta
 		# Up and down tilt it all the way round, as far as the stick is held.
 		_tilt += _tilt_speed * delta
-		# A powerup is only turned and tilted: no zoom, no slide.
+		# A ship ability is only turned and tilted: no zoom, no slide.
 		var zoom := Input.get_axis(ZOOM_OUT_ACTION, ZOOM_IN_ACTION) if _tab == Tab.CLOUDS else 0.0
 		_zoom_speed = move_toward(_zoom_speed, zoom * zoom_speed, zoom_speed / maxf(zoom_ease, 0.001) * delta)
 		_zoom = clampf(_zoom * pow(2.0, _zoom_speed * delta), zoom_min, zoom_max)
@@ -469,7 +602,7 @@ func _update_inspect(delta: float) -> void:
 		var across := turned.inverse() * Vector3.RIGHT
 		var half: Vector3 = _inspect_model.get_meta(HALF_SIZE_META, Vector3.ZERO)
 		_focus = _slide_within(_focus.clamp(-half, half), across * _strafe_speed * model_fit / maxf(_zoom, 0.01) * delta, half)
-		# LB / RB switch a cloud between its true colours and its ethereal form (a powerup has neither).
+		# LB / RB switch a cloud between its true colours and its ethereal form (a ship ability has neither).
 		if _tab == Tab.CLOUDS:
 			for action in FORM_ACTIONS:
 				if Input.is_action_just_pressed(action):
@@ -532,6 +665,8 @@ func _end_inspect() -> void:
 
 ## Ends an inspection at once (closing the overlay): the cloud goes straight home, the darkening off.
 func _reset_inspect() -> void:
+	_asking = false
+	_use_flash_left = 0.0
 	if _inspect_model:
 		_inspecting = false
 		_end_inspect()
@@ -556,21 +691,31 @@ func get_selected_record() -> CloudRecord:
 	return get_selected_item() as CloudRecord if _tab == Tab.CLOUDS else null
 
 
-## The selected powerup's id, or &"" (none selected, or the clouds are shown).
+## The selected token's ship ability, or &"" (none selected, or the clouds are shown).
 func get_selected_tool() -> StringName:
-	return get_selected_item() if _tab == Tab.TOOLS and get_selected_item() != null else &""
+	return tool_of(get_selected_item()) if _tab == Tab.TOOLS and get_selected_item() != null else &""
 
 
-## The selected item: a CloudRecord or a powerup id; null when none is.
+## The ship ability of a Tool Box item key ("place:id").
+static func tool_of(key: Variant) -> StringName:
+	return StringName(String(key).get_slice(":", 1)) if key != null else &""
+
+
+## The selected item: a CloudRecord or a ship ability id; null when none is.
 func get_selected_item() -> Variant:
 	var items := get_items()
 	return items[_selected] if _selected >= 0 and _selected < items.size() else null
 
 
-## The shown tab's items, in grid order: the clouds, or the powerups held (A to Z).
+## The shown tab's items, in grid order: the clouds, or the tokens held in pickup order, each a key
+## "place:id" (a duplicate is a token of its own, with its own model; [method tool_of] gives the id).
 func get_items() -> Array:
 	if _tab == Tab.TOOLS:
-		return Toolbox.get_entries()
+		var keys: Array[StringName] = []
+		var tokens := Toolbox.get_tokens()
+		for i in tokens.size():
+			keys.append(StringName("%d:%s" % [i, tokens[i]]))
+		return keys
 	return CloudLog.records
 
 
@@ -595,6 +740,8 @@ func set_tab(tab: int) -> void:
 	_tab = tab as Tab
 	_first_row = 0
 	if _open:
+		# Each tab lays its slots out its own way: the clouds' grid, or the Tool Box's sockets.
+		_layout()
 		_refresh()
 
 
@@ -621,7 +768,7 @@ func leave_grid() -> void:
 
 ## The first item in view (the top-left slot's).
 func get_first_visible() -> int:
-	return _first_row * columns
+	return _first_row * _cols()
 
 
 ## The slot showing the item at [param index], or null when it isn't in view.
@@ -632,10 +779,14 @@ func get_slot_for(index: int) -> Control:
 	return _slots[slot]
 
 
-## The stack count label on the slot showing the item at [param index] (tests).
-func get_badge_for(index: int) -> Label:
-	var slot := get_slot_for(index)
-	return _badges[_slots.find(slot)] if slot else null
+## The Tool Box's socket frames, one per token place (tests).
+func get_sockets() -> Array[BeveledPanel]:
+	return _sockets
+
+
+## True when the socket at [param index] holds a token (tests).
+func is_socket_filled(index: int) -> bool:
+	return index >= 0 and index < _sockets.size() and _sockets[index].modulate.a > empty_socket_alpha + 0.01
 
 
 ## The slot whose item glows now (the selected one), or null when none does.
@@ -718,7 +869,7 @@ func move_row(step: int) -> void:
 	var count := get_items().size()
 	if count == 0 or _selected < 0:
 		return
-	var target := _selected + step * columns
+	var target := _selected + step * _cols()
 	if target < 0:
 		return
 	if target >= count:
@@ -747,12 +898,12 @@ func get_model(record: CloudRecord) -> Node3D:
 	return get_item_model(record)
 
 
-## The model of a cloud record or a powerup id, building it the first time.
+## The model of a cloud record or a ship ability id, building it the first time.
 func get_item_model(item: Variant) -> Node3D:
 	if item == null:
 		return null
 	if not _models.has(item):
-		_models[item] = _build_model(item) if item is CloudRecord else _build_token(item)
+		_models[item] = _build_model(item) if item is CloudRecord else _build_token(tool_of(item))
 	return _models[item]
 
 
@@ -771,9 +922,9 @@ func _refresh() -> void:
 		var row := _row_of(_selected)
 		if row < _first_row:
 			_first_row = row
-		elif row >= _first_row + visible_rows:
-			_first_row = row - visible_rows + 1
-	_first_row = clampi(_first_row, 0, maxi(_row_of(count - 1) - visible_rows + 1, 0))
+		elif row >= _first_row + _rows():
+			_first_row = row - _rows() + 1
+	_first_row = clampi(_first_row, 0, maxi(_row_of(count - 1) - _rows() + 1, 0))
 	_empty_label.text = "No tools yet" if _tab == Tab.TOOLS else "No clouds yet"
 	_empty_label.visible = count == 0
 	var first := get_first_visible()
@@ -783,10 +934,29 @@ func _refresh() -> void:
 		var item: Variant = items[index] if index < count else null
 		slot.visible = item != null
 		_show_in_slot(i, item)
-		var stack := Toolbox.get_count(item) if _tab == Tab.TOOLS and item != null else 0
-		_badges[i].text = "x%d" % stack
-		_badges[i].visible = stack > 1
+	# The Tool Box shows its sockets even when empty: whole frames for the tokens held, faint ones for
+	# the places left, so six frames say how many it holds.
+	var tools := _tab == Tab.TOOLS
+	_empty_label.visible = count == 0 and not tools
+	for i in _sockets.size():
+		_sockets[i].visible = tools
+		_sockets[i].modulate.a = 1.0 if i < count else empty_socket_alpha
+	if tools:
+		_prune_token_models(items)
 	_update_card()
+
+
+## Frees the token models no longer held (a token used, or the ones after it moved up a place).
+func _prune_token_models(keys: Array) -> void:
+	for key: Variant in _models.keys():
+		if key is CloudRecord or keys.has(key) or _models[key] == _inspect_model:
+			continue
+		var model: Node3D = _models[key]
+		_models.erase(key)
+		if is_instance_valid(model):
+			if model.get_parent():
+				model.get_parent().remove_child(model)
+			model.queue_free()
 
 
 func _show_in_slot(slot_index: int, item: Variant) -> void:
@@ -850,7 +1020,16 @@ func _update_sizes(delta: float) -> void:
 
 ## The grid row of the item or slot at [param index].
 func _row_of(index: int) -> int:
-	return floori(float(index) / columns)
+	return floori(float(index) / _cols())
+
+
+## The shown tab's items across a row and its rows on screen: the clouds' grid, or the Tool Box's sockets.
+func _cols() -> int:
+	return tool_columns if _tab == Tab.TOOLS else columns
+
+
+func _rows() -> int:
+	return tool_rows if _tab == Tab.TOOLS else visible_rows
 
 
 func _get_target_scale(model: Node3D) -> float:
@@ -894,13 +1073,13 @@ func _clear_slot(slot: SubViewportContainer) -> void:
 
 
 ## The card shows the selection: hidden while the tab bar has the focus (nothing is selected) and while a
-## powerup is inspected (its description is beside it instead).
+## ship ability is inspected (its description is beside it instead).
 func _update_card() -> void:
 	_card.visible = _selected >= 0 and get_selected_item() != null \
 			and not (_tab == Tab.TOOLS and _inspect_model != null)
 	var tool := get_selected_tool()
 	if tool != &"":
-		_card_label.text = "%s\n\nCount: %d" % [Toolbox.get_display_name(tool), Toolbox.get_count(tool)]
+		_card_label.text = Toolbox.get_display_name(tool)
 		_fit_card()
 		return
 	var record := get_selected_record()
@@ -1005,7 +1184,7 @@ func get_tab_bar() -> HBoxContainer:
 	return _tab_bar
 
 
-## The inspected powerup's description, beside it, fading in with the drift (tests).
+## The inspected ship ability's description, beside it, fading in with the drift (tests).
 func get_tool_text() -> Label:
 	return _tool_text
 
@@ -1071,21 +1250,16 @@ func _build() -> void:
 	_glow.shader = halo_shader
 
 	var font: Font = pause_screen.font if pause_screen and pause_screen.font else CARD_FONT
-	for i in columns * visible_rows:
+	# The Tool Box's socket frames, before the slots so the tokens are drawn over them.
+	for i in Toolbox.MAX_TOKENS:
+		var socket := BeveledPanel.new()
+		socket.name = "Socket%d" % i
+		socket.padding = Vector2.ZERO
+		socket.visible = false
+		_grid.add_child(socket)
+		_sockets.append(socket)
+	for i in maxi(columns * visible_rows, tool_columns * tool_rows):
 		_slots.append(_make_slot(i))
-	# The stack counts, after the slots so they're drawn over them (and never under a slot's glow).
-	for i in _slots.size():
-		var badge := Label.new()
-		badge.name = "Badge%d" % i
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		badge.add_theme_font_override(&"font", font)
-		badge.add_theme_font_size_override(&"font_size", 26)
-		badge.add_theme_color_override(&"font_outline_color", Color.BLACK)
-		badge.add_theme_constant_override(&"outline_size", 6)
-		badge.visible = false
-		_grid.add_child(badge)
-		_badges.append(badge)
 
 	# The tab bar, along the top of the space left of the card, on a darker, beveled header.
 	_tab_header = BeveledPanel.new()
@@ -1158,7 +1332,7 @@ func _build() -> void:
 	inspect_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_inspect_holder = inspect_viewport.get_node(^"Holder") as Node3D
 
-	# An inspected powerup's description, plain white on the dimmed screen to its right.
+	# An inspected ship ability's description, plain white on the dimmed screen to its right.
 	_tool_text = Label.new()
 	_tool_text.name = "ToolText"
 	_tool_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1168,6 +1342,28 @@ func _build() -> void:
 	_tool_text.add_theme_font_size_override(&"font_size", 26)
 	_tool_text.visible = false
 	root.add_child(_tool_text)
+
+	# "Use Ability?" below the inspected token's description, its answers side by side.
+	_use_box = VBoxContainer.new()
+	_use_box.name = "UsePrompt"
+	_use_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_use_box.add_theme_constant_override(&"separation", 16)
+	_use_box.visible = false
+	root.add_child(_use_box)
+	_use_question = Label.new()
+	_use_question.text = "Use Ability?"
+	_use_box.add_child(_use_question)
+	var answers := HBoxContainer.new()
+	answers.add_theme_constant_override(&"separation", 60)
+	_use_box.add_child(answers)
+	_use_yes_label = Label.new()
+	_use_no_label = Label.new()
+	answers.add_child(_use_yes_label)
+	answers.add_child(_use_no_label)
+	for label: Label in [_use_question, _use_yes_label, _use_no_label]:
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.add_theme_font_override(&"font", font)
+		label.add_theme_font_size_override(&"font_size", 34)
 
 	# Frosted glass (plan 2026-12-08-jiggle-colour-card): the panel's style box draws the shape in
 	# opaque white with soft rounded corners, and its shader fills it with the blurred, whitened view
@@ -1283,22 +1479,33 @@ func _layout() -> void:
 	var tabs := header + pad.y
 	_grid_area.position = Vector2(margin, margin + tabs)
 	_grid_area.size = Vector2(card_left - margin * 2.0, screen.y - margin * 2.0 - tabs)
-	var across := (_grid_area.size.x - slot_gap * (columns - 1)) / columns
-	var down := (_grid_area.size.y - slot_gap * (visible_rows - 1)) / visible_rows
-	_slot_side = maxf(minf(across, down), 1.0)
-	var pitch := _slot_side + slot_gap
-	var grid_size := Vector2(pitch * columns - slot_gap, pitch * visible_rows - slot_gap)
+	# The clouds: a grid at the top right. The Tool Box: its sockets, each a frame with the token inside,
+	# evenly spaced and centred.
+	var tools := _tab == Tab.TOOLS
+	var cols := _cols()
+	var rows := _rows()
+	var gap := socket_gap * screen_scale if tools else slot_gap
+	var inset := socket_padding * screen_scale if tools else 0.0
+	var across := (_grid_area.size.x - gap * (cols - 1)) / cols
+	var down := (_grid_area.size.y - gap * (rows - 1)) / rows
+	var cell := maxf(minf(across, down), 1.0)
+	_slot_side = maxf(cell - inset * 2.0, 1.0)
+	var pitch := cell + gap
+	var grid_size := Vector2(pitch * cols - gap, pitch * rows - gap)
 	_grid.size = grid_size
-	_grid.position = Vector2(_grid_area.size.x - grid_size.x, 0.0)
+	_grid.position = (_grid_area.size - grid_size) * 0.5 if tools else Vector2(_grid_area.size.x - grid_size.x, 0.0)
 	for i in _slots.size():
 		var slot := _slots[i]
-		slot.position = Vector2(i % columns, _row_of(i)) * pitch
+		slot.position = Vector2(i % cols, _row_of(i)) * pitch + Vector2.ONE * inset
 		slot.size = Vector2(_slot_side, _slot_side)
-		# Its stack count in its top-right corner.
-		_badges[i].size = Vector2(_slot_side * 0.5, 0.0)
-		_badges[i].position = slot.position + Vector2(_slot_side * 0.5 - 6.0, 4.0)
+	for i in _sockets.size():
+		_sockets[i].position = Vector2(i % cols, _row_of(i)) * pitch
+		_sockets[i].size = Vector2(cell, cell)
 	_tool_text.position = Vector2(screen.x * tool_text_left, margin)
 	_tool_text.size = Vector2(screen.x * (1.0 - tool_text_left) - margin * 2.0, screen.y - margin * 2.0)
+	_use_box.position = Vector2(screen.x * tool_text_left, screen.y * use_prompt_y)
+	for label: Label in [_use_question, _use_yes_label, _use_no_label]:
+		label.add_theme_font_size_override(&"font_size", maxi(roundi(34.0 * screen_scale), 8))
 	# The inspect view is drawn screen-sized and scaled down to a slot while it drifts.
 	(_inspect_view.get_child(0) as SubViewport).size = Vector2i(maxi(int(screen.x), 1), maxi(int(screen.y), 1))
 	_inspect_view.size = screen
@@ -1370,7 +1577,7 @@ func _build_model(record: CloudRecord) -> Node3D:
 	return model
 
 
-## A powerup's token (a placeholder): a gold coin standing up, facing the camera at yaw 0, its letter on
+## A ship ability's token (a placeholder): a gold coin standing up, facing the camera at yaw 0, its letter on
 ## both faces. The same size in its slot as a cloud.
 func _build_token(id: StringName) -> Node3D:
 	var model := Node3D.new()

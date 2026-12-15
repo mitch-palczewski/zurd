@@ -1,15 +1,17 @@
-class_name PowerupBricks
+class_name ShipAbilityBricks
 extends Node3D
 
-## Scatters Powerup Bricks over the play area (plan 2026-12-15-powerup-bricks): [member
+## Scatters Ship Ability Bricks over the play area (plan 2026-12-15-powerup-bricks): [member
 ## brick_count] at once, each at least [member brick_spacing] from the others (across the ground),
 ## at a random height, evenly between [member min_height] and [member max_height] over the first solid thing
 ## straight below (layer 1), never inside scenery (plan 2026-12-15-brick-heights). With 6 on the 7 km² disc
-## and the ship averaging about 25 m/s, one comes into view about every two minutes. A collected brick
-## comes back after [member brick_respawn_delay] somewhere else, out of the ship's view. Placed in the
+## and the ship averaging about 25 m/s, one comes into view about every two minutes. The bricks on the map
+## and the tokens held always add up to [member brick_count] (plan 2026-12-15-ship-abilities-cap): a
+## collected brick stays away until a token is used ([signal Toolbox.used]), then comes back after
+## [member brick_respawn_delay] somewhere else, out of the ship's view. Placed in the
 ## EK Test world only, for now.
 
-const BRICK_SCENE := preload("res://scenes/pickups/powerup_brick.tscn")
+const BRICK_SCENE := preload("res://scenes/pickups/ship_ability_brick.tscn")
 const ENVIRONMENT_MASK := 1
 
 ## The director whose grazing disc is the play area; found in the world when not set.
@@ -32,15 +34,18 @@ const ENVIRONMENT_MASK := 1
 ## The floor's height where nothing is below (a world with no floor).
 @export var fallback_floor: float = 0.0
 
-var _bricks: Array[PowerupBrick] = []
+var _bricks: Array[ShipAbilityBrick] = []
 ## Seconds left before each collected brick returns: { brick: seconds }.
 var _returning: Dictionary = {}
+## Collected bricks waiting for a token to be used, the first collected first.
+var _away: Array[ShipAbilityBrick] = []
 var _placed: bool = false
 var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	_rng.randomize()
+	Toolbox.used.connect(_on_token_used)
 	if director == null:
 		var world := get_parent()
 		director = world.find_child("ZurdDirector", true, false) as ZurdDirector if world else null
@@ -52,7 +57,7 @@ func _physics_process(delta: float) -> void:
 		_placed = true
 		place_all()
 		return
-	for brick: PowerupBrick in _returning.keys():
+	for brick: ShipAbilityBrick in _returning.keys():
 		var left: float = _returning[brick] - delta
 		if left > 0.0:
 			_returning[brick] = left
@@ -66,12 +71,12 @@ func _physics_process(delta: float) -> void:
 			_returning[brick] = 1.0
 
 
-func get_bricks() -> Array[PowerupBrick]:
+func get_bricks() -> Array[ShipAbilityBrick]:
 	return _bricks
 
 
 ## Seconds before [param brick] returns, or -1 while it's out in the world.
-func get_return_left(brick: PowerupBrick) -> float:
+func get_return_left(brick: ShipAbilityBrick) -> float:
 	return _returning.get(brick, -1.0)
 
 
@@ -82,11 +87,19 @@ func place_all() -> void:
 		brick.queue_free()
 	_bricks.clear()
 	_returning.clear()
+	_away.clear()
+	# Tokens still held keep their bricks away (a world started with tokens in hand).
+	var held := mini(Toolbox.get_total(), brick_count)
 	for i in brick_count:
-		var brick := BRICK_SCENE.instantiate() as PowerupBrick
-		brick.name = "PowerupBrick%d" % (i + 1)
+		var brick := BRICK_SCENE.instantiate() as ShipAbilityBrick
+		brick.name = "ShipAbilityBrick%d" % (i + 1)
 		add_child(brick)
 		brick.collected.connect(_on_brick_collected)
+		if i >= brick_count - held:
+			brick.stow()
+			_bricks.append(brick)
+			_away.append(brick)
+			continue
 		var at := find_spot(Vector3.INF, false)
 		if not at.is_finite():
 			at = _lift(_random_point())
@@ -117,8 +130,22 @@ func find_spot(away_from: Vector3, hidden: bool) -> Vector3:
 	return Vector3.INF
 
 
-func _on_brick_collected(brick: PowerupBrick) -> void:
-	_returning[brick] = brick_respawn_delay
+func _on_brick_collected(brick: ShipAbilityBrick) -> void:
+	_away.append(brick)
+
+
+## A token was used: the brick collected first comes back after [member brick_respawn_delay].
+func _on_token_used(_id: StringName) -> void:
+	if _away.is_empty():
+		return
+	var brick: ShipAbilityBrick = _away.pop_front()
+	if is_instance_valid(brick):
+		_returning[brick] = brick_respawn_delay
+
+
+## True while [param brick] is collected and waits for a token to be used.
+func is_away(brick: ShipAbilityBrick) -> bool:
+	return _away.has(brick)
 
 
 func _random_point() -> Vector3:

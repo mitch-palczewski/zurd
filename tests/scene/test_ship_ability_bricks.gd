@@ -1,14 +1,14 @@
 extends "res://tests/test_case.gd"
 
-## Powerup Bricks and the powerup card (plan 2026-12-15-powerup-bricks): the EK Test world scatters
+## Ship Ability Bricks and the ship ability card (plan 2026-12-15-powerup-bricks): the EK Test world scatters
 ## bricks over its floor; the ship flies into one, a card spins through the letters A to Z, lands on the
-## rolled powerup, which goes into the Toolbox, blinks, and then X closes it.
+## rolled ship ability, which goes into the Toolbox, blinks, and then X closes it.
 
 const EK_TEST := "res://scenes/world/ek_test.tscn"
 const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
 
 var world: Node3D
-var card: PowerupCard
+var card: ShipAbilityCard
 
 
 func before_each() -> void:
@@ -25,8 +25,8 @@ func after_each() -> void:
 func test_ek_test_scatters_bricks_over_the_play_area() -> void:
 	world = await _load_ek()
 	await wait_physics(2)
-	var bricks := world.find_child("PowerupBricks", true, false) as PowerupBricks
-	if not check(bricks != null, "set-up: EK Test has Powerup Bricks"):
+	var bricks := world.find_child("ShipAbilityBricks", true, false) as ShipAbilityBricks
+	if not check(bricks != null, "set-up: EK Test has Ship Ability Bricks"):
 		return
 	var list := bricks.get_bricks()
 	check_equal(list.size(), bricks.brick_count, "it places brick_count bricks")
@@ -71,32 +71,32 @@ func test_ek_test_scatters_bricks_over_the_play_area() -> void:
 
 func test_world_01_has_no_bricks() -> void:
 	world = await load_world(false)
-	check(world.find_child("PowerupBricks", true, false) == null, "World 01 has none: bricks are in EK Test only")
+	check(world.find_child("ShipAbilityBricks", true, false) == null, "World 01 has none: bricks are in EK Test only")
 
 
-func test_flying_into_a_brick_spins_the_card_and_stores_the_powerup() -> void:
+func test_flying_into_a_brick_spins_the_card_and_stores_the_ship_ability() -> void:
 	world = await _load_ek()
 	await wait_physics(2)
-	card = world.get_node(^"PowerupCard") as PowerupCard
-	var brick := (world.find_child("PowerupBricks", true, false) as PowerupBricks).get_bricks()[0]
+	card = world.get_node(^"ShipAbilityCard") as ShipAbilityCard
+	var brick := (world.find_child("ShipAbilityBricks", true, false) as ShipAbilityBricks).get_bricks()[0]
 	var letters := watch(card.letter_shown)
 	var ship := get_ship(world)
 	ship.global_position = brick.global_position
 	var opened := await wait_until(func() -> bool: return card.is_open(), 2.0)
-	if not check(opened, "flying into a brick opens the powerup card"):
+	if not check(opened, "flying into a brick opens the ship ability card"):
 		return
 	check(not brick.is_active(), "the brick is collected")
 	check(get_tree().paused, "the game pauses")
 	var result := card.get_result()
-	check(Toolbox.IDS.has(result), "a powerup was rolled: %s" % result)
-	check(Toolbox.get_entries().is_empty(), "it isn't stored until the letter lands")
+	check(Toolbox.IDS.has(result), "a ship ability was rolled: %s" % result)
+	check(Toolbox.get_total() == 0, "it isn't stored until the letter lands")
 	var fx := world.find_child("SculptureFx", true, false) as SculptureFx
 	var brightest := 1.0
 	for i in 40:
 		await wait_frames(1)
 		brightest = maxf(brightest, fx.get_payoff_saturation())
 	check(brightest > 1.5, "the world pulses super-saturated behind the spinning card, as for a cloud")
-	await tap(PowerupCard.CLOSE_ACTION)
+	await tap(ShipAbilityCard.CLOSE_ACTION)
 	await wait_frames(1)
 	check(card.is_open(), "X during the spin doesn't close it")
 	var frames := 41
@@ -104,7 +104,7 @@ func test_flying_into_a_brick_spins_the_card_and_stores_the_powerup() -> void:
 		await wait_frames(1)
 		frames += 1
 	check(frames >= ceili((card.spin_time + card.blink_time) * 60.0) - 2, "it spins and blinks before it can close (%d frames)" % frames)
-	check_equal(Toolbox.get_count(result), 1, "the landed powerup is in the Tool Box")
+	check_equal(Toolbox.get_count(result), 1, "the landed ship ability is in the Tool Box")
 	var shown: Array = letters.map(func(args: Array) -> StringName: return args[0])
 	var repeats := 0
 	for i in range(1, shown.size()):
@@ -113,7 +113,7 @@ func test_flying_into_a_brick_spins_the_card_and_stores_the_powerup() -> void:
 	check(shown.size() >= 8, "it cycles through many letters (%d)" % shown.size())
 	check_equal(repeats, 0, "never the same letter twice in a row")
 	check_equal(shown[-1], result, "and lands on the rolled one")
-	await tap(PowerupCard.CLOSE_ACTION)
+	await tap(ShipAbilityCard.CLOSE_ACTION)
 	await wait_frames(2)
 	check(not card.is_open() and not get_tree().paused, "after the blinks X closes it and the game carries on")
 
@@ -121,7 +121,7 @@ func test_flying_into_a_brick_spins_the_card_and_stores_the_powerup() -> void:
 func test_only_the_ship_collects_a_brick() -> void:
 	world = await _load_ek()
 	await wait_physics(2)
-	var brick := (world.find_child("PowerupBricks", true, false) as PowerupBricks).get_bricks()[0]
+	var brick := (world.find_child("ShipAbilityBricks", true, false) as ShipAbilityBricks).get_bricks()[0]
 	spawn_object(SLAB, brick.global_position)
 	await wait_physics(10)
 	check(brick.is_active(), "an object passing through doesn't collect it")
@@ -130,8 +130,8 @@ func test_only_the_ship_collects_a_brick() -> void:
 func test_a_collected_brick_comes_back_elsewhere_out_of_view() -> void:
 	world = await _load_ek()
 	await wait_physics(2)
-	card = world.get_node(^"PowerupCard") as PowerupCard
-	var bricks := world.find_child("PowerupBricks", true, false) as PowerupBricks
+	card = world.get_node(^"ShipAbilityCard") as ShipAbilityCard
+	var bricks := world.find_child("ShipAbilityBricks", true, false) as ShipAbilityBricks
 	bricks.brick_respawn_delay = 0.5
 	var brick := bricks.get_bricks()[0]
 	var was := brick.global_position
@@ -140,6 +140,13 @@ func test_a_collected_brick_comes_back_elsewhere_out_of_view() -> void:
 	await wait_until(func() -> bool: return card.is_open(), 1.0)
 	card.close()
 	await wait_frames(2)
+	# Plan 2026-12-15-ship-abilities-cap: it stays away until a token is used.
+	check(bricks.is_away(brick), "it stays away while its token is held")
+	await wait_frames(_frames_for(bricks.brick_respawn_delay * 2.0))
+	check(not brick.is_active() and not brick.visible, "even after brick_respawn_delay")
+	Toolbox.add(&"A")
+	Toolbox.use_at(0)
+	check(not bricks.is_away(brick) and bricks.get_return_left(brick) > 0.0, "a token used sends it back")
 	var back := await wait_until(func() -> bool: return brick.is_active(), 3.0)
 	if not check(back, "it comes back after brick_respawn_delay"):
 		return
@@ -155,14 +162,44 @@ func test_a_collected_brick_comes_back_elsewhere_out_of_view() -> void:
 	check(not in_view, "out of its view")
 
 
+func test_the_bricks_on_the_map_and_the_tokens_held_add_up_to_six() -> void:
+	# Plan 2026-12-15-ship-abilities-cap.
+	Toolbox.add(&"A", 2)
+	world = await _load_ek()
+	await wait_physics(2)
+	var bricks := world.find_child("ShipAbilityBricks", true, false) as ShipAbilityBricks
+	check_equal(bricks.brick_count, Toolbox.MAX_TOKENS, "as many bricks as tokens can be held")
+	var on_map := func() -> int:
+		return bricks.get_bricks().filter(func(brick: ShipAbilityBrick) -> bool: return brick.is_active()).size()
+	check_equal(on_map.call(), 4, "with two tokens held, four bricks are on the map")
+	Toolbox.add(&"B", 4)
+	for brick in bricks.get_bricks():
+		if brick.is_active():
+			brick.collect()
+	check_equal(on_map.call(), 0, "with six held, none")
+	# The cards the collections queued would pause the game; they aren't what this checks.
+	card = world.get_node(^"ShipAbilityCard") as ShipAbilityCard
+	card.get_pending().clear()
+	card.close()
+	get_tree().paused = false
+	check_equal(Toolbox.add(&"C"), 0, "and no seventh token")
+	bricks.brick_respawn_delay = 0.2
+	Toolbox.use_at(0)
+	Toolbox.use_at(0)
+	await wait_until(func() -> bool: return on_map.call() == 2, 3.0)
+	check_equal(on_map.call(), 2, "two used, two come back")
+	await wait_frames(_frames_for(0.6))
+	check_equal(on_map.call(), 2, "and no more")
+
+
 func test_the_card_waits_while_paused_and_nothing_opens_over_it() -> void:
 	world = await load_world(false)
-	card = world.get_node(^"PowerupCard") as PowerupCard
+	card = world.get_node(^"ShipAbilityCard") as ShipAbilityCard
 	var pause_screen := world.get_node(^"PauseScreen") as PauseScreen
 	var overlay := world.get_node(^"ProgressOverlay") as ProgressOverlay
 	pause_screen.open()
-	EventBus.powerup_brick_collected.emit(null)
-	EventBus.powerup_brick_collected.emit(null)
+	EventBus.ship_ability_brick_collected.emit(null)
+	EventBus.ship_ability_brick_collected.emit(null)
 	await wait_frames(5)
 	check(not card.is_open(), "a brick's card waits while the pause menu is open")
 	pause_screen.close()
@@ -179,8 +216,8 @@ func test_the_card_waits_while_paused_and_nothing_opens_over_it() -> void:
 	check(second, "a second brick's card follows the first")
 	card.close()
 	await wait_frames(2)
-	check_equal(Toolbox.get_entries().reduce(func(total: int, id: StringName) -> int: return total + Toolbox.get_count(id), 0), 2,
-			"both powerups are stored")
+	check_equal(Toolbox.get_total(), 2,
+			"both ship abilities are stored")
 
 
 func _load_ek() -> Node3D:
@@ -193,3 +230,7 @@ func _load_ek() -> Node3D:
 	await get_tree().process_frame
 	await get_tree().physics_frame
 	return ek
+
+
+func _frames_for(seconds: float) -> int:
+	return ceili(seconds * 60.0)

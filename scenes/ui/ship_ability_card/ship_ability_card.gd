@@ -1,8 +1,8 @@
-class_name PowerupCard
+class_name ShipAbilityCard
 extends CanvasLayer
 
-## The powerup card (plan 2026-12-15-powerup-bricks; a placeholder look): when the ship collects a
-## Powerup Brick ([signal EventBus.powerup_brick_collected]) a powerup is rolled at once, evenly from
+## The ship ability card (plan 2026-12-15-powerup-bricks; a placeholder look): when the ship collects a
+## Ship Ability Brick ([signal EventBus.ship_ability_brick_collected]) a ship ability is rolled at once, evenly from
 ## A to Z ([method Toolbox.roll]), and the card freezes the game. Like an item box in a kart racer, a big
 ## letter cycles at random, never the same twice in a row, fast at first and slowing over
 ## [member spin_time]; it lands on the rolled letter, which goes into the [code]Toolbox[/code], shows its
@@ -33,7 +33,7 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 @export var card_shader: Shader = preload("res://assets/shaders/frosted_card.gdshader")
 
 var _open: bool = false
-## Powerups rolled and waiting for their card.
+## Ship abilities rolled and waiting for their card.
 var _pending: Array[StringName] = []
 var _result: StringName = &""
 var _letter: StringName = &""
@@ -59,7 +59,7 @@ func _ready() -> void:
 	visible = false
 	_rng.randomize()
 	_build()
-	EventBus.powerup_brick_collected.connect(_on_brick_collected)
+	EventBus.ship_ability_brick_collected.connect(_on_brick_collected)
 
 
 func _exit_tree() -> void:
@@ -102,7 +102,7 @@ func can_close() -> bool:
 	return _open and _landed and _time >= spin_time + blink_time
 
 
-## The rolled powerup on the card now, and the letter it shows (tests).
+## The rolled ship ability on the card now, and the letter it shows (tests).
 func get_result() -> StringName:
 	return _result
 
@@ -171,7 +171,7 @@ func _on_brick_collected(_brick: Node3D) -> void:
 	_pending.append(Toolbox.roll())
 
 
-## Lands on the rolled powerup: it goes into the Toolbox, its name and description show, and the blinks
+## Lands on the rolled ship ability: it goes into the Toolbox, its name and description show, and the blinks
 ## start.
 func _land() -> void:
 	_landed = true

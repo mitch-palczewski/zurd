@@ -175,7 +175,7 @@ signal threat_level_changed(level: int)
 @warning_ignore("unused_signal")
 signal cloud_blast(origin: Vector3)
 
-## The ship flew into a Powerup Brick (plan 2026-12-15-powerup-bricks); the powerup card rolls a
-## powerup for it.
+## The ship flew into a Ship Ability Brick (plan 2026-12-15-powerup-bricks); the ship ability card rolls a
+## ship ability for it.
 @warning_ignore("unused_signal")
-signal powerup_brick_collected(brick: Node3D)
+signal ship_ability_brick_collected(brick: Node3D)

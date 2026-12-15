@@ -1,13 +1,13 @@
-class_name PowerupBrick
+class_name ShipAbilityBrick
 extends Node3D
 
-## A Powerup Brick (plan 2026-12-15-powerup-bricks; a placeholder look): a gold cube with a "?" on each
+## A Ship Ability Brick (plan 2026-12-15-powerup-bricks; a placeholder look): a gold cube with a "?" on each
 ## side, hovering above the floor, turning and bobbing. Only the ship collects it (its area sees the
 ## Player layer alone, so Zurds, objects and sculptures pass through): it shrinks away and
-## [signal EventBus.powerup_brick_collected] fires. [PowerupBricks] places it and brings it back.
+## [signal EventBus.ship_ability_brick_collected] fires. [ShipAbilityBricks] places it and brings it back.
 
 ## Fires once when the ship flies into it.
-signal collected(brick: PowerupBrick)
+signal collected(brick: ShipAbilityBrick)
 
 const PLAYER_LAYER := 2
 
@@ -62,6 +62,15 @@ func place(at: Vector3) -> void:
 	_area.set_deferred(&"monitoring", true)
 
 
+## Takes it off the map at once, without being collected: hidden and not collectable until placed
+## (a brick whose token is still held when the world starts).
+func stow() -> void:
+	_active = false
+	_vanish_left = 0.0
+	visible = false
+	_area.set_deferred(&"monitoring", false)
+
+
 func collect() -> void:
 	if not _active:
 		return
@@ -69,7 +78,7 @@ func collect() -> void:
 	_vanish_left = vanish_time
 	_area.set_deferred(&"monitoring", false)
 	collected.emit(self)
-	EventBus.powerup_brick_collected.emit(self)
+	EventBus.ship_ability_brick_collected.emit(self)
 
 
 func _on_body_entered(body: Node3D) -> void:

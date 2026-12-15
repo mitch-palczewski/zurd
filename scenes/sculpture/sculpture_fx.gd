@@ -193,7 +193,7 @@ func get_payoff_saturation() -> float:
 
 ## The whole world pulses super-saturated, [param beats] times ([member payoff_beats] by default). A
 ## sequence already running starts over rather than stacking. [param while_paused]: it plays on while the
-## game is paused (the powerup card's roulette). Without a world environment (a bare test scene) it does
+## game is paused (the ship ability card's roulette). Without a world environment (a bare test scene) it does
 ## nothing.
 func _pulse_world(beats := -1, while_paused := false) -> void:
 	if _payoff_environment == null and not _take_world_environment():
@@ -360,6 +360,6 @@ func _get_visuals(obj: Node3D) -> Array[Node3D]:
 
 
 ## The world pulses as for a new cloud, on and on for about [param seconds], even while the game is
-## paused: behind the powerup card's roulette (plan 2026-12-15-powerup-bricks).
+## paused: behind the ship ability card's roulette (plan 2026-12-15-powerup-bricks).
 func pulse_world_while_paused(seconds: float) -> void:
 	_pulse_world(maxi(roundi(seconds / maxf(payoff_on_time + payoff_off_time, 0.01)), 1), true)
