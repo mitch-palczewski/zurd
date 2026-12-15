@@ -17,16 +17,19 @@ const CLOSE_ACTION := &"launch_station_fire"
 const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf")
 
 ## Seconds between letters at the start of the spin and at its end; the gap grows between them, easing
-## out, over [member spin_time] seconds.
+## out, over [member spin_time] seconds (2 s until 2026-12-15, then made longer).
 @export var spin_start_interval: float = 0.05
-@export var spin_end_interval: float = 0.3
-@export var spin_time: float = 2.0
+@export var spin_end_interval: float = 0.45
+@export var spin_time: float = 4.0
 ## Blinks once it has landed, over [member blink_time] seconds.
 @export var blink_count: int = 3
-@export var blink_time: float = 0.9
+@export var blink_time: float = 1.2
 @export var text_color: Color = Color.BLACK
 ## How far toward white the view behind the card goes, as on the unlock card.
 @export_range(0.0, 1.0) var card_frost: float = 0.15
+## Whether the world pulses super-saturated behind the card while it spins and blinks, as for a new
+## cloud (the world's SculptureFx).
+@export var pulse_world: bool = true
 @export var card_shader: Shader = preload("res://assets/shaders/frosted_card.gdshader")
 
 var _open: bool = false
@@ -142,6 +145,9 @@ func open(id: StringName) -> void:
 	_letter_label.modulate.a = 1.0
 	_show_letter(_pick_spin_letter())
 	_next_flip = get_spin_interval(0.0)
+	var fx := _get_fx()
+	if pulse_world and fx:
+		fx.pulse_world_while_paused(spin_time + blink_time)
 	visible = true
 
 
@@ -275,3 +281,8 @@ func _hide_huds() -> void:
 		if hud != self and hud.visible:
 			hud.visible = false
 			_hidden_layers.append(hud)
+
+
+func _get_fx() -> SculptureFx:
+	var world := get_parent()
+	return world.find_child("SculptureFx", true, false) as SculptureFx if world else null

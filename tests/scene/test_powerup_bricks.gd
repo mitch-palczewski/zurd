@@ -70,11 +70,16 @@ func test_flying_into_a_brick_spins_the_card_and_stores_the_powerup() -> void:
 	var result := card.get_result()
 	check(Toolbox.IDS.has(result), "a powerup was rolled: %s" % result)
 	check(Toolbox.get_entries().is_empty(), "it isn't stored until the letter lands")
-	await wait_frames(10)
+	var fx := world.find_child("SculptureFx", true, false) as SculptureFx
+	var brightest := 1.0
+	for i in 40:
+		await wait_frames(1)
+		brightest = maxf(brightest, fx.get_payoff_saturation())
+	check(brightest > 1.5, "the world pulses super-saturated behind the spinning card, as for a cloud")
 	await tap(PowerupCard.CLOSE_ACTION)
 	await wait_frames(1)
 	check(card.is_open(), "X during the spin doesn't close it")
-	var frames := 11
+	var frames := 41
 	while not card.can_close() and frames < 1000:
 		await wait_frames(1)
 		frames += 1

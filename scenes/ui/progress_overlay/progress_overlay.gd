@@ -72,7 +72,14 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 ## Unselected slots are redrawn every this many frames (their turn is slow), to spare the GPU.
 @export_range(1, 10) var idle_redraw_frames: int = 3
 ## The tab bar's height above the grid, in pixels on a 1080-pixel-high screen.
-@export var tab_bar_height: float = 64.0
+@export var tab_bar_height: float = 72.0
+## The tabs' font sizes (pixels on a 1080-pixel-high screen): the other tab, the shown one while the
+## grid has the focus, and the shown one while the tab bar has it; and how fast they ease (pixels per
+## second).
+@export var tab_font_size: int = 24
+@export var tab_shown_font_size: int = 32
+@export var tab_focus_font_size: int = 42
+@export var tab_grow_speed: float = 120.0
 ## How big an unselected cloud is in its slot (1 fills it), leaving room for the selected one to grow.
 @export_range(0.3, 1.0) var model_fit: float = 0.67
 ## The selected cloud's size, times an unselected one's.
@@ -930,16 +937,33 @@ func get_blur() -> ColorRect:
 	return _blur
 
 
-## The shown tab is white and underlined, the other dim; while the tab bar has the focus, the shown tab's
-## line pulses with the pause screen's pulse.
+## The shown tab is white, underlined and bigger, the other dim and small. While the tab bar has the
+## focus the shown tab grows bigger still ([member tab_focus_font_size]), marked with ">", and its line
+## pulses with the pause screen's pulse; the sizes ease.
 func _update_tab_bar() -> void:
 	var period := pause_screen.pulse_period if pause_screen else DEFAULT_PULSE_PERIOD
+	var screen_scale := get_viewport().get_visible_rect().size.y / 1080.0
+	var step := tab_grow_speed * screen_scale * get_process_delta_time()
 	for i in _tab_labels.size():
 		var shown := i == int(_tab)
-		_tab_labels[i].modulate = Color.WHITE if shown else Color(1.0, 1.0, 1.0, 0.4)
+		var focused := shown and _on_tabs
+		var label := _tab_labels[i]
+		label.text = ("> " if focused else "") + TAB_NAMES[i]
+		label.modulate = Color.WHITE if shown else Color(1.0, 1.0, 1.0, 0.3)
+		var target := tab_focus_font_size if focused else (tab_shown_font_size if shown else tab_font_size)
+		var size: float = label.get_meta(&"size", tab_font_size * screen_scale)
+		size = move_toward(size, target * screen_scale, step) if visible else target * screen_scale
+		label.set_meta(&"size", size)
+		label.add_theme_font_size_override(&"font_size", maxi(roundi(size), 1))
 		_tab_lines[i].visible = shown
+		_tab_lines[i].custom_minimum_size.y = (5.0 if focused else 3.0) * screen_scale
 		if shown:
-			_tab_lines[i].modulate.a = lerpf(0.35, 1.0, PauseScreen.get_pulse(_open_time, period)) if _on_tabs else 1.0
+			_tab_lines[i].modulate.a = lerpf(0.35, 1.0, PauseScreen.get_pulse(_open_time, period)) if focused else 1.0
+
+
+## The tab's font size now, as it eases, in pixels (tests).
+func get_tab_font_size(tab: int) -> float:
+	return _tab_labels[tab].get_meta(&"size", 0.0)
 
 
 ## The tab bar's names (tests).
@@ -1038,6 +1062,8 @@ func _build() -> void:
 		var column := VBoxContainer.new()
 		column.add_theme_constant_override(&"separation", 4)
 		column.mouse_filter = Control.MOUSE_FILTER_STOP
+		# The names sit on one line along the bottom as they grow and shrink.
+		column.size_flags_vertical = Control.SIZE_SHRINK_END
 		column.gui_input.connect(_on_tab_input.bind(i))
 		_tab_bar.add_child(column)
 		var label := Label.new()

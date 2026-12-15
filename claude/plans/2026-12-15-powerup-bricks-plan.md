@@ -333,3 +333,20 @@ time with 12 clouds (F10) on the dev machine before committing.
     - "the selected cloud turns, the others stand still" became "faces front, the others turn";
     - new tests for the tab bar, the Tool Box and inspecting a powerup.
   - `test_pause_screen.gd`: Reset World empties the Tool Box.
+
+## Follow-up after the first playtest (2026-12-15)
+
+- **A longer roulette:**
+  - `spin_time` 2 → 4 s;
+  - `spin_end_interval` 0.3 → 0.45 s;
+  - `blink_time` 0.9 → 1.2 s.
+- **The world pulses behind the card:** while it spins and blinks, the world behind it pulses
+  super-saturated, as for a new cloud (`SculptureFx.pulse_world_while_paused`: the payoff tween, set to
+  play on while the game is paused).
+- **The tab bar stands out more:**
+  - The shown tab is bigger (32 px) than the other (24 px, dimmer).
+  - While the tab bar has the focus, the shown tab eases up to 42 px, is marked `>`, and has a thicker
+    pulsing line.
+- **New checks:**
+  - the world pulses during the spin;
+  - the tab sizes and the `>` mark.

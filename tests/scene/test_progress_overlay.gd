@@ -619,6 +619,28 @@ func test_inspecting_a_powerup_shows_its_description_beside_it() -> void:
 	check(not overlay.is_on_tabs(), "still in the grid")
 
 
+func test_the_shown_tab_stands_out_and_grows_while_the_tab_bar_has_the_focus() -> void:
+	CloudLog.records.append(_fake_record(1))
+	await overlay.open()
+	await wait_frames(60)
+	var clouds := overlay.get_tab_font_size(ProgressOverlay.Tab.CLOUDS)
+	var tools := overlay.get_tab_font_size(ProgressOverlay.Tab.TOOLS)
+	check(clouds > tools * 1.5, "on the tab bar, the highlighted tab is much bigger than the other (%.1f, %.1f)" % [clouds, tools])
+	var labels := overlay.get_tab_labels()
+	check(labels[0].text.begins_with(">") and not labels[1].text.begins_with(">"), "and marked >")
+	check(labels[1].modulate.a < 0.5, "the other is dim")
+	overlay.enter_grid()
+	await wait_frames(60)
+	var in_grid := overlay.get_tab_font_size(ProgressOverlay.Tab.CLOUDS)
+	check(in_grid < clouds and in_grid > tools, "in the grid, the shown tab shrinks back a little but stays bigger (%.1f)" % in_grid)
+	check(not labels[0].text.begins_with(">"), "without the mark")
+	overlay.leave_grid()
+	overlay.set_tab(ProgressOverlay.Tab.TOOLS)
+	await wait_frames(60)
+	check(overlay.get_tab_font_size(ProgressOverlay.Tab.TOOLS) > overlay.get_tab_font_size(ProgressOverlay.Tab.CLOUDS) * 1.5,
+			"switching tabs, the Tool Box grows and Cloud Inspection shrinks")
+
+
 func _frames(seconds: float) -> int:
 	return ceili(seconds * 60.0)
 

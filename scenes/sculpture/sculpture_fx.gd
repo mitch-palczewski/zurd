@@ -191,9 +191,11 @@ func get_payoff_saturation() -> float:
 	return _payoff_environment.adjustment_saturation
 
 
-## The whole world pulses super-saturated, [member payoff_beats] times. A sequence already running
-## starts over rather than stacking. Without a world environment (a bare test scene) it does nothing.
-func _pulse_world() -> void:
+## The whole world pulses super-saturated, [param beats] times ([member payoff_beats] by default). A
+## sequence already running starts over rather than stacking. [param while_paused]: it plays on while the
+## game is paused (the powerup card's roulette). Without a world environment (a bare test scene) it does
+## nothing.
+func _pulse_world(beats := -1, while_paused := false) -> void:
 	if _payoff_environment == null and not _take_world_environment():
 		return
 	if _payoff_tween and _payoff_tween.is_valid():
@@ -202,7 +204,9 @@ func _pulse_world() -> void:
 	_set_payoff(0.0)
 	_payoff_environment.adjustment_enabled = true
 	_payoff_tween = create_tween()
-	for beat in maxi(payoff_beats, 0):
+	if while_paused:
+		_payoff_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	for beat in maxi(payoff_beats if beats < 0 else beats, 0):
 		_payoff_tween.tween_method(_set_payoff, 0.0, 1.0, maxf(edge, 0.001))
 		_payoff_tween.tween_interval(maxf(payoff_on_time - edge, 0.0))
 		_payoff_tween.tween_method(_set_payoff, 1.0, 0.0, maxf(edge, 0.001))
@@ -353,3 +357,9 @@ func _get_visuals(obj: Node3D) -> Array[Node3D]:
 		if child is Node3D and not (child is CollisionShape3D):
 			visuals.append(child as Node3D)
 	return visuals
+
+
+## The world pulses as for a new cloud, on and on for about [param seconds], even while the game is
+## paused: behind the powerup card's roulette (plan 2026-12-15-powerup-bricks).
+func pulse_world_while_paused(seconds: float) -> void:
+	_pulse_world(maxi(roundi(seconds / maxf(payoff_on_time + payoff_off_time, 0.01)), 1), true)
