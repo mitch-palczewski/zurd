@@ -80,6 +80,9 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 @export var tab_shown_font_size: int = 32
 @export var tab_focus_font_size: int = 42
 @export var tab_grow_speed: float = 120.0
+## The tab names' space inside the header: from its left end, and above its bottom (pixels on a
+## 1080-pixel-high screen).
+@export var tab_header_padding: Vector2 = Vector2(28.0, 8.0)
 ## How big an unselected cloud is in its slot (1 fills it), leaving room for the selected one to grow.
 @export_range(0.3, 1.0) var model_fit: float = 0.67
 ## The selected cloud's size, times an unselected one's.
@@ -191,6 +194,8 @@ var _slots: Array[SubViewportContainer] = []
 var _badges: Array[Label] = []
 var _slot_side: float = 0.0
 var _tab_bar: HBoxContainer
+## The darker, beveled header behind the tab bar (2026-12-15).
+var _tab_header: BeveledPanel
 var _tab_labels: Array[Label] = []
 var _tab_lines: Array[ColorRect] = []
 ## The inspected powerup's description, on the screen beside it.
@@ -971,6 +976,16 @@ func get_tab_labels() -> Array[Label]:
 	return _tab_labels
 
 
+## The darker, beveled header behind the tab bar (tests).
+func get_tab_header() -> BeveledPanel:
+	return _tab_header
+
+
+## The tab bar's names and lines (tests).
+func get_tab_bar() -> HBoxContainer:
+	return _tab_bar
+
+
 ## The inspected powerup's description, beside it, fading in with the drift (tests).
 func get_tool_text() -> Label:
 	return _tool_text
@@ -1053,7 +1068,11 @@ func _build() -> void:
 		_grid.add_child(badge)
 		_badges.append(badge)
 
-	# The tab bar, along the top of the space left of the card.
+	# The tab bar, along the top of the space left of the card, on a darker, beveled header.
+	_tab_header = BeveledPanel.new()
+	_tab_header.name = "TabHeader"
+	_tab_header.padding = Vector2.ZERO
+	root.add_child(_tab_header)
 	_tab_bar = HBoxContainer.new()
 	_tab_bar.name = "Tabs"
 	_tab_bar.add_theme_constant_override(&"separation", 48)
@@ -1234,10 +1253,15 @@ func _layout() -> void:
 	_card.position = Vector2(card_left, margin)
 	_card_style.set_corner_radius_all(roundi(card_corner_radius * screen.y / 1080.0))
 	_fit_card()
-	# The tab bar along the top, the grid below it.
-	var tabs := tab_bar_height * screen.y / 1080.0
-	_tab_bar.position = Vector2(margin, margin)
-	_tab_bar.size = Vector2(card_left - margin * 2.0, tabs)
+	# The tab bar along the top on its header, the grid below it after a small gap.
+	var screen_scale := screen.y / 1080.0
+	var header := tab_bar_height * screen_scale
+	var pad := tab_header_padding * screen_scale
+	_tab_header.position = Vector2(margin, margin)
+	_tab_header.size = Vector2(card_left - margin * 2.0, header)
+	_tab_bar.position = Vector2(margin + pad.x, margin)
+	_tab_bar.size = Vector2(maxf(card_left - margin * 2.0 - pad.x * 2.0, 0.0), maxf(header - pad.y, 0.0))
+	var tabs := header + pad.y
 	_grid_area.position = Vector2(margin, margin + tabs)
 	_grid_area.size = Vector2(card_left - margin * 2.0, screen.y - margin * 2.0 - tabs)
 	var across := (_grid_area.size.x - slot_gap * (columns - 1)) / columns

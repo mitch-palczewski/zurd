@@ -62,6 +62,8 @@ var _yes_label: Label
 var _no_label: Label
 var _controls_box: VBoxContainer
 var _controls_label: Label
+## The Controls page's dark, beveled backing (2026-12-15).
+var _controls_panel: BeveledPanel
 
 
 func _ready() -> void:
@@ -153,6 +155,11 @@ func get_item_labels() -> Array[Label]:
 ## The Controls page's text (tests).
 func get_controls_text() -> String:
 	return _controls_label.text
+
+
+## The Controls page's backing (tests).
+func get_controls_backing() -> BeveledPanel:
+	return _controls_panel
 
 
 ## The question's text (tests).
@@ -332,7 +339,11 @@ func _build() -> void:
 	_controls_label = _make_label("")
 	_controls_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	_controls_label.gui_input.connect(_on_controls_input)
-	_controls_box.add_child(_controls_label)
+	_controls_panel = BeveledPanel.new()
+	_controls_panel.name = "Backing"
+	_controls_panel.padding = Vector2(40.0, 28.0)
+	_controls_box.add_child(_controls_panel)
+	_controls_panel.add_child(_controls_label)
 
 	show_page(Page.LIST)
 	_fit_text()

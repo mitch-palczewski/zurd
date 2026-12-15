@@ -641,6 +641,21 @@ func test_the_shown_tab_stands_out_and_grows_while_the_tab_bar_has_the_focus() -
 			"switching tabs, the Tool Box grows and Cloud Inspection shrinks")
 
 
+func test_the_tabs_sit_on_a_darker_beveled_header() -> void:
+	await overlay.open()
+	await wait_frames(2)
+	var header := overlay.get_tab_header()
+	var bar := overlay.get_tab_bar()
+	check(header != null and header.is_visible_in_tree(), "the header shows")
+	check(header.get_index() < bar.get_index() and header.get_parent() == bar.get_parent(), "behind the tab bar")
+	check(header.fill_color.v < 0.2 and header.fill_color.a > 0.3, "dark, and partly see-through")
+	var tab_rect := bar.get_rect()
+	var head_rect := header.get_rect()
+	# The headless window is tiny, so the names overflow it; check the tabs start inside the header.
+	check(head_rect.position.x <= tab_rect.position.x and head_rect.position.y <= tab_rect.position.y,
+			"framing the tabs")
+
+
 func _frames(seconds: float) -> int:
 	return ceili(seconds * 60.0)
 

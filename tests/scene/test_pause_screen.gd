@@ -150,6 +150,9 @@ func test_controls_lists_every_controller_and_goes_back() -> void:
 		check(text.contains(heading), "it has '%s'" % heading)
 	check(text.contains("X - launch shown object"), "the 8BitDo's launch button")
 	check(text.contains("Space - launch shown object"), "and the keyboard's")
+	var backing := pause_screen.get_controls_backing()
+	check(backing != null and backing.is_visible_in_tree() and backing.fill_color.v < 0.2,
+			"the text sits on a dark, beveled backing")
 	await tap(PauseScreen.BACK_ACTION)
 	await wait_frames(1)
 	check_equal(pause_screen.get_page(), PauseScreen.Page.LIST, "A goes back to the list")
