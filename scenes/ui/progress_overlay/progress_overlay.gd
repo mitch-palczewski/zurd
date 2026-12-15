@@ -37,6 +37,9 @@ const ZOOM_OUT_ACTION := &"ship_sink"
 ## plan 2026-12-09-inspect-strafe).
 const STRAFE_LEFT_ACTION := &"ship_strafe_left"
 const STRAFE_RIGHT_ACTION := &"ship_strafe_right"
+## LB / RB switch an inspected cloud between its true colours and its ethereal form (plan
+## 2026-12-15-ethereal-form).
+const FORM_ACTIONS: Array[StringName] = [&"launch_station_prev", &"launch_station_next"]
 ## Meta on a cloud's model: half its box in its own space (the focus point stays inside it).
 const HALF_SIZE_META := &"overlay_half_size"
 ## Meta on a cloud's model: its own cloud material, its puff and ridge materials, and its puff and
@@ -112,6 +115,9 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 @export_group("Inspect")
 ## Seconds for the selected cloud to drift from its slot to the middle of the screen, or back.
 @export var inspect_time: float = 0.7
+## Seconds for an inspected cloud to fade between its true colours and its ethereal form (the white
+## cloud with its puffs and ridges).
+@export var form_time: float = 0.5
 ## How snugly the inspected cloud fills the space beside the card at zoom [member inspect_fit_zoom]:
 ## its outline, as it faces you when inspected, reaches this share of that space's width or height,
 ## whichever comes first. Its size at rest is that divided by [member inspect_fit_zoom], so the rest
@@ -206,6 +212,10 @@ var _tool_text: Label
 ## with their eased speeds.
 var _inspecting: bool = false
 var _inspect_amount: float = 0.0
+## Whether the inspected cloud is in its ethereal form, and how far it shows its true colours as it
+## fades between the two (1 true colours, 0 ethereal). Each inspection starts in true colours.
+var _ethereal: bool = false
+var _true_colour: float = 1.0
 var _dim_amount: float = 0.0
 var _inspect_slot: Control
 var _inspect_model: Node3D
@@ -363,6 +373,8 @@ func inspect() -> void:
 	_yaw_speed = 0.0
 	_tilt_speed = 0.0
 	_zoom_speed = 0.0
+	_ethereal = false
+	_true_colour = 1.0
 	_focus = Vector3.ZERO
 	_strafe_speed = 0.0
 	model.get_parent().remove_child(model)
@@ -457,6 +469,12 @@ func _update_inspect(delta: float) -> void:
 		var across := turned.inverse() * Vector3.RIGHT
 		var half: Vector3 = _inspect_model.get_meta(HALF_SIZE_META, Vector3.ZERO)
 		_focus = _slide_within(_focus.clamp(-half, half), across * _strafe_speed * model_fit / maxf(_zoom, 0.01) * delta, half)
+		# LB / RB switch a cloud between its true colours and its ethereal form (a powerup has neither).
+		if _tab == Tab.CLOUDS:
+			for action in FORM_ACTIONS:
+				if Input.is_action_just_pressed(action):
+					_ethereal = not _ethereal
+	_true_colour = move_toward(_true_colour, 0.0 if _ethereal else 1.0, delta / maxf(form_time, 0.001))
 	# Tilt, zoom and the slide ease back to normal with the drift home; the turn is kept.
 	var tilt := _tilt * eased
 	var zoom_now := lerpf(1.0, _zoom, eased)
@@ -478,8 +496,9 @@ func _update_inspect(delta: float) -> void:
 	var blur := _inspect_blur.material as ShaderMaterial
 	blur.set_shader_parameter(&"blur_amount", inspect_blur_amount * eased)
 	blur.set_shader_parameter(&"spread", inspect_blur_spread * eased)
-	# Its own colours fade in over the drift to the middle and out over the drift back.
-	_set_model_colour(_inspect_model, eased)
+	# Its own colours fade in over the drift to the middle and out over the drift back; in its ethereal
+	# form it stays the white cloud.
+	_set_model_colour(_inspect_model, eased * _true_colour)
 
 
 ## [param from] moved by [param step], but stopping where it would leave the box within [param half]
@@ -1413,6 +1432,11 @@ func get_model_colour(model: Node3D) -> float:
 	if model == null or not model.has_meta(CLOUD_LOOK_META):
 		return 0.0
 	return (model.get_meta(CLOUD_LOOK_META) as ShaderMaterial).get_shader_parameter(&"own_colour")
+
+
+## Whether the inspected cloud is in (or fading to) its ethereal form (tests).
+func is_ethereal() -> bool:
+	return _ethereal
 
 
 ## The data card's panel (tests).

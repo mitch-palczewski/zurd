@@ -528,6 +528,49 @@ func test_an_inspected_cloud_fades_into_its_own_colours_and_back() -> void:
 		check(extra.visible, "with its puffs and ridges")
 
 
+func test_lb_rb_switch_an_inspected_cloud_between_true_colours_and_ethereal() -> void:
+	# Plan 2026-12-15-ethereal-form.
+	CloudLog.records.append(_fake_record(1))
+	await overlay.open()
+	overlay.enter_grid()
+	await wait_frames(1)
+	var model := overlay.get_model(CloudLog.records[0])
+	var changes := [0]
+	var count_change := func(_scene: PackedScene) -> void: changes[0] += 1
+	EventBus.launch_selection_changed.connect(count_change)
+	await tap(ProgressOverlay.FORM_ACTIONS[1])
+	await wait_frames(2)
+	check(not overlay.is_ethereal(), "in the grid, LB / RB do nothing")
+	overlay.inspect()
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	check_near(overlay.get_model_colour(model), 1.0, 0.001, "inspecting starts in its true colours")
+	await tap(ProgressOverlay.FORM_ACTIONS[1])
+	await wait_frames(_frames(overlay.form_time * 0.5))
+	var halfway := overlay.get_model_colour(model)
+	check(overlay.is_ethereal() and halfway > 0.0 and halfway < 1.0, "RB fades it toward its ethereal form (%.2f)" % halfway)
+	await wait_frames(_frames(overlay.form_time * 0.5) + 2)
+	check_equal(overlay.get_model_colour(model), 0.0, "ethereal: the white cloud")
+	var extras := model.find_children("Cloud*", "", true, false)
+	var shown := 0
+	for extra: Node3D in extras:
+		if extra.visible:
+			shown += 1
+	check(not extras.is_empty() and shown == extras.size(), "with its puffs and ridges")
+	await tap(ProgressOverlay.FORM_ACTIONS[0])
+	await wait_frames(_frames(overlay.form_time) + 2)
+	check_near(overlay.get_model_colour(model), 1.0, 0.001, "LB brings its true colours back")
+	await tap(ProgressOverlay.FORM_ACTIONS[0])
+	overlay.stop_inspecting()
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	check_equal(overlay.get_model_colour(model), 0.0, "home, white in its slot")
+	overlay.inspect()
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	check(not overlay.is_ethereal(), "the next inspection starts in true colours again")
+	check_near(overlay.get_model_colour(model), 1.0, 0.001, "fully in colour")
+	EventBus.launch_selection_changed.disconnect(count_change)
+	check_equal(changes[0], 0, "the launch pedestal never changed")
+
+
 func test_with_no_clouds_inspect_does_nothing() -> void:
 	await overlay.open()
 	overlay.enter_grid()
