@@ -114,16 +114,38 @@ func test_quad_shot_fires_four_objects_for_one_launch() -> void:
 	check(apart, "each starts from its own point around the view")
 
 
-func test_disco_tec_flies_at_dash_speed_and_pulses_the_world() -> void:
+func test_disco_tec_flies_fast_widens_the_view_and_rumbles_the_cockpit() -> void:
 	await _setup()
 	var flight := ship.flight_controller
 	var fx := world.find_child("SculptureFx", true, false) as SculptureFx
+	var interior := ship.get_node(^"Cockpit/Interior") as Node3D
+	var camera := ship.get_node(^"Cockpit/Camera3D") as Camera3D
+	var camera_at := camera.position
 	_start(Toolbox.DISCO_TEC)
 	hold(&"ship_forward")
-	await wait_seconds(3.0)
-	check(flight.forward_speed > flight.disco_forward_speed - 5.0 and flight.disco_forward_speed > flight.max_forward_speed,
-			"forward flight reaches the dash speed, past its usual top speed (%.0f m/s)" % flight.forward_speed)
-	check(fx.is_disco_pulsing(), "the world pulses as for a new cloud")
+	await wait_seconds(2.5)
+	check(flight.forward_speed > flight.disco_forward_speed - 5.0, "forward flight reaches Disco-Tec's top speed (%.0f m/s)" % flight.forward_speed)
+	check(flight.disco_forward_speed > flight.dash_speed and flight.disco_forward_speed > flight.max_forward_speed * 2.0,
+			"well past its usual top speed, and the dash's")
+	var base_fov := flight._base_fov
+	check(camera.fov > base_fov + flight.disco_fov_kick * 0.9, "the view widens (%.1f°)" % camera.fov)
+	check(is_equal_approx(fx.get_payoff_saturation(), 1.0), "the world doesn't pulse")
+	var moved := 0.0
+	var swelled := false
+	for i in 90:
+		await wait_frames(1)
+		moved = maxf(moved, interior.position.length())
+		swelled = swelled or interior.scale.x > 1.001
+	check(moved > 0.01, "the cockpit interior shakes (%.3f m)" % moved)
+	check(swelled, "and pops")
+	check(camera.position.is_equal_approx(camera_at), "the camera doesn't shake")
+	var before_fov := camera.fov
+	check(flight.dash(), "set-up: a dash starts")
+	await wait_seconds(0.5)
+	check(ship.velocity.length() > flight.disco_forward_speed + flight.dash_speed * 0.5,
+			"a dash stacks on Disco-Tec's speed (%.0f m/s)" % ship.velocity.length())
+	check(camera.fov > before_fov + flight.dash_fov_kick * 0.5, "and widens the view further (%.1f°)" % camera.fov)
+	await wait_seconds(flight._get_dash_total_time())
 	var zurd := director.spawn_zurd(AREA)
 	await wait_physics(2)
 	ship._on_flight_impact(zurd, 100.0, null)
@@ -132,7 +154,45 @@ func test_disco_tec_flies_at_dash_speed_and_pulses_the_world() -> void:
 	await wait_seconds(2.5)
 	release(&"ship_forward")
 	check(flight.forward_speed <= flight.max_forward_speed + 0.5, "once it ends the usual top speed holds again")
-	check(not fx.is_disco_pulsing() and is_equal_approx(fx.get_payoff_saturation(), 1.0), "and the pulse stops")
+	check(camera.fov < base_fov + 0.5, "the view narrows back")
+	check(interior.position.is_zero_approx() and interior.scale.is_equal_approx(Vector3.ONE), "and the cockpit is at rest")
+
+
+func test_hurried_zurd_quad_shot_and_fly_paper_tint_the_screen_and_blink_near_the_end() -> void:
+	await _setup()
+	var hud := ship.get_node(^"ShipHud") as ShipHud
+	for id: StringName in [Toolbox.HURRIED_ZURD, Toolbox.QUAD_SHOT, Toolbox.FLY_PAPER]:
+		_start(id)
+		await wait_seconds(hud.augment_tint_fade_time + 0.2)
+		check_near(hud.get_tint_alpha(), hud.augment_tint_alpha, 0.001, "%s washes the screen" % id)
+		var colour := hud.get_tint_color()
+		check(colour.is_equal_approx(hud.get_augment_tint(id)), "in its colour")
+		var low := 1.0
+		var high := 0.0
+		for i in 30:
+			await wait_frames(1)
+			low = minf(low, hud.get_tint_alpha())
+			high = maxf(high, hud.get_tint_alpha())
+		check(high - low < 0.001, "steady before its last seconds")
+		runner._time_left = hud.augment_warn_time - 0.1
+		low = 1.0
+		high = 0.0
+		for i in 40:
+			await wait_frames(1)
+			low = minf(low, hud.get_tint_alpha())
+			high = maxf(high, hud.get_tint_alpha())
+		check(low < hud.augment_tint_alpha * 0.6 and high > hud.augment_tint_alpha * 0.9,
+				"and blinks in its last %.0f s (%.3f to %.3f)" % [hud.augment_warn_time, low, high])
+		runner.end()
+		await wait_seconds(hud.augment_tint_fade_time + 0.2)
+		check_equal(hud.get_tint_alpha(), 0.0, "gone once it ends")
+	check(hud.get_augment_tint(Toolbox.HURRIED_ZURD).is_equal_approx(hud.get_augment_tint(Toolbox.QUAD_SHOT)),
+			"Hurried Zurd and Quad Shot share a colour")
+	check(not hud.get_augment_tint(Toolbox.FLY_PAPER).is_equal_approx(hud.get_augment_tint(Toolbox.QUAD_SHOT)), "Fly Paper has its own")
+	_start(Toolbox.DISCO_TEC)
+	await wait_seconds(0.5)
+	check_equal(hud.get_tint_alpha(), 0.0, "the other augments have none")
+	runner.end()
 
 
 func test_deflation_shrinks_slows_and_weakens_every_zurd() -> void:
@@ -192,6 +252,27 @@ func test_grounded_zurds_fall_bounce_hop_and_fly_again() -> void:
 		await wait_physics(1)
 		hopped = hopped or zurd.global_position.y > rest + 1.0
 	check(hopped, "on the ground it gets about by hopping")
+	# One hop by hand, and no more: its landing bounces.
+	zurd.hop_interval = 1000.0
+	await wait_until(func() -> bool: return zurd.is_on_ground(), 4.0)
+	zurd._hop()
+	var touched := await wait_until(func() -> bool: return zurd.is_on_ground(), 4.0)
+	var touch_y := zurd.global_position.y
+	var rose := false
+	for i in 60:
+		await wait_physics(1)
+		rose = rose or zurd.global_position.y > touch_y + 0.2
+	check(touched and rose, "a hop's landing bounces too")
+	await wait_until(func() -> bool: return zurd.is_on_ground() and zurd.velocity.length() < 1.0, 6.0)
+	var radius := zurd.get_body_radius()
+	var low := INF
+	var high := -INF
+	for i in 60:
+		await wait_physics(1)
+		low = minf(low, zurd.body_mesh.scale.y)
+		high = maxf(high, zurd.body_mesh.scale.y)
+	check(high - low > 0.01 * zurd.get_shown_size(), "resting on the ground it's never still: its mesh wobbles")
+	check_equal(zurd.get_body_radius(), radius, "while its body keeps its size")
 	runner.end()
 	await wait_physics(2)
 	check(not zurd.is_on_ground(), "once it ends it flies again")

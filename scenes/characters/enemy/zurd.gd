@@ -204,6 +204,20 @@ const CRUISE_GROUND_CHECK := 0.5
 @export var hop_interval: float = 1.0
 @export var hop_speed: float = 6.0
 @export var hop_reach: float = 10.0
+## A hop's landing keeps this much of its speed into the ground (the fall from the sky keeps
+## [member grounded_bounce]), so each hop ends in a bounce or two (plan 2026-12-15-augment-tuning).
+@export_range(0.0, 1.0) var hop_bounce: float = 0.45
+## Squash and stretch while grounded (its mesh only, never its shapes): a landing squashes it up to
+## [member land_squash] shorter (and half that wider), a hop stretches it [member hop_stretch] taller,
+## and it springs back at [member squash_spring] wobbles a second, overshooting a little
+## ([member squash_damping]). On the ground it breathes by [member idle_wobble] at
+## [member idle_wobble_rate] a second, so it's never still.
+@export_range(0.0, 0.9) var land_squash: float = 0.3
+@export_range(0.0, 0.9) var hop_stretch: float = 0.2
+@export var squash_spring: float = 5.0
+@export_range(0.0, 1.0) var squash_damping: float = 0.3
+@export_range(0.0, 0.5) var idle_wobble: float = 0.05
+@export var idle_wobble_rate: float = 2.0
 ## Fly Paper: a Zurd stuck to a sticky object shows this colour.
 @export var stuck_color: Color = Color(0.3, 1.0, 0.25, 0.5)
 
@@ -358,8 +372,15 @@ var _deflation: float = 1.0
 var _grounded: bool = false
 var _on_ground: bool = false
 var _hop_left: float = 0.0
-## True once it has come to rest after its fall: its hops land without bouncing. A swat sets it bouncing again.
-var _settled: bool = false
+## True after it has hopped (its landings bounce by [member hop_bounce]); false while it falls from a swat or
+## from the sky.
+var _hopping: bool = false
+## True once it has touched the ground since its latest hop (or fall).
+var _landed: bool = false
+## Its squash (positive: shorter and wider; negative: taller), the squash's speed, and its wobble's phase.
+var _squash: float = 0.0
+var _squash_speed: float = 0.0
+var _wobble_phase: float = randf() * TAU
 ## Fly Paper: the sticky object it's stuck to (null: none), where it sits in that object's space, true
 ## until that's worked out again (it just stuck, or its object became another node), the body it
 ## ignores collisions with meanwhile, and whether it's trapped (still stuck once Fly Paper ended: the
@@ -531,6 +552,7 @@ func _physics_process(delta: float) -> void:
 	_update_view(delta)
 	_update_look()
 	_update_deflation(delta)
+	_update_squash(delta)
 
 	if _expelled:
 		_process_expelled(delta)
@@ -1418,7 +1440,7 @@ func _is_in_view() -> bool:
 
 
 func _stun(push: Vector3) -> void:
-	_settled = false
+	_hopping = false
 	_stun_left = get_stun_time()
 	_knock_back(push)
 
@@ -1533,7 +1555,7 @@ func _apply_body_scale(old_shown: float) -> void:
 	for node in _base_positions:
 		node.position = _base_positions[node] * shown
 	if body_mesh:
-		body_mesh.scale = _base_mesh_scale * shown
+		body_mesh.scale = _base_mesh_scale * shown * get_squash_scale()
 	if movement_component:
 		movement_component.ground_clearance *= ratio
 		movement_component.avoidance_distance *= ratio
@@ -1721,7 +1743,8 @@ func is_on_ground() -> bool:
 func _start_grounded() -> void:
 	_grounded = true
 	_on_ground = false
-	_settled = false
+	_hopping = false
+	_landed = false
 	_hop_left = randf() * hop_interval
 	_ship_attack = false
 	_charging = false
@@ -1763,9 +1786,11 @@ func _process_grounded(delta: float) -> void:
 		velocity = velocity.lerp(Vector3.ZERO, 1.0 - exp(-10.0 * delta))
 		return
 	velocity.y -= grounded_gravity * delta
-	if _on_ground and _stun_left <= 0.0:
+	# The wait for the next hop runs from its first touch of the ground, through its bounces; it hops
+	# from the ground.
+	if _landed and _stun_left <= 0.0:
 		_hop_left -= delta
-		if _hop_left <= 0.0:
+		if _hop_left <= 0.0 and _on_ground:
 			_hop()
 	var collision := move_and_collide(velocity * delta)
 	_on_ground = false
@@ -1774,13 +1799,15 @@ func _process_grounded(delta: float) -> void:
 		var into := velocity.dot(normal)
 		if into < 0.0:
 			var along := velocity - normal * into
-			# A gentle landing settles; a hard one bounces.
-			var bounce := grounded_bounce if -into > grounded_rest_speed and not _settled else 0.0
+			# Every landing bounces (a hop's less than a fall's), until a bounce is too small to leave the ground.
+			var keep := hop_bounce if _hopping else grounded_bounce
+			var bounce := keep if -into > grounded_rest_speed else 0.0
 			velocity = along * grounded_friction - normal * into * bounce
-			if bounce == 0.0 and normal.y > 0.6:
-				_settled = true
+			if normal.y > 0.6:
+				_squash_hit(-into)
 		if normal.y > 0.6:
 			_on_ground = true
+			_landed = true
 	if not _on_ground and velocity.length() > 1.0:
 		# Tumbles as it flies, like a ball.
 		_tumble_axis = velocity.cross(Vector3.UP).normalized() if absf(velocity.normalized().y) < 0.99 else Vector3.RIGHT
@@ -1791,6 +1818,10 @@ func _process_grounded(delta: float) -> void:
 ## somewhere about.
 func _hop() -> void:
 	_hop_left = hop_interval
+	_hopping = true
+	_landed = false
+	_squash = -hop_stretch
+	_squash_speed = 0.0
 	var direction := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
 	var height := hop_height
 	if ObjectTracker.is_trackable(_target):
@@ -1921,3 +1952,36 @@ func _on_touched_sticky(obj: Node3D) -> void:
 	elif _target == obj:
 		_drop_target()
 		_look_timer = 0.0
+
+
+## A landing at [param speed] (m/s into the ground) squashes it, harder for a harder landing.
+func _squash_hit(speed: float) -> void:
+	if speed < 1.0:
+		return
+	_squash = maxf(_squash, land_squash * clampf(speed / 15.0, 0.2, 1.0))
+	_squash_speed = 0.0
+
+
+## Its squash and stretch (Grounded Zurd; plan 2026-12-15-augment-tuning): a damped spring toward a gentle
+## wobble on the ground, toward round in the air and once Grounded Zurd is over. Moves its mesh only.
+func _update_squash(delta: float) -> void:
+	var target := 0.0
+	if _grounded and _on_ground:
+		target = idle_wobble * sin(Time.get_ticks_msec() * 0.001 * idle_wobble_rate * TAU + _wobble_phase)
+	if not _grounded and is_zero_approx(_squash) and is_zero_approx(_squash_speed):
+		return
+	var omega := squash_spring * TAU
+	_squash_speed += (-omega * omega * (_squash - target) - 2.0 * squash_damping * omega * _squash_speed) * delta
+	_squash += _squash_speed * delta
+	_squash = clampf(_squash, -0.9, 0.9)
+	if not _grounded and absf(_squash) < 0.001 and absf(_squash_speed) < 0.01:
+		_squash = 0.0
+		_squash_speed = 0.0
+	if body_mesh:
+		body_mesh.scale = _base_mesh_scale * get_shown_size() * get_squash_scale()
+
+
+## Its mesh's squash and stretch: shorter and wider while squashed, taller and thinner while stretched.
+func get_squash_scale() -> Vector3:
+	var wide := 1.0 + _squash * 0.5
+	return Vector3(wide, 1.0 - _squash, wide)

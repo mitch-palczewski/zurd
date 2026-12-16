@@ -86,11 +86,6 @@ const PUNCH_TWEEN_META := &"fx_punch_tween"
 
 var _payoff_environment: Environment
 var _payoff_tween: Tween
-## Disco-Tec's pulse (plan 2026-12-15-first-zurd-augments): the same beats for as long as it runs, on a
-## tween of its own. The look shows whichever of it and the cloud payoff is stronger.
-var _disco_tween: Tween
-var _cloud_strength: float = 0.0
-var _disco_strength: float = 0.0
 ## Objects being bitten -> {"bites": how many Zurds are biting it, "overlay": its red overlay,
 ## "meshes": the meshes wearing it}. Untyped keys: an object may have been freed.
 var _bitten: Dictionary = {}
@@ -248,23 +243,10 @@ func _take_world_environment() -> bool:
 	return true
 
 
-## Sets the cloud payoff's strength: 0 is the normal look, 1 the peak.
+## Sets the cloud payoff's strength: 0 is the normal look, 1 the peak; none at all at 0.
 func _set_payoff(strength: float) -> void:
-	_cloud_strength = strength
-	_apply_payoff()
-
-
-## Sets Disco-Tec's pulse strength.
-func _set_disco(strength: float) -> void:
-	_disco_strength = strength
-	_apply_payoff()
-
-
-## Shows the stronger of the cloud payoff and Disco-Tec's pulse; none at all at 0.
-func _apply_payoff() -> void:
 	if _payoff_environment == null:
 		return
-	var strength := maxf(_cloud_strength, _disco_strength)
 	_payoff_environment.adjustment_enabled = strength > 0.0
 	_payoff_environment.adjustment_saturation = lerpf(1.0, payoff_saturation, strength)
 	_payoff_environment.adjustment_brightness = lerpf(1.0, payoff_brightness, strength)
@@ -396,41 +378,16 @@ func pulse_world_while_paused(seconds: float) -> void:
 	_pulse_world(maxi(roundi(seconds / maxf(payoff_on_time + payoff_off_time, 0.01)), 1), true)
 
 
-## Disco-Tec (plan 2026-12-15-first-zurd-augments): the world pulses as for a new cloud for as long as it
-## runs, at full strength. Its tween stops while the game is paused, as the augment's clock does.
+## Heavy Clouds starting or ending (plan 2026-12-15-first-zurd-augments): its sculptures puff. (Disco-Tec's
+## world pulse was replaced by the cockpit rumble; plan 2026-12-15-augment-tuning.)
 func _on_augment_started(id: StringName) -> void:
 	if id == Toolbox.HEAVY_CLOUDS:
 		_puff_sculptures()
-	if id != Toolbox.DISCO_TEC:
-		return
-	if _payoff_environment == null and not _take_world_environment():
-		return
-	if _disco_tween and _disco_tween.is_valid():
-		_disco_tween.kill()
-	var beat := maxf(payoff_on_time + payoff_off_time, 0.01)
-	var edge := clampf(payoff_edge_time, 0.0, minf(payoff_on_time, payoff_off_time))
-	_disco_tween = create_tween()
-	for i in maxi(ceili(Toolbox.get_duration(id) / beat), 1):
-		_disco_tween.tween_method(_set_disco, 0.0, 1.0, maxf(edge, 0.001))
-		_disco_tween.tween_interval(maxf(payoff_on_time - edge, 0.0))
-		_disco_tween.tween_method(_set_disco, 1.0, 0.0, maxf(edge, 0.001))
-		_disco_tween.tween_interval(maxf(payoff_off_time - edge, 0.0))
-	_disco_tween.tween_callback(_set_disco.bind(0.0))
 
 
 func _on_augment_ended(id: StringName) -> void:
 	if id == Toolbox.HEAVY_CLOUDS:
 		_puff_sculptures()
-	if id != Toolbox.DISCO_TEC:
-		return
-	if _disco_tween and _disco_tween.is_valid():
-		_disco_tween.kill()
-	_set_disco(0.0)
-
-
-## True while Disco-Tec's pulse plays (tests).
-func is_disco_pulsing() -> bool:
-	return _disco_tween != null and _disco_tween.is_valid() and _disco_tween.is_running()
 
 
 ## Heavy Clouds turning on or off: every object of every sculpture that isn't a cloud puffs as it turns

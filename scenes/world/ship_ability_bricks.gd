@@ -42,6 +42,14 @@ var _returning: Dictionary = {}
 var _away: Array[ShipAbilityBrick] = []
 var _placed: bool = false
 var _rng := RandomNumberGenerator.new()
+## A brick never added to the tree, read for the bricks' settings before any is made; freed on exit.
+var _defaults: ShipAbilityBrick = null
+
+
+func _exit_tree() -> void:
+	if _defaults:
+		_defaults.free()
+		_defaults = null
 
 
 func _ready() -> void:
@@ -208,12 +216,22 @@ func _is_in_scenery(at: Vector3) -> bool:
 
 
 func _brick_half() -> float:
-	return _bricks[0].size * 0.5 if not _bricks.is_empty() else 3.0
+	return _get_brick_settings().size * 0.5
 
 
 ## How far a brick rises and falls from its middle.
 func _bob() -> float:
-	return _bricks[0].bob_height if not _bricks.is_empty() else 4.0
+	return _get_brick_settings().bob_height
+
+
+## A brick to read the bricks' size and bob from: the first one, or the brick scene's own settings before
+## any is made.
+func _get_brick_settings() -> ShipAbilityBrick:
+	if not _bricks.is_empty():
+		return _bricks[0]
+	if _defaults == null:
+		_defaults = BRICK_SCENE.instantiate() as ShipAbilityBrick
+	return _defaults
 
 
 static func _flat_distance(a: Vector3, b: Vector3) -> float:

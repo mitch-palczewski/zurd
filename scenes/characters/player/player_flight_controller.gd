@@ -38,15 +38,19 @@ const DASH_BLUR_SHADER := preload("res://assets/shaders/dash_blur.gdshader")
 @export var max_strafe_speed: float = 50.0
 
 @export_group("Disco-Tec")
-## While Disco-Tec runs (plan 2026-12-15-first-zurd-augments), forward flight reaches this top speed (the
-## dash speed), speeding up at [member disco_acceleration]; reverse, strafe and rise / sink go
+## While Disco-Tec runs (plan 2026-12-15-first-zurd-augments; 200 m/s since plan
+## 2026-12-15-augment-tuning), forward flight reaches this top speed, speeding up at
+## [member disco_acceleration] (a dash adds its own speed on top, as always); reverse, strafe and rise / sink go
 ## [member disco_speed_scale] times as fast and turning [member disco_turn_scale] times. Ramming a Zurd
 ## dispatches it, and a sculpture hit above [member dash_break_speed] of [member dash_speed] breaks apart,
 ## as in a dash.
-@export var disco_forward_speed: float = 110.0
-@export var disco_acceleration: float = 60.0
+@export var disco_forward_speed: float = 200.0
+@export var disco_acceleration: float = 130.0
 @export var disco_speed_scale: float = 2.0
 @export var disco_turn_scale: float = 1.5
+## Degrees the view widens flying at [member disco_forward_speed], none at [member max_forward_speed], in
+## proportion between; a dash's [member dash_fov_kick] adds on top.
+@export_range(0.0, 40.0, 0.1, "degrees") var disco_fov_kick: float = 15.0
 
 @export_group("Altitude")
 ## Closest the ship may sink toward the ground (Environment layer) below it.
@@ -547,8 +551,18 @@ func _update_dodge_look(delta: float) -> void:
 		punch = u / 0.2
 	elif u < 1.0:
 		punch = 1.0 - smoothstep(0.2, 1.0, u)
-	# A dash widens the view with its speed, on top of any dodge's punch.
-	camera.fov = _base_fov + dodge_fov_kick * punch + dash_fov_kick * _dash_amount
+	# A dash widens the view with its speed, on top of any dodge's punch and Disco-Tec's speed.
+	camera.fov = _base_fov + dodge_fov_kick * punch + dash_fov_kick * _dash_amount \
+			+ disco_fov_kick * get_overspeed()
+
+
+## How far forward flight is over its normal top speed, toward Disco-Tec's: 0 at
+## [member max_forward_speed] or slower, 1 at [member disco_forward_speed].
+func get_overspeed() -> float:
+	var span := disco_forward_speed - max_forward_speed
+	if span <= 0.0:
+		return 0.0
+	return clampf((forward_speed - max_forward_speed) / span, 0.0, 1.0)
 
 
 ## Blurs the screen's edges with the dash's speed; hidden otherwise.

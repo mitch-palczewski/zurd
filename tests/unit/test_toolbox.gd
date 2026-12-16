@@ -62,6 +62,6 @@ func test_there_are_seven_augments_and_the_roll_picks_among_them() -> void:
 		check(not Toolbox.get_display_name(id).is_empty() and not Toolbox.get_description(id).is_empty(),
 				"%s has a name and a description" % id)
 		var duration := Toolbox.get_duration(id)
-		check(duration >= 10.0 and duration <= 20.0, "%s lasts 10 to 20 s: %.1f" % [id, duration])
+		check(duration >= 15.0 and duration <= 25.0, "%s lasts 15 to 25 s: %.1f" % [id, duration])
 	check_equal(Toolbox.get_display_name(Toolbox.QUAD_SHOT), "Quad Shot", "names are the augments' own")
 	check_equal(Toolbox.add(&"not_an_augment"), 0, "an unknown id isn't added")

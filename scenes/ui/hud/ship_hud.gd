@@ -72,12 +72,33 @@ extends CanvasLayer
 @export_range(0.0, 1.0) var exhausted_screen_inner: float = 0.2
 @export_range(0.0, 1.5) var exhausted_screen_outer: float = 0.85
 
+@export_group("Augment Tint")
+## While some Zurd Augments run, the whole screen is washed in their colour, like a classic shooter's
+## power-up (plan 2026-12-15-augment-tuning): magenta for Hurried Zurd and Quad Shot, green for Fly Paper;
+## the others have none (a clear colour). Drawn over the world, under the exhaustion red and the marks.
+@export var hurried_zurd_tint: Color = Color(1.0, 0.125, 0.88)
+@export var quad_shot_tint: Color = Color(1.0, 0.125, 0.88)
+@export var fly_paper_tint: Color = Color(0.25, 1.0, 0.25)
+## How opaque the wash is.
+@export_range(0.0, 1.0) var augment_tint_alpha: float = 0.15
+## Seconds it takes to fade in as the augment starts and out as it ends.
+@export var augment_tint_fade_time: float = 0.3
+## Seconds before the end the wash starts to blink, how far it dips (a share of its strength) and blinks a
+## second.
+@export var augment_warn_time: float = 4.0
+@export_range(0.0, 1.0) var augment_blink_low: float = 0.35
+@export var augment_blink_rate: float = 3.0
+
 const EXHAUST_VIGNETTE := preload("res://assets/shaders/exhaust_vignette.gdshader")
 
 ## The flat direction north points to. Zero until set (from the ship's facing on the first frame).
 var north: Vector3 = Vector3.ZERO
 var _vignette: ColorRect
 var _vignette_material: ShaderMaterial
+var _tint: ColorRect
+## How far the wash has faded in, 0 to 1, and the colour it shows (kept while it fades out).
+var _tint_level: float = 0.0
+var _tint_color: Color = Color(0.0, 0.0, 0.0, 0.0)
 
 var _canvas: Control
 ## The wanted level shown, the level before it last rose, and seconds since it rose.
@@ -89,6 +110,12 @@ var _markers: Array[Dictionary] = []
 
 
 func _ready() -> void:
+	_tint = ColorRect.new()
+	_tint.name = "AugmentTint"
+	_tint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tint.visible = false
+	add_child(_tint)
 	# First, so the pips and markers draw over it.
 	_vignette_material = ShaderMaterial.new()
 	_vignette_material.shader = EXHAUST_VIGNETTE
@@ -115,6 +142,7 @@ func _process(delta: float) -> void:
 	if north == Vector3.ZERO and ship:
 		set_north(-ship.global_basis.z)
 	_update_markers()
+	_update_tint(delta)
 	_update_vignette()
 	_canvas.queue_redraw()
 
@@ -132,6 +160,46 @@ func _update_vignette() -> void:
 	var strength := get_vignette_strength()
 	_vignette.visible = strength > 0.0
 	_vignette_material.set_shader_parameter(&"strength", strength)
+
+
+## The wash's colour for [param id], clear for an augment that has none.
+func get_augment_tint(id: StringName) -> Color:
+	match id:
+		Toolbox.HURRIED_ZURD:
+			return hurried_zurd_tint
+		Toolbox.QUAD_SHOT:
+			return quad_shot_tint
+		Toolbox.FLY_PAPER:
+			return fly_paper_tint
+	return Color(0.0, 0.0, 0.0, 0.0)
+
+
+## The wash's opacity now: 0 with none, up to [member augment_tint_alpha], lower while it blinks.
+func get_tint_alpha() -> float:
+	return _tint.color.a if _tint and _tint.visible else 0.0
+
+
+## The wash's colour now (its opacity is [method get_tint_alpha]).
+func get_tint_color() -> Color:
+	return _tint_color
+
+
+func _update_tint(delta: float) -> void:
+	var active := ZurdAugments.get_active()
+	var wanted := get_augment_tint(active)
+	var on := wanted.a > 0.0
+	if on:
+		_tint_color = wanted
+	_tint_level = move_toward(_tint_level, 1.0 if on else 0.0, delta / maxf(augment_tint_fade_time, 0.001))
+	var blink := 1.0
+	var runner := ZurdAugments.get_runner()
+	var left := runner.get_time_left() if runner else 0.0
+	if on and left <= augment_warn_time:
+		var phase := (augment_warn_time - left) * augment_blink_rate * TAU
+		blink = lerpf(augment_blink_low, 1.0, 0.5 + 0.5 * cos(phase))
+	var alpha := augment_tint_alpha * _tint_level * blink
+	_tint.visible = alpha > 0.0
+	_tint.color = Color(_tint_color, alpha)
 
 
 ## Points north along [param direction], flattened onto the ground plane.
