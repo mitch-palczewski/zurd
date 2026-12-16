@@ -638,7 +638,7 @@ func test_the_tool_box_shows_six_sockets_filled_in_pickup_order() -> void:
 	check(not sockets[0].is_visible_in_tree(), "without the sockets")
 
 
-func test_inspecting_a_token_asks_by_itself_and_yes_uses_it() -> void:
+func test_inspecting_a_token_asks_by_itself_and_yes_uses_it_back_in_the_game() -> void:
 	# Plans 2026-12-15-ship-abilities-cap, 2026-12-15-zurd-augments.
 	Toolbox.add(&"hurried_zurd")
 	Toolbox.add(&"fly_paper")
@@ -675,28 +675,42 @@ func test_inspecting_a_token_asks_by_itself_and_yes_uses_it() -> void:
 	check(not overlay.is_inspecting() and Toolbox.get_total() == 3, "so does A")
 	await tap(ProgressOverlay.INSPECT_ACTION)
 	await wait_frames(_frames(overlay.inspect_time) + 2)
+	var ship := get_ship(world)
+	var stamina := ship.get_node(^"LaunchStamina") as LaunchStamina
+	var objects := world.find_child("Objects", true, false)
+	var object_count := objects.get_child_count()
+	var fov := ship.get_viewport().get_camera_3d().fov
 	await tap(ProgressOverlay.INSPECT_ACTION)
-	await wait_frames(2)
 	check_equal(Toolbox.get_tokens(), [&"hurried_zurd", &"heavy_clouds"] as Array[StringName], "X straight away answers Yes: B is used, and C moves up a socket")
-	check(not overlay.is_inspecting() and not overlay.is_asking_use(), "the inspection ends")
-	check(overlay.is_world_live(), "the world is drawn live behind the overlay")
-	var runner := ZurdAugments.get_runner()
-	check(runner != null and runner.get_queued() == &"fly_paper" and ZurdAugments.get_active() == &"",
-			"its augment waits for the game to run again (plan 2026-12-15-first-zurd-augments)")
-	var fx := world.find_child("SculptureFx", true, false) as SculptureFx
-	var brightest := 1.0
-	for i in 40:
-		await wait_frames(1)
-		brightest = maxf(brightest, fx.get_payoff_saturation())
-	check(brightest > 1.5, "and pulses super-saturated, as for a new cloud")
-	check(overlay.is_socket_filled(1) and not overlay.is_socket_filled(2), "two whole frames left")
-	check_equal(overlay.get_selected_tool(), &"heavy_clouds", "the selection stays at its socket")
-	check(overlay.is_open() and overlay.is_closing_by_itself(), "the menu closes by itself once the pulse has played")
-	var closed := await wait_until(func() -> bool: return not overlay.is_open(), 5.0)
-	check(closed and not get_tree().paused, "it closes and the game runs")
+	check(not overlay.is_open(), "the overlay closes at once (plan 2026-12-16-punchier-augment-use)")
 	await wait_frames(2)
+	check(not get_tree().paused, "the game runs again")
 	check_equal(ZurdAugments.get_active(), &"fly_paper", "and the augment starts")
-	check(not overlay.is_world_live(), "closing brings the still back for next time")
+	check(objects.get_child_count() == object_count and is_zero_approx(stamina.value), "the press that answered doesn't launch")
+	var fx := world.find_child("SculptureFx", true, false) as SculptureFx
+	await wait_frames(10)
+	check(ship.get_viewport().get_camera_3d().fov > fov + 2.0, "the view punches out")
+	await wait_frames(20)
+	check(fx.get_payoff_saturation() > fx.payoff_saturation + 0.5 and is_zero_approx(fx.get_hue_shift()),
+			"for a second the world holds super-saturated, beyond a cloud's pulse, its colours unturned")
+	var low := INF
+	var turned := false
+	var high_after_low := false
+	for i in _frames(fx.burst_hold_time + fx.burst_pulse_time) - 30:
+		await wait_frames(1)
+		var now := fx.get_payoff_saturation()
+		if fx.get_hue_shift() > 0.1 and fx.get_hue_shift() < 0.9:
+			turned = true
+		if now < 1.2:
+			low = minf(low, now)
+		elif low < INF and now > 2.0:
+			high_after_low = true
+	check(low < INF and high_after_low, "then it pulses, as for a new cloud")
+	check(turned, "while its colours cycle round the hue wheel")
+	await wait_frames(20)
+	check(is_equal_approx(fx.get_payoff_saturation(), 1.0) and is_zero_approx(fx.get_hue_shift()) and not fx.is_payoff_playing(),
+			"after three seconds the world looks normal again")
+	ZurdAugments.get_runner().end()
 
 
 func test_while_an_augment_runs_the_tokens_are_grey_and_cant_be_inspected() -> void:
@@ -728,17 +742,20 @@ func test_while_an_augment_runs_the_tokens_are_grey_and_cant_be_inspected() -> v
 	await wait_frames(_frames(overlay.inspect_time) + 2)
 	check(overlay.is_inspecting(), "and can be inspected")
 	overlay.answer_use(true)
-	await wait_frames(1)
+	await wait_frames(2)
 	check_equal(Toolbox.get_total(), 1, "one used")
-	overlay.select(0)
+	await overlay.open()
+	overlay.set_tab(ProgressOverlay.Tab.TOOLS)
+	overlay.enter_grid()
+	await wait_frames(2)
 	await tap(ProgressOverlay.INSPECT_ACTION)
 	await wait_frames(2)
-	check(not overlay.is_inspecting(), "and no other while its augment waits to start")
+	check(not overlay.is_inspecting(), "and no other while its augment runs")
 	overlay.close()
 	runner.end()
 
 
-func test_using_the_last_token_goes_back_to_the_tab_bar() -> void:
+func test_using_the_last_token_closes_the_overlay_and_it_reopens_on_the_tab_bar() -> void:
 	Toolbox.add(&"hurried_zurd")
 	await overlay.open()
 	overlay.set_tab(ProgressOverlay.Tab.TOOLS)
@@ -747,9 +764,13 @@ func test_using_the_last_token_goes_back_to_the_tab_bar() -> void:
 	await tap(ProgressOverlay.INSPECT_ACTION)
 	await wait_frames(_frames(overlay.inspect_time) + 2)
 	overlay.answer_use(true)
-	await wait_frames(1)
+	await wait_frames(2)
 	check_equal(Toolbox.get_total(), 0, "the last one used")
-	check(overlay.is_on_tabs() and not overlay.is_socket_filled(0), "back on the tab bar, every socket empty")
+	check(not overlay.is_open(), "the overlay closes")
+	await overlay.open()
+	overlay.set_tab(ProgressOverlay.Tab.TOOLS)
+	await wait_frames(1)
+	check(overlay.is_on_tabs() and not overlay.is_socket_filled(0), "and reopens on the tab bar, every socket empty")
 	overlay.close()
 	ZurdAugments.get_runner().end()
 

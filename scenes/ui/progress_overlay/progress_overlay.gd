@@ -56,8 +56,6 @@ const EXTRA_LOOKS_META := &"overlay_extra_looks"
 const EXTRAS_META := &"overlay_extras"
 ## The pulse period when there's no pause screen to take it from.
 const DEFAULT_PULSE_PERIOD := 2.5
-## Seconds before the overlay closes by itself after a token is used, when there's no SculptureFx to time it.
-const DEFAULT_USE_CLOSE_TIME := 2.0
 ## The data card's face when there's no pause screen to take it from.
 const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf")
 
@@ -215,9 +213,6 @@ var _grid: Control
 var _glow: ShaderMaterial
 ## On every token slot while an augment runs or waits to start.
 var _busy_material: ShaderMaterial
-## Seconds until the overlay closes by itself after a token is used (-1: not closing), so its augment
-## starts at once (plan 2026-12-15-first-zurd-augments).
-var _close_left: float = -1.0
 var _empty_label: Label
 var _card: PanelContainer
 var _card_style: StyleBoxFlat
@@ -302,11 +297,6 @@ func _process(delta: float) -> void:
 		return
 	_open_time += delta
 	_frame += 1
-	if _close_left >= 0.0:
-		_close_left -= delta
-		if _close_left <= 0.0:
-			close()
-			return
 	if _inspect_model:
 		if _asking:
 			# "Use Augment?": the stick picks, X answers, A means No (the token goes back).
@@ -523,9 +513,11 @@ func is_use_yes_picked() -> bool:
 	return _use_yes
 
 
-## Answers the question. Yes uses the token: it's gone from its socket at once (the ones after it move up
-## a place), the world pulses as for a new cloud, and a brick comes back on the map for it. No sends the
-## token back to its socket.
+## Answers the question. Yes uses the token (plan 2026-12-16-punchier-augment-use): it's gone from its
+## socket, a brick comes back on the map for it, and the overlay closes at once, back to the game. The
+## game runs again at the end of this frame, so the press that answered doesn't also launch; then its
+## augment starts and the world bursts super-saturated over live play (EventBus.augment_used). No sends
+## the token back to its socket.
 func answer_use(yes: bool) -> void:
 	if not _asking:
 		return
@@ -533,47 +525,20 @@ func answer_use(yes: bool) -> void:
 	if not yes:
 		stop_inspecting()
 		return
-	var index := _selected
 	_inspecting = false
-	var id := Toolbox.use_at(index)
+	var id := Toolbox.use_at(_selected)
 	var runner := ZurdAugments.get_runner()
 	if runner:
 		runner.queue(id)
-	_close_left = _pulse_world()
 	_end_inspect()
-	if Toolbox.get_total() == 0:
-		leave_grid()
-	else:
-		select(mini(index, Toolbox.get_total() - 1))
+	close(true)
+	EventBus.augment_used.emit(id)
 
 
 ## True while a Zurd Augment runs or waits to start: the tokens are grey and none can be inspected.
 func is_augment_busy() -> bool:
 	var runner := ZurdAugments.get_runner()
 	return runner != null and runner.is_busy()
-
-
-## True while the overlay is about to close by itself after a token was used (tests).
-func is_closing_by_itself() -> bool:
-	return _close_left >= 0.0
-
-
-## The world pulses super-saturated as for a new cloud, [member SculptureFx.payoff_beats] beats, while
-## the game stays paused. The still behind the overlay can't show it, so the world is drawn live again
-## behind the blur (as on the pause screen) from now until the overlay closes. Returns how long the pulse
-## lasts, in seconds: the overlay closes by itself once it has played.
-func _pulse_world() -> float:
-	if _disabled_3d:
-		get_viewport().disable_3d = false
-		_disabled_3d = false
-	_backdrop.visible = false
-	var world := get_parent()
-	var fx := world.find_child("SculptureFx", true, false) as SculptureFx if world else null
-	if fx == null:
-		return DEFAULT_USE_CLOSE_TIME
-	var seconds := fx.payoff_beats * (fx.payoff_on_time + fx.payoff_off_time)
-	fx.pulse_world_while_paused(seconds)
-	return seconds
 
 
 ## The question's box (tests).
@@ -584,11 +549,6 @@ func get_use_prompt() -> Control:
 ## The hovered token's name below the Zurd Augments sockets (tests).
 func get_tool_name() -> Label:
 	return _tool_name
-
-
-## True while the world is drawn live behind the overlay rather than as a still (tests).
-func is_world_live() -> bool:
-	return not _backdrop.visible
 
 
 ## The question shows while asked, the picked answer marked ">" and pulsing like the pause menu's.
@@ -883,13 +843,13 @@ func open() -> void:
 	_update_tab_bar()
 
 
-## Hides the overlay, shows the HUDs again and lets the game carry on.
-func close() -> void:
+## Hides the overlay, shows the HUDs again and lets the game carry on. [param unpause_later]: the game runs
+## again only at the end of this frame, so a press that closed it isn't also read by the game.
+func close(unpause_later := false) -> void:
 	if not _open:
 		return
 	_reset_inspect()
 	_open = false
-	_close_left = -1.0
 	visible = false
 	_update_halo()
 	for slot in _slots:
@@ -903,7 +863,10 @@ func close() -> void:
 		if is_instance_valid(hud):
 			hud.visible = true
 	_hidden_layers.clear()
-	get_tree().paused = _was_paused
+	if unpause_later:
+		get_tree().set_deferred(&"paused", _was_paused)
+	else:
+		get_tree().paused = _was_paused
 
 
 ## Moves the selection by [param step] items, running on across rows and stopping at the first and

@@ -185,6 +185,11 @@ signal ship_ability_brick_collected(brick: Node3D)
 @warning_ignore("unused_signal")
 signal augment_started(id: StringName)
 
+## The players used a Zurd Augment's token (plan 2026-12-16-punchier-augment-use): the world bursts
+## super-saturated and the view punches out as they're sent back to the game.
+@warning_ignore("unused_signal")
+signal augment_used(id: StringName)
+
 ## The running Zurd Augment's time ran out (or its world ended it).
 @warning_ignore("unused_signal")
 signal augment_ended(id: StringName)

@@ -84,8 +84,27 @@ const PUNCH_TWEEN_META := &"fx_punch_tween"
 @export var payoff_brightness: float = 1.15
 @export var payoff_contrast: float = 1.1
 
+@export_group("Augment Burst")
+## Using a Zurd Augment's token (plan 2026-12-16-punchier-augment-use): over live play, the world first
+## holds dramatically super-saturated for [member burst_hold_time], then plays [member burst_beats]
+## cloud-style beats over [member burst_pulse_time] while every colour cycles round the hue wheel
+## [member burst_hue_turns] times.
+@export var burst_hold_time: float = 1.0
+@export var burst_saturation: float = 5.0
+@export var burst_brightness: float = 1.25
+@export var burst_contrast: float = 1.2
+@export var burst_pulse_time: float = 2.0
+@export var burst_beats: int = 3
+@export var burst_hue_turns: float = 1.0
+## The full-screen hue shift's shader.
+@export var hue_shift_shader: Shader = preload("res://assets/shaders/hue_shift.gdshader")
+
 var _payoff_environment: Environment
 var _payoff_tween: Tween
+var _hue_tween: Tween
+## The full-screen rect that turns the world's colours round the hue wheel, under the HUDs.
+var _hue_rect: ColorRect
+var _hue: float = 0.0
 ## Objects being bitten -> {"bites": how many Zurds are biting it, "overlay": its red overlay,
 ## "meshes": the meshes wearing it}. Untyped keys: an object may have been freed.
 var _bitten: Dictionary = {}
@@ -107,6 +126,7 @@ func _ready() -> void:
 	EventBus.augment_started.connect(_on_augment_started)
 	EventBus.augment_ended.connect(_on_augment_ended)
 	EventBus.zurd_stuck.connect(func(_zurd: Node3D, obj: Node3D) -> void: flash_sticky(obj))
+	EventBus.augment_used.connect(func(_id: StringName) -> void: augment_burst())
 
 
 func _process(delta: float) -> void:
@@ -211,19 +231,93 @@ func get_payoff_saturation() -> float:
 func _pulse_world(beats := -1, while_paused := false) -> void:
 	if _payoff_environment == null and not _take_world_environment():
 		return
-	if _payoff_tween and _payoff_tween.is_valid():
-		_payoff_tween.kill()
-	var edge := clampf(payoff_edge_time, 0.0, minf(payoff_on_time, payoff_off_time))
-	_set_payoff(0.0)
+	_stop_payoff()
 	_payoff_tween = create_tween()
 	if while_paused:
 		_payoff_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	for beat in maxi(payoff_beats if beats < 0 else beats, 0):
-		_payoff_tween.tween_method(_set_payoff, 0.0, 1.0, maxf(edge, 0.001))
-		_payoff_tween.tween_interval(maxf(payoff_on_time - edge, 0.0))
-		_payoff_tween.tween_method(_set_payoff, 1.0, 0.0, maxf(edge, 0.001))
-		_payoff_tween.tween_interval(maxf(payoff_off_time - edge, 0.0))
+	_add_beats(_payoff_tween, payoff_beats if beats < 0 else beats, payoff_on_time, payoff_off_time)
 	_payoff_tween.tween_callback(_set_payoff.bind(0.0))
+
+
+## Stops whatever payoff or burst is playing, the world back to its normal look.
+func _stop_payoff() -> void:
+	if _payoff_tween and _payoff_tween.is_valid():
+		_payoff_tween.kill()
+	if _hue_tween and _hue_tween.is_valid():
+		_hue_tween.kill()
+	_set_payoff(0.0)
+	_set_hue(0.0)
+
+
+## Adds [param beats] cloud payoff beats, [param on_time] on and [param off_time] off, to [param tween].
+func _add_beats(tween: Tween, beats: int, on_time: float, off_time: float) -> void:
+	var edge := clampf(payoff_edge_time, 0.0, minf(on_time, off_time))
+	for beat in maxi(beats, 0):
+		tween.tween_method(_set_payoff, 0.0, 1.0, maxf(edge, 0.001))
+		tween.tween_interval(maxf(on_time - edge, 0.0))
+		tween.tween_method(_set_payoff, 1.0, 0.0, maxf(edge, 0.001))
+		tween.tween_interval(maxf(off_time - edge, 0.0))
+
+
+## A Zurd Augment's token was used (plan 2026-12-16-punchier-augment-use): over live play the world holds
+## dramatically super-saturated for [member burst_hold_time], then pulses [member burst_beats] beats over
+## [member burst_pulse_time] while its colours cycle round the hue wheel. It plays only while the game
+## runs, counts as [method is_payoff_playing], and a cloud forming meanwhile takes over.
+func augment_burst() -> void:
+	if _payoff_environment == null and not _take_world_environment():
+		return
+	_stop_payoff()
+	var edge := clampf(payoff_edge_time, 0.001, burst_hold_time * 0.5)
+	_payoff_tween = create_tween()
+	_payoff_tween.tween_method(_set_burst, 0.0, 1.0, edge)
+	_payoff_tween.tween_interval(maxf(burst_hold_time - 2.0 * edge, 0.0))
+	_payoff_tween.tween_method(_set_burst, 1.0, 0.0, edge)
+	var beat := burst_pulse_time / maxf(2.0 * burst_beats, 1.0)
+	_add_beats(_payoff_tween, burst_beats, beat, beat)
+	_payoff_tween.tween_callback(_set_payoff.bind(0.0))
+	_hue_tween = create_tween()
+	_hue_tween.tween_interval(burst_hold_time)
+	_hue_tween.tween_method(_set_hue, 0.0, burst_hue_turns, maxf(burst_pulse_time, 0.001))
+	_hue_tween.tween_callback(_set_hue.bind(0.0))
+
+
+## The burst's 1 s hold: 0 is the normal look, 1 its peak.
+func _set_burst(strength: float) -> void:
+	_set_look(strength > 0.0, lerpf(1.0, burst_saturation, strength), lerpf(1.0, burst_brightness, strength),
+			lerpf(1.0, burst_contrast, strength))
+
+
+## How far round the hue wheel the world's colours are turned now, in turns (0: not at all).
+func get_hue_shift() -> float:
+	return _hue
+
+
+## Turns the world's colours [param turns] round the hue wheel; a whole number of turns is no change.
+func _set_hue(turns: float) -> void:
+	_hue = turns
+	var shifting := not is_zero_approx(fposmod(turns, 1.0)) and not is_equal_approx(fposmod(turns, 1.0), 1.0)
+	if _hue_rect == null:
+		if not shifting:
+			return
+		_add_hue_rect()
+	_hue_rect.visible = shifting
+	(_hue_rect.material as ShaderMaterial).set_shader_parameter(&"turns", fposmod(turns, 1.0))
+
+
+## A full-screen rect on its own canvas layer, under the HUDs (and the dash blur), reading the screen.
+func _add_hue_rect() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "HueShift"
+	layer.layer = -2
+	add_child(layer)
+	_hue_rect = ColorRect.new()
+	_hue_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hue_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var material := ShaderMaterial.new()
+	material.shader = hue_shift_shader
+	_hue_rect.material = material
+	_hue_rect.visible = false
+	layer.add_child(_hue_rect)
 
 
 ## Gives the world's WorldEnvironment its own copy of its environment, so the payoff never changes the
@@ -245,12 +339,17 @@ func _take_world_environment() -> bool:
 
 ## Sets the cloud payoff's strength: 0 is the normal look, 1 the peak; none at all at 0.
 func _set_payoff(strength: float) -> void:
+	_set_look(strength > 0.0, lerpf(1.0, payoff_saturation, strength), lerpf(1.0, payoff_brightness, strength),
+			lerpf(1.0, payoff_contrast, strength))
+
+
+func _set_look(enabled: bool, saturation: float, brightness: float, contrast: float) -> void:
 	if _payoff_environment == null:
 		return
-	_payoff_environment.adjustment_enabled = strength > 0.0
-	_payoff_environment.adjustment_saturation = lerpf(1.0, payoff_saturation, strength)
-	_payoff_environment.adjustment_brightness = lerpf(1.0, payoff_brightness, strength)
-	_payoff_environment.adjustment_contrast = lerpf(1.0, payoff_contrast, strength)
+	_payoff_environment.adjustment_enabled = enabled
+	_payoff_environment.adjustment_saturation = saturation
+	_payoff_environment.adjustment_brightness = brightness
+	_payoff_environment.adjustment_contrast = contrast
 
 
 func _on_object_hit(obj: RigidBody3D, _other: Node3D) -> void:

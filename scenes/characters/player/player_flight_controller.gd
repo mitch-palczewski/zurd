@@ -135,6 +135,10 @@ const DASH_BLUR_SHADER := preload("res://assets/shaders/dash_blur.gdshader")
 @export_range(0.0, 40.0, 0.1, "degrees") var dodge_fov_kick: float = 8.0
 ## How long the punch lasts, out and back.
 @export var dodge_fov_time: float = 0.8
+## Using a Zurd Augment's token punches the view out this much (plan 2026-12-16-punchier-augment-use),
+## easing back over [member augment_fov_time], the world's 1 s super-saturated hold.
+@export_range(0.0, 40.0, 0.1, "degrees") var augment_fov_kick: float = 8.0
+@export var augment_fov_time: float = 1.0
 
 @export_group("Dash")
 ## A double tap of forward (within [member dodge_tap_window]) dashes (plan 2026-12-12-dash): a costly,
@@ -228,6 +232,7 @@ var _dodge_tilt: float = 0.0
 ## [member vertical_dodge_distance].
 var _dodge_length: float = 0.0
 var _fov_elapsed: float = INF
+var _augment_fov_elapsed: float = INF
 var _base_fov: float = 75.0
 ## How many dodges and dashes have started, so a latched Zurd can count those since it latched on.
 var dodge_count: int = 0
@@ -259,6 +264,20 @@ func setup(player_ship: CharacterBody3D, player_cockpit: Node3D, player_camera: 
 		_base_fov = camera.fov
 	stamina = ship.get_node_or_null(^"LaunchStamina") as LaunchStamina
 	_add_dash_blur()
+	if not EventBus.augment_used.is_connected(_on_augment_used):
+		EventBus.augment_used.connect(_on_augment_used)
+
+
+func _on_augment_used(_id: StringName) -> void:
+	_augment_fov_elapsed = 0.0
+
+
+## The view's widening from using an augment's token now, 0 to 1 (a quick punch out, easing back).
+func get_augment_punch() -> float:
+	var u := _augment_fov_elapsed / maxf(augment_fov_time, 0.001)
+	if u < 0.12:
+		return u / 0.12
+	return 1.0 - smoothstep(0.12, 1.0, u)
 
 
 ## Puts the dash's edge blur on the ship: a full-screen rect on a canvas layer below the HUDs, hidden
@@ -545,6 +564,7 @@ func _update_dodge_look(delta: float) -> void:
 	if not camera:
 		return
 	_fov_elapsed += delta
+	_augment_fov_elapsed += delta
 	var u := _fov_elapsed / maxf(dodge_fov_time, 0.001)
 	var punch := 0.0
 	if u < 0.2:
@@ -553,7 +573,7 @@ func _update_dodge_look(delta: float) -> void:
 		punch = 1.0 - smoothstep(0.2, 1.0, u)
 	# A dash widens the view with its speed, on top of any dodge's punch and Disco-Tec's speed.
 	camera.fov = _base_fov + dodge_fov_kick * punch + dash_fov_kick * _dash_amount \
-			+ disco_fov_kick * get_overspeed()
+			+ disco_fov_kick * get_overspeed() + augment_fov_kick * get_augment_punch()
 
 
 ## How far forward flight is over its normal top speed, toward Disco-Tec's: 0 at
