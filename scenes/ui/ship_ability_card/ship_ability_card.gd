@@ -93,6 +93,11 @@ func _process(delta: float) -> void:
 				close()
 
 
+## The card's title (tests).
+func get_title() -> String:
+	return _title.text
+
+
 func is_open() -> bool:
 	return _open
 
@@ -254,7 +259,7 @@ func _build() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 14)
 	_card.add_child(column)
-	_title = _make_label("POWERUP!", 32)
+	_title = _make_label("ZURD AUGMENT!", 32)
 	column.add_child(_title)
 	_letter_label = _make_label("?", 200)
 	_letter_label.name = "Letter"

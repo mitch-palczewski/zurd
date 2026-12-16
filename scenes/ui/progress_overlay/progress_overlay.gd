@@ -5,11 +5,13 @@ extends CanvasLayer
 ## action `progress_screen`, pauses the game and shows two tabs (plan 2026-12-15-powerup-bricks):
 ## *Cloud Inspection*, every cloud made since the game started ([code]CloudLog[/code]) as puffy white
 ## models, a grid [member columns] across, reading left to right, at the top right of the space beside
-## the card, under the tab bar; and *Tool Box*, the Ship Ability tokens held ([code]Toolbox[/code]) as
-## placeholder coins, one per socket in pickup order, in [constant Toolbox.MAX_TOKENS] beveled socket
-## frames ([member tool_columns] × [member tool_rows], evenly spaced and centred; empty ones faint), so
-## the frames show how many it holds (plan 2026-12-15-ship-abilities-cap). An inspected token's second X
-## asks "Use Ability?" (Yes / No, starting on No); Yes uses it.
+## the card, under the tab bar; and *Zurd Augments* (once *Tool Box*), the Ship Ability tokens held
+## ([code]Toolbox[/code]) as placeholder coins, one per socket in pickup order, in
+## [constant Toolbox.MAX_TOKENS] beveled socket frames ([member tool_columns] × [member tool_rows],
+## evenly spaced and centred across the screen, with no card; empty ones faint), so the frames show how
+## many it holds (plan 2026-12-15-ship-abilities-cap). An inspected token turns by
+## itself and, once settled, is asked "Use Augment?" (Yes / No, starting on No; plan
+## 2026-12-15-zurd-augments): Yes uses it and the world pulses as for a new cloud, No sends it back.
 ## It opens with the tab bar in focus on *Cloud Inspection* and nothing selected: left / right switch
 ## tabs, and down (or X) enters the tab's grid at its first item. In the grid the turn actions step one
 ## item (running on into the next row), forward / reverse a row; the selection stops at the ends; up from
@@ -81,11 +83,7 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 ## 1080-pixel-high screen.
 @export var socket_gap: float = 36.0
 @export var socket_padding: float = 14.0
-## Using a token: the frozen view behind flashes toward this colour and back over this many seconds
-## (the world itself isn't drawn while the overlay is open, so its pulse is played on the still).
-@export var use_flash_color: Color = Color(1.6, 1.35, 1.8)
-@export var use_flash_time: float = 0.6
-## The "Use Ability?" question's height down the screen, as a share of it.
+## The "Use Augment?" question's height down the screen, as a share of it.
 @export_range(0.0, 1.0) var use_prompt_y: float = 0.72
 ## How fast every unselected model turns (radians per second; the selected one turned at 0.6 until
 ## 2026-12-15).
@@ -183,7 +181,7 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 
 ## The tabs, in the tab bar's order.
 enum Tab { CLOUDS, TOOLS }
-const TAB_NAMES: PackedStringArray = ["Cloud Inspection", "Tool Box"]
+const TAB_NAMES: PackedStringArray = ["Cloud Inspection", "Zurd Augments"]
 ## A ship ability token's gold (placeholder).
 const TOKEN_GOLD := Color(1.0, 0.76, 0.18)
 
@@ -218,15 +216,16 @@ var _card_label: Label
 var _slots: Array[SubViewportContainer] = []
 ## The Tool Box's socket frames behind its slots, one per token place (plan 2026-12-15-ship-abilities-cap).
 var _sockets: Array[BeveledPanel] = []
-## "Use Ability?" (plan 2026-12-15-ship-abilities-cap): whether it's being asked about the inspected
-## token, and whether Yes is picked (it starts on No). Using one flashes the frozen view behind.
+## "Use Augment?" (plan 2026-12-15-ship-abilities-cap): whether it's being asked about the inspected
+## token, and whether Yes is picked (it starts on No). Using one pulses the world as for a new cloud.
 var _asking: bool = false
 var _use_yes: bool = false
 var _use_box: VBoxContainer
+## The hovered token's name, below the sockets (Zurd Augments has no card).
+var _tool_name: Label
 var _use_question: Label
 var _use_yes_label: Label
 var _use_no_label: Label
-var _use_flash_left: float = 0.0
 var _slot_side: float = 0.0
 var _tab_bar: HBoxContainer
 ## The darker, beveled header behind the tab bar (2026-12-15).
@@ -296,7 +295,7 @@ func _process(delta: float) -> void:
 	_frame += 1
 	if _inspect_model:
 		if _asking:
-			# "Use Ability?": the stick picks, X answers, A means No.
+			# "Use Augment?": the stick picks, X answers, A means No (the token goes back).
 			if Input.is_action_just_pressed(LEFT_ACTION):
 				pick_use(true)
 			elif Input.is_action_just_pressed(RIGHT_ACTION):
@@ -307,7 +306,8 @@ func _process(delta: float) -> void:
 				answer_use(false)
 		elif _inspecting and Input.is_action_just_pressed(BACK_ACTION):
 			stop_inspecting()
-		elif _inspecting and _tab == Tab.TOOLS and Input.is_action_just_pressed(INSPECT_ACTION):
+		elif _inspecting and _tab == Tab.TOOLS and _inspect_amount >= 1.0:
+			# The question comes up by itself once the token has settled in the middle.
 			ask_use()
 		if _inspect_model:
 			_update_inspect(delta)
@@ -482,17 +482,16 @@ func stop_inspecting() -> void:
 	_tilt = wrapf(_tilt, -PI, PI)
 
 
-## Asks "Use Ability?" about the inspected token, starting on No; the stick stops turning it meanwhile.
+## Asks "Use Augment?" about the inspected token, starting on No (it comes up by itself once the token
+## has settled in the middle).
 func ask_use() -> void:
 	if not (_inspecting and _tab == Tab.TOOLS and get_selected_tool() != &""):
 		return
 	_asking = true
 	_use_yes = false
-	_yaw_speed = 0.0
-	_tilt_speed = 0.0
 
 
-## True while "Use Ability?" is asked (tests).
+## True while "Use Augment?" is asked (tests).
 func is_asking_use() -> bool:
 	return _asking
 
@@ -508,18 +507,19 @@ func is_use_yes_picked() -> bool:
 
 
 ## Answers the question. Yes uses the token: it's gone from its socket at once (the ones after it move up
-## a place), the view behind flashes, and a brick comes back on the map for it. No goes back to
-## inspecting it.
+## a place), the world pulses as for a new cloud, and a brick comes back on the map for it. No sends the
+## token back to its socket.
 func answer_use(yes: bool) -> void:
 	if not _asking:
 		return
 	_asking = false
 	if not yes:
+		stop_inspecting()
 		return
 	var index := _selected
 	_inspecting = false
 	Toolbox.use_at(index)
-	_use_flash_left = use_flash_time
+	_pulse_world()
 	_end_inspect()
 	if Toolbox.get_total() == 0:
 		leave_grid()
@@ -527,14 +527,37 @@ func answer_use(yes: bool) -> void:
 		select(mini(index, Toolbox.get_total() - 1))
 
 
+## The world pulses super-saturated as for a new cloud, [member SculptureFx.payoff_beats] beats, while
+## the game stays paused. The still behind the overlay can't show it, so the world is drawn live again
+## behind the blur (as on the pause screen) from now until the overlay closes.
+func _pulse_world() -> void:
+	if _disabled_3d:
+		get_viewport().disable_3d = false
+		_disabled_3d = false
+	_backdrop.visible = false
+	var world := get_parent()
+	var fx := world.find_child("SculptureFx", true, false) as SculptureFx if world else null
+	if fx:
+		fx.pulse_world_while_paused(fx.payoff_beats * (fx.payoff_on_time + fx.payoff_off_time))
+
+
 ## The question's box (tests).
 func get_use_prompt() -> Control:
 	return _use_box
 
 
-## The question shows while asked, the picked answer marked ">" and pulsing like the pause menu's; the
-## view behind flashes after a token is used.
-func _update_use_prompt(delta: float) -> void:
+## The hovered token's name below the Zurd Augments sockets (tests).
+func get_tool_name() -> Label:
+	return _tool_name
+
+
+## True while the world is drawn live behind the overlay rather than as a still (tests).
+func is_world_live() -> bool:
+	return not _backdrop.visible
+
+
+## The question shows while asked, the picked answer marked ">" and pulsing like the pause menu's.
+func _update_use_prompt(_delta: float) -> void:
 	_use_box.visible = _asking
 	if _asking:
 		var period := pause_screen.pulse_period if pause_screen else DEFAULT_PULSE_PERIOD
@@ -543,17 +566,6 @@ func _update_use_prompt(delta: float) -> void:
 		_use_no_label.text = ("> " if not _use_yes else "  ") + "No"
 		_use_yes_label.modulate.a = pulse if _use_yes else 0.6
 		_use_no_label.modulate.a = pulse if not _use_yes else 0.6
-	if _use_flash_left > 0.0:
-		_use_flash_left = maxf(_use_flash_left - delta, 0.0)
-		var beat := sin(PI * (1.0 - _use_flash_left / maxf(use_flash_time, 0.001)))
-		_backdrop.modulate = Color.WHITE.lerp(use_flash_color, beat)
-	else:
-		_backdrop.modulate = Color.WHITE
-
-
-## How strongly the view behind flashes now, 0 to 1 (tests).
-func get_use_flash() -> float:
-	return clampf((_backdrop.modulate.r - 1.0) / maxf(use_flash_color.r - 1.0, 0.001), 0.0, 1.0)
 
 
 ## The Y and N keys answer the question, as on the pause menu.
@@ -578,7 +590,10 @@ func _update_inspect(delta: float) -> void:
 		_end_inspect()
 		return
 	var eased := smoothstep(0.0, 1.0, _inspect_amount)
-	if _inspecting and not _asking:
+	if _inspecting and _tab == Tab.TOOLS:
+		# A token turns slowly on its own: the stick picks the answer instead.
+		_yaw = wrapf(_yaw + idle_turn_speed * delta, -PI, PI)
+	elif _inspecting:
 		var ease_rate := inspect_turn_speed / maxf(inspect_turn_ease, 0.001) * delta
 		var turn := Input.get_axis(LEFT_ACTION, RIGHT_ACTION)
 		var lean := Input.get_axis(UP_ACTION, DOWN_ACTION)
@@ -666,7 +681,6 @@ func _end_inspect() -> void:
 ## Ends an inspection at once (closing the overlay): the cloud goes straight home, the darkening off.
 func _reset_inspect() -> void:
 	_asking = false
-	_use_flash_left = 0.0
 	if _inspect_model:
 		_inspecting = false
 		_end_inspect()
@@ -848,6 +862,7 @@ func close() -> void:
 		get_viewport().disable_3d = false
 		_disabled_3d = false
 	_backdrop.texture = null
+	_backdrop.visible = true
 	for hud in _hidden_layers:
 		if is_instance_valid(hud):
 			hud.visible = true
@@ -1075,12 +1090,13 @@ func _clear_slot(slot: SubViewportContainer) -> void:
 ## The card shows the selection: hidden while the tab bar has the focus (nothing is selected) and while a
 ## ship ability is inspected (its description is beside it instead).
 func _update_card() -> void:
-	_card.visible = _selected >= 0 and get_selected_item() != null \
-			and not (_tab == Tab.TOOLS and _inspect_model != null)
+	# Zurd Augments has no card (plan 2026-12-15-zurd-augments): the hovered token's name shows below its
+	# sockets instead, and goes while it's inspected.
+	_card.visible = _selected >= 0 and get_selected_item() != null and _tab == Tab.CLOUDS
 	var tool := get_selected_tool()
+	_tool_name.visible = tool != &"" and _inspect_model == null
 	if tool != &"":
-		_card_label.text = Toolbox.get_display_name(tool)
-		_fit_card()
+		_tool_name.text = Toolbox.get_display_name(tool)
 		return
 	var record := get_selected_record()
 	if record == null:
@@ -1343,7 +1359,15 @@ func _build() -> void:
 	_tool_text.visible = false
 	root.add_child(_tool_text)
 
-	# "Use Ability?" below the inspected token's description, its answers side by side.
+	_tool_name = Label.new()
+	_tool_name.name = "ToolName"
+	_tool_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tool_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tool_name.add_theme_font_override(&"font", font)
+	_tool_name.visible = false
+	root.add_child(_tool_name)
+
+	# "Use Augment?" below the inspected token's description, its answers side by side.
 	_use_box = VBoxContainer.new()
 	_use_box.name = "UsePrompt"
 	_use_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1351,7 +1375,7 @@ func _build() -> void:
 	_use_box.visible = false
 	root.add_child(_use_box)
 	_use_question = Label.new()
-	_use_question.text = "Use Ability?"
+	_use_question.text = "Use Augment?"
 	_use_box.add_child(_use_question)
 	var answers := HBoxContainer.new()
 	answers.add_theme_constant_override(&"separation", 60)
@@ -1477,11 +1501,13 @@ func _layout() -> void:
 	_tab_bar.position = Vector2(margin + pad.x, margin)
 	_tab_bar.size = Vector2(maxf(card_left - margin * 2.0 - pad.x * 2.0, 0.0), maxf(header - pad.y, 0.0))
 	var tabs := header + pad.y
-	_grid_area.position = Vector2(margin, margin + tabs)
-	_grid_area.size = Vector2(card_left - margin * 2.0, screen.y - margin * 2.0 - tabs)
-	# The clouds: a grid at the top right. The Tool Box: its sockets, each a frame with the token inside,
-	# evenly spaced and centred.
+	# The clouds: a grid at the top right of the space left of the card. Zurd Augments: no card, so its
+	# sockets (each a frame with the token inside) are evenly spaced and centred across the whole screen,
+	# with room below them for the hovered token's name.
 	var tools := _tab == Tab.TOOLS
+	var name_space := 64.0 * screen_scale if tools else 0.0
+	_grid_area.position = Vector2(margin, margin + tabs)
+	_grid_area.size = Vector2((screen.x if tools else card_left) - margin * 2.0, screen.y - margin * 2.0 - tabs - name_space)
 	var cols := _cols()
 	var rows := _rows()
 	var gap := socket_gap * screen_scale if tools else slot_gap
@@ -1501,6 +1527,9 @@ func _layout() -> void:
 	for i in _sockets.size():
 		_sockets[i].position = Vector2(i % cols, _row_of(i)) * pitch
 		_sockets[i].size = Vector2(cell, cell)
+	_tool_name.add_theme_font_size_override(&"font_size", maxi(roundi(34.0 * screen_scale), 8))
+	_tool_name.position = Vector2(margin, _grid_area.position.y + _grid.position.y + grid_size.y + 16.0 * screen_scale)
+	_tool_name.size = Vector2(screen.x - margin * 2.0, 0.0)
 	_tool_text.position = Vector2(screen.x * tool_text_left, margin)
 	_tool_text.size = Vector2(screen.x * (1.0 - tool_text_left) - margin * 2.0, screen.y - margin * 2.0)
 	_use_box.position = Vector2(screen.x * tool_text_left, screen.y * use_prompt_y)

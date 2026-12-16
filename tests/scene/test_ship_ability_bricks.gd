@@ -86,6 +86,7 @@ func test_flying_into_a_brick_spins_the_card_and_stores_the_ship_ability() -> vo
 	if not check(opened, "flying into a brick opens the ship ability card"):
 		return
 	check(not brick.is_active(), "the brick is collected")
+	check_equal(card.get_title(), "ZURD AUGMENT!", "the card's title (plan 2026-12-15-zurd-augments)")
 	check(get_tree().paused, "the game pauses")
 	var result := card.get_result()
 	check(Toolbox.IDS.has(result), "a ship ability was rolled: %s" % result)

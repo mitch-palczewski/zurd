@@ -603,6 +603,9 @@ func test_the_tool_box_shows_six_sockets_filled_in_pickup_order() -> void:
 			and sockets[3].position.x == sockets[0].position.x, "two rows of three")
 	check(is_equal_approx(sockets[1].position.x - sockets[0].position.x, sockets[2].position.x - sockets[1].position.x),
 			"evenly spaced")
+	var screen_mid := overlay.get_viewport().get_visible_rect().size.x * 0.5
+	var row_mid := (sockets[0].get_global_rect().position.x + sockets[2].get_global_rect().end.x) * 0.5
+	check(absf(row_mid - screen_mid) < 1.0, "centred across the whole screen, with no card beside them")
 	check(overlay.get_slot_for(3) != null and overlay.get_slot_for(4) == null, "a token in each filled socket only")
 	check(not (overlay.find_child("Empty", true, false) as Label).visible, "no words over the sockets")
 	check(not overlay.get_card().visible, "the card is hidden while the tab bar has the focus")
@@ -610,8 +613,10 @@ func test_the_tool_box_shows_six_sockets_filled_in_pickup_order() -> void:
 	overlay.move_selection(1)
 	await wait_frames(2)
 	check_equal(overlay.get_selected_tool(), &"C", "the stick steps through them")
-	var text := overlay.get_card_label().text
-	check(overlay.get_card().visible and text == "Ship Ability C", "the card names the hovered ship ability, no count")
+	var name_label := overlay.get_tool_name()
+	check(not overlay.get_card().visible, "Zurd Augments has no card")
+	check(name_label.visible and name_label.text == "Ship Ability C", "the hovered token's name shows below the sockets, no count")
+	check(name_label.get_global_rect().position.y > overlay.get_sockets()[3].get_global_rect().position.y, "below the second row")
 	overlay.move_row(1)
 	await wait_frames(1)
 	check_equal(overlay.get_selected_tool(), &"A", "down a row")
@@ -633,8 +638,8 @@ func test_the_tool_box_shows_six_sockets_filled_in_pickup_order() -> void:
 	check(not sockets[0].is_visible_in_tree(), "without the sockets")
 
 
-func test_using_a_token_asks_first_then_frees_its_socket() -> void:
-	# Plan 2026-12-15-ship-abilities-cap.
+func test_inspecting_a_token_asks_by_itself_and_yes_uses_it() -> void:
+	# Plans 2026-12-15-ship-abilities-cap, 2026-12-15-zurd-augments.
 	Toolbox.add(&"A")
 	Toolbox.add(&"B")
 	Toolbox.add(&"C")
@@ -644,48 +649,55 @@ func test_using_a_token_asks_first_then_frees_its_socket() -> void:
 	overlay.select(1)
 	await wait_frames(2)
 	await tap(ProgressOverlay.INSPECT_ACTION)
+	await wait_frames(2)
+	check(overlay.is_inspecting() and not overlay.is_asking_use(), "X inspects B; nothing asked while it drifts")
 	await wait_frames(_frames(overlay.inspect_time) + 2)
-	check(overlay.is_inspecting() and not overlay.is_asking_use(), "X inspects B")
-	await tap(ProgressOverlay.INSPECT_ACTION)
-	await wait_frames(1)
-	check(overlay.is_asking_use() and overlay.get_use_prompt().visible, "a second X asks")
+	check(overlay.is_asking_use() and overlay.get_use_prompt().visible, "once settled, it asks by itself")
 	check(not overlay.is_use_yes_picked(), "starting on No")
 	var question := overlay.get_use_prompt().find_children("*", "Label", true, false)
-	check(question.any(func(label: Label) -> bool: return label.text == "Use Ability?"), "Use Ability?")
+	check(question.any(func(label: Label) -> bool: return label.text == "Use Augment?"), "Use Augment?")
 	var yaw := overlay.get_inspect_yaw()
-	hold(ProgressOverlay.RIGHT_ACTION)
 	await wait_frames(10)
-	release(ProgressOverlay.RIGHT_ACTION)
-	check_equal(overlay.get_inspect_yaw(), yaw, "the stick doesn't turn it while asking")
-	await tap(ProgressOverlay.INSPECT_ACTION)
-	await wait_frames(1)
-	check(not overlay.is_asking_use() and overlay.is_inspecting(), "No goes back to inspecting it")
-	check_equal(Toolbox.get_total(), 3, "nothing used")
-	await tap(ProgressOverlay.INSPECT_ACTION)
+	check(not is_equal_approx(overlay.get_inspect_yaw(), yaw), "the token turns by itself")
 	await tap(ProgressOverlay.LEFT_ACTION)
 	check(overlay.is_use_yes_picked(), "the stick picks Yes")
-	await tap(ProgressOverlay.BACK_ACTION)
-	check(not overlay.is_asking_use() and overlay.is_inspecting(), "A answers No")
+	await tap(ProgressOverlay.RIGHT_ACTION)
+	check(not overlay.is_use_yes_picked(), "and No")
 	await tap(ProgressOverlay.INSPECT_ACTION)
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	check(not overlay.is_inspecting() and not overlay.is_asking_use(), "No sends it back to its socket")
+	check_equal(Toolbox.get_total(), 3, "nothing used")
+	await tap(ProgressOverlay.INSPECT_ACTION)
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	await tap(ProgressOverlay.BACK_ACTION)
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	check(not overlay.is_inspecting() and Toolbox.get_total() == 3, "so does A")
+	await tap(ProgressOverlay.INSPECT_ACTION)
+	await wait_frames(_frames(overlay.inspect_time) + 2)
 	await tap(ProgressOverlay.LEFT_ACTION)
 	await tap(ProgressOverlay.INSPECT_ACTION)
 	await wait_frames(2)
 	check_equal(Toolbox.get_tokens(), [&"A", &"C"] as Array[StringName], "Yes uses B, and C moves up a socket")
 	check(not overlay.is_inspecting() and not overlay.is_asking_use(), "the inspection ends")
-	check(overlay.get_use_flash() > 0.0, "the view behind flashes")
+	check(overlay.is_world_live(), "the world is drawn live behind the overlay")
+	var fx := world.find_child("SculptureFx", true, false) as SculptureFx
+	var brightest := 1.0
+	for i in 40:
+		await wait_frames(1)
+		brightest = maxf(brightest, fx.get_payoff_saturation())
+	check(brightest > 1.5, "and pulses super-saturated, as for a new cloud")
 	check(overlay.is_socket_filled(1) and not overlay.is_socket_filled(2), "two whole frames left")
 	check_equal(overlay.get_selected_tool(), &"C", "the selection stays at its socket")
-	await wait_frames(_frames(overlay.use_flash_time) + 2)
-	check_equal(overlay.get_use_flash(), 0.0, "the flash is one beat")
 	overlay.select(0)
 	Toolbox.use_at(1)
 	await tap(ProgressOverlay.INSPECT_ACTION)
 	await wait_frames(_frames(overlay.inspect_time) + 2)
-	await tap(ProgressOverlay.INSPECT_ACTION)
 	overlay.answer_use(true)
 	await wait_frames(1)
 	check_equal(Toolbox.get_total(), 0, "the last one used")
 	check(overlay.is_on_tabs() and not overlay.is_socket_filled(0), "back on the tab bar, every socket empty")
+	overlay.close()
+	check(not overlay.is_world_live(), "closing brings the still back for next time")
 
 
 func test_with_no_ship_abilities_the_tool_box_shows_six_empty_sockets() -> void:
@@ -726,11 +738,12 @@ func test_inspecting_a_ship_ability_shows_its_description_beside_it() -> void:
 	hold(ProgressOverlay.RIGHT_ACTION)
 	await wait_frames(20)
 	release(ProgressOverlay.RIGHT_ACTION)
-	check(overlay.get_inspect_yaw() > yaw, "the stick turns it")
+	check(not is_equal_approx(overlay.get_inspect_yaw(), yaw), "it turns (by itself; the stick picks the answer)")
 	await tap(ProgressOverlay.BACK_ACTION)
 	await wait_frames(_frames(overlay.inspect_time) + 2)
 	check(overlay.get_slot_for(0).is_ancestor_of(model), "A puts it back")
-	check(not text.visible and overlay.get_card().visible, "the description goes and the card is back")
+	check(not text.visible and overlay.get_tool_name().visible and not overlay.get_card().visible,
+			"the description goes and its name is back below the sockets")
 	check(not overlay.is_on_tabs(), "still in the grid")
 
 
