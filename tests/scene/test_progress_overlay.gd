@@ -582,9 +582,9 @@ func test_with_no_clouds_inspect_does_nothing() -> void:
 func test_the_tool_box_shows_six_sockets_filled_in_pickup_order() -> void:
 	# Plans 2026-12-15-powerup-bricks, 2026-12-15-ship-abilities-cap.
 	CloudLog.records.append(_fake_record(1))
-	Toolbox.add(&"Q")
-	Toolbox.add(&"C", 2)
-	Toolbox.add(&"A")
+	Toolbox.add(&"quad_shot")
+	Toolbox.add(&"heavy_clouds", 2)
+	Toolbox.add(&"hurried_zurd")
 	await overlay.open()
 	overlay.set_tab(ProgressOverlay.Tab.TOOLS)
 	await wait_frames(1)
@@ -592,7 +592,7 @@ func test_the_tool_box_shows_six_sockets_filled_in_pickup_order() -> void:
 	var ids: Array[StringName] = []
 	for key: Variant in items:
 		ids.append(ProgressOverlay.tool_of(key))
-	check_equal(ids, [&"Q", &"C", &"C", &"A"] as Array[StringName], "in pickup order, a duplicate in a socket of its own")
+	check_equal(ids, [&"quad_shot", &"heavy_clouds", &"heavy_clouds", &"hurried_zurd"] as Array[StringName], "in pickup order, a duplicate in a socket of its own")
 	var sockets := overlay.get_sockets()
 	check_equal(sockets.size(), Toolbox.MAX_TOKENS, "six sockets")
 	var shown := sockets.filter(func(socket: BeveledPanel) -> bool: return socket.is_visible_in_tree())
@@ -612,16 +612,16 @@ func test_the_tool_box_shows_six_sockets_filled_in_pickup_order() -> void:
 	overlay.enter_grid()
 	overlay.move_selection(1)
 	await wait_frames(2)
-	check_equal(overlay.get_selected_tool(), &"C", "the stick steps through them")
+	check_equal(overlay.get_selected_tool(), &"heavy_clouds", "the stick steps through them")
 	var name_label := overlay.get_tool_name()
 	check(not overlay.get_card().visible, "Zurd Augments has no card")
-	check(name_label.visible and name_label.text == "Ship Ability C", "the hovered token's name shows below the sockets, no count")
+	check(name_label.visible and name_label.text == "Heavy Clouds", "the hovered token's name shows below the sockets, no count")
 	check(name_label.get_global_rect().position.y > overlay.get_sockets()[3].get_global_rect().position.y, "below the second row")
 	overlay.move_row(1)
 	await wait_frames(1)
-	check_equal(overlay.get_selected_tool(), &"A", "down a row")
+	check_equal(overlay.get_selected_tool(), &"hurried_zurd", "down a row")
 	overlay.move_selection(1)
-	check_equal(overlay.get_selected_tool(), &"A", "an empty socket can't be selected")
+	check_equal(overlay.get_selected_tool(), &"hurried_zurd", "an empty socket can't be selected")
 	overlay.select(1)
 	var token := overlay.get_item_model(items[1])
 	var twin := overlay.get_item_model(items[2])
@@ -640,9 +640,9 @@ func test_the_tool_box_shows_six_sockets_filled_in_pickup_order() -> void:
 
 func test_inspecting_a_token_asks_by_itself_and_yes_uses_it() -> void:
 	# Plans 2026-12-15-ship-abilities-cap, 2026-12-15-zurd-augments.
-	Toolbox.add(&"A")
-	Toolbox.add(&"B")
-	Toolbox.add(&"C")
+	Toolbox.add(&"hurried_zurd")
+	Toolbox.add(&"fly_paper")
+	Toolbox.add(&"heavy_clouds")
 	await overlay.open()
 	overlay.set_tab(ProgressOverlay.Tab.TOOLS)
 	overlay.enter_grid()
@@ -677,9 +677,12 @@ func test_inspecting_a_token_asks_by_itself_and_yes_uses_it() -> void:
 	await wait_frames(_frames(overlay.inspect_time) + 2)
 	await tap(ProgressOverlay.INSPECT_ACTION)
 	await wait_frames(2)
-	check_equal(Toolbox.get_tokens(), [&"A", &"C"] as Array[StringName], "X straight away answers Yes: B is used, and C moves up a socket")
+	check_equal(Toolbox.get_tokens(), [&"hurried_zurd", &"heavy_clouds"] as Array[StringName], "X straight away answers Yes: B is used, and C moves up a socket")
 	check(not overlay.is_inspecting() and not overlay.is_asking_use(), "the inspection ends")
 	check(overlay.is_world_live(), "the world is drawn live behind the overlay")
+	var runner := ZurdAugments.get_runner()
+	check(runner != null and runner.get_queued() == &"fly_paper" and ZurdAugments.get_active() == &"",
+			"its augment waits for the game to run again (plan 2026-12-15-first-zurd-augments)")
 	var fx := world.find_child("SculptureFx", true, false) as SculptureFx
 	var brightest := 1.0
 	for i in 40:
@@ -687,9 +690,60 @@ func test_inspecting_a_token_asks_by_itself_and_yes_uses_it() -> void:
 		brightest = maxf(brightest, fx.get_payoff_saturation())
 	check(brightest > 1.5, "and pulses super-saturated, as for a new cloud")
 	check(overlay.is_socket_filled(1) and not overlay.is_socket_filled(2), "two whole frames left")
-	check_equal(overlay.get_selected_tool(), &"C", "the selection stays at its socket")
+	check_equal(overlay.get_selected_tool(), &"heavy_clouds", "the selection stays at its socket")
+	check(overlay.is_open() and overlay.is_closing_by_itself(), "the menu closes by itself once the pulse has played")
+	var closed := await wait_until(func() -> bool: return not overlay.is_open(), 5.0)
+	check(closed and not get_tree().paused, "it closes and the game runs")
+	await wait_frames(2)
+	check_equal(ZurdAugments.get_active(), &"fly_paper", "and the augment starts")
+	check(not overlay.is_world_live(), "closing brings the still back for next time")
+
+
+func test_while_an_augment_runs_the_tokens_are_grey_and_cant_be_inspected() -> void:
+	# Plan 2026-12-15-first-zurd-augments.
+	Toolbox.add(&"hurried_zurd")
+	Toolbox.add(&"fly_paper")
+	var runner := ZurdAugments.get_runner()
+	runner.queue(&"deflation")
+	runner.start()
+	await overlay.open()
+	overlay.set_tab(ProgressOverlay.Tab.TOOLS)
+	overlay.enter_grid()
+	await wait_frames(2)
+	check(overlay.is_augment_busy(), "an augment runs")
+	check(overlay.get_slot_for(0).material != null and overlay.get_slot_for(0).material.shader == overlay.busy_token_shader,
+			"the tokens are drawn grey")
+	overlay.move_selection(1)
+	await wait_frames(1)
+	check_equal(overlay.get_selected_tool(), &"fly_paper", "the selection still moves over them")
+	check(overlay.get_tool_name().visible and overlay.get_tool_name().text == "Fly Paper", "and their names show")
+	await tap(ProgressOverlay.INSPECT_ACTION)
+	await wait_frames(2)
+	check(not overlay.is_inspecting(), "X doesn't inspect one")
+	runner.end()
+	await wait_frames(2)
+	check(overlay.get_slot_for(0).material == null or overlay.get_slot_for(0).material.shader != overlay.busy_token_shader,
+			"once it ends they're in colour again")
+	await tap(ProgressOverlay.INSPECT_ACTION)
+	await wait_frames(_frames(overlay.inspect_time) + 2)
+	check(overlay.is_inspecting(), "and can be inspected")
+	overlay.answer_use(true)
+	await wait_frames(1)
+	check_equal(Toolbox.get_total(), 1, "one used")
 	overlay.select(0)
-	Toolbox.use_at(1)
+	await tap(ProgressOverlay.INSPECT_ACTION)
+	await wait_frames(2)
+	check(not overlay.is_inspecting(), "and no other while its augment waits to start")
+	overlay.close()
+	runner.end()
+
+
+func test_using_the_last_token_goes_back_to_the_tab_bar() -> void:
+	Toolbox.add(&"hurried_zurd")
+	await overlay.open()
+	overlay.set_tab(ProgressOverlay.Tab.TOOLS)
+	overlay.enter_grid()
+	await wait_frames(2)
 	await tap(ProgressOverlay.INSPECT_ACTION)
 	await wait_frames(_frames(overlay.inspect_time) + 2)
 	overlay.answer_use(true)
@@ -697,7 +751,7 @@ func test_inspecting_a_token_asks_by_itself_and_yes_uses_it() -> void:
 	check_equal(Toolbox.get_total(), 0, "the last one used")
 	check(overlay.is_on_tabs() and not overlay.is_socket_filled(0), "back on the tab bar, every socket empty")
 	overlay.close()
-	check(not overlay.is_world_live(), "closing brings the still back for next time")
+	ZurdAugments.get_runner().end()
 
 
 func test_with_no_ship_abilities_the_tool_box_shows_six_empty_sockets() -> void:
@@ -712,7 +766,7 @@ func test_with_no_ship_abilities_the_tool_box_shows_six_empty_sockets() -> void:
 
 
 func test_inspecting_a_ship_ability_shows_its_description_beside_it() -> void:
-	Toolbox.add(&"B", 2)
+	Toolbox.add(&"fly_paper", 2)
 	await overlay.open()
 	overlay.set_tab(ProgressOverlay.Tab.TOOLS)
 	overlay.enter_grid()
@@ -727,7 +781,7 @@ func test_inspecting_a_ship_ability_shows_its_description_beside_it() -> void:
 			and overlay.get_inspect_center().x < screen.x * 0.5, "it settles left of the middle")
 	check(view.get_global_rect().size.y > overlay.get_slot_for(0).size.y * 1.5, "larger than in its slot")
 	var text := overlay.get_tool_text()
-	check(text.visible and text.text == Toolbox.get_description(&"B"), "its description shows")
+	check(text.visible and text.text == Toolbox.get_description(&"fly_paper"), "its description shows")
 	check(text.get_global_rect().position.x > overlay.get_inspect_center().x, "to its right")
 	check(not overlay.get_card().visible, "in place of the card")
 	hold(ProgressOverlay.ZOOM_IN_ACTION)

@@ -36,6 +36,7 @@ func capture_body(body: RigidBody3D) -> void:
 		set_meta(ObjectCatalog.GROUP_META, body.get_meta(ObjectCatalog.GROUP_META))
 	if body.has_meta(LaunchObjectComponent.LAUNCHED_META):
 		set_meta(LaunchObjectComponent.LAUNCHED_META, true)
+	FlyPaper.carry(body, self)
 	body_gravity_scale = body.gravity_scale
 	body_linear_damp_mode = body.linear_damp_mode
 	body_linear_damp = body.linear_damp
@@ -51,6 +52,7 @@ func restore_body(body: RigidBody3D) -> void:
 		body.set_meta(ObjectCatalog.GROUP_META, get_meta(ObjectCatalog.GROUP_META))
 	if has_meta(LaunchObjectComponent.LAUNCHED_META):
 		body.set_meta(LaunchObjectComponent.LAUNCHED_META, true)
+	FlyPaper.carry(self, body)
 	body.gravity_scale = body_gravity_scale
 	body.linear_damp_mode = body_linear_damp_mode
 	body.linear_damp = body_linear_damp

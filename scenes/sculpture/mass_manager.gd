@@ -370,6 +370,10 @@ func _process_merge(piece_a: Variant, piece_b: Variant) -> void:
 
 func _process_eat(obj: Variant, actor: Variant) -> void:
 	var target: Variant = _follow(obj)
+	# Sticky objects (Fly Paper) and heavy sculptures (Heavy Clouds) can't be eaten (plan
+	# 2026-12-15-first-zurd-augments).
+	if FlyPaper.is_sticky(target) or SculptureMass.is_heavy_piece(target):
+		return
 	var eater: Node3D = actor if is_instance_valid(actor) else null
 	if _is_live_piece(target):
 		_bite_piece(target, eater)
@@ -559,6 +563,7 @@ func _combine_loose(a: RigidBody3D, b: RigidBody3D) -> void:
 	if absorb.has_meta(LaunchObjectComponent.LAUNCHED_META):
 		keep.set_meta(LaunchObjectComponent.LAUNCHED_META, true)
 	keep.set_meta(HITS_META, 0)
+	FlyPaper.carry(absorb, keep)
 	keep.remove_meta(TOUCHED_META)
 	_became_this_batch[absorb] = keep
 	absorb.queue_free()
@@ -590,6 +595,7 @@ func _combine_into_piece(body: RigidBody3D, piece: MassPiece) -> void:
 
 	var old_size := piece.parts.get_size()
 	piece.parts.absorb(body_parts, combine_size_mode)
+	FlyPaper.carry(body, piece)
 	_became_this_batch[body] = piece
 	body.queue_free()
 
@@ -615,6 +621,7 @@ func _combine_pieces(a: MassPiece, b: MassPiece) -> void:
 	var old_size := keep.parts.get_size()
 	var absorbed_parts := absorb.parts.count()
 	keep.parts.absorb(absorb.parts, combine_size_mode)
+	FlyPaper.carry(absorb, keep)
 	if absorb.has_meta(LaunchObjectComponent.LAUNCHED_META):
 		keep.set_meta(LaunchObjectComponent.LAUNCHED_META, true)
 	for neighbor in absorb.neighbors:

@@ -329,9 +329,21 @@ func _get_ship(actor: Node) -> Node3D:
 	return actor.get_tree().get_first_node_in_group(PlayerShip.GROUP) as Node3D
 
 
+## How fast it moves, as a share of its usual speeds: below 1 while Deflation runs (plan
+## 2026-12-15-first-zurd-augments). Its steering is unchanged, only the distance it covers.
+var speed_scale: float = 1.0
+
+
 func _move(actor: CharacterBody3D, delta: float) -> void:
 	var speed := actor.velocity.length()
-	actor.move_and_slide()
+	if is_equal_approx(speed_scale, 1.0):
+		actor.move_and_slide()
+	else:
+		# Moves a share of the way, then keeps its own speed (as the slide left it) for its steering.
+		var share := maxf(speed_scale, 0.01)
+		actor.velocity *= share
+		actor.move_and_slide()
+		actor.velocity /= share
 	_push_bodies(actor, speed, delta)
 
 

@@ -15,6 +15,14 @@ const GROUP := &"sculpture_masses"
 ## Template for the cloud look. A mass swaps all its pieces to its own copy when it becomes a cloud.
 @export var cloud_material: ShaderMaterial = preload("res://assets/materials/sculpture_cloud.tres")
 
+@export_group("Heavy Clouds")
+## While Heavy Clouds runs (plan 2026-12-15-first-zurd-augments), a sculpture that isn't a cloud yet turns
+## chrome over [member heavy_turn_time], object by object as they join, sinks at [member heavy_sink_speed]
+## until it rests on the ground, and can't be eaten. When it ends, it turns back and rises at the same speed
+## to the height it sank from.
+@export var heavy_sink_speed: float = 3.0
+@export var heavy_turn_time: float = 0.4
+
 ## Set by the [MassManager] that created this mass.
 var manager: MassManager
 var pieces: Array[MassPiece] = []
@@ -38,6 +46,10 @@ var _flash_tween: Tween
 var _debug_label: Label3D
 ## The cloud's body; null until the mass becomes a cloud (see [method get_cloud_body]).
 var _cloud_body: Node3D
+## Heavy Clouds: whether it's heavy now, rising back afterwards, and the height it sank from.
+var _heavy: bool = false
+var _rising: bool = false
+var _heavy_home_y: float = 0.0
 
 
 func _ready() -> void:
@@ -105,6 +117,8 @@ func add_piece(body: RigidBody3D) -> MassPiece:
 
 	pieces.append(piece)
 	_apply_look(piece, true)
+	if _heavy:
+		_turn_chrome(piece, 1.0)
 	return piece
 
 
@@ -118,6 +132,7 @@ func adopt_piece(piece: MassPiece) -> void:
 	piece.mass = self
 	pieces.append(piece)
 	_apply_look(piece, false)
+	_turn_chrome(piece, 1.0 if _heavy else 0.0)
 
 
 ## Removes [param piece] and its shapes and frees them. They leave the body immediately, because
@@ -295,6 +310,11 @@ func force_cloud() -> void:
 ## moment, then rises into the cloud zone (Cloud-Formation Design Doc §4).
 func _become_cloud() -> void:
 	is_cloud = true
+	# Heavy Clouds' chrome drops at once: the cloud look replaces it.
+	_heavy = false
+	_rising = false
+	for piece in pieces:
+		_set_chrome_now(piece, 0.0)
 	collision_layer = 0
 	collision_mask = 0
 	contact_monitor = false
@@ -397,3 +417,85 @@ func _update_debug_label() -> void:
 		_debug_label.text = "cloud (%d)" % get_part_count()
 	else:
 		_debug_label.text = "%d/%d" % [get_part_count(), manager.get_cloud_threshold()]
+
+
+# ==============================================================================
+# HEAVY CLOUDS (plan 2026-12-15-first-zurd-augments)
+# ==============================================================================
+
+func _physics_process(_delta: float) -> void:
+	var want := ZurdAugments.is_on(Toolbox.HEAVY_CLOUDS) and not is_cloud and not pieces.is_empty()
+	if want != _heavy:
+		_set_heavy(want)
+	if _heavy:
+		linear_velocity.y = minf(linear_velocity.y, -heavy_sink_speed)
+	elif _rising:
+		if global_position.y >= _heavy_home_y or is_cloud:
+			_rising = false
+			linear_velocity.y = 0.0
+		else:
+			linear_velocity.y = heavy_sink_speed
+
+
+## True while Heavy Clouds has it: chrome, sinking or resting, and not to be eaten.
+func is_heavy() -> bool:
+	return _heavy
+
+
+## True while it rises back to its height after Heavy Clouds (tests).
+func is_rising() -> bool:
+	return _rising
+
+
+## True when [param target] is a piece of a heavy sculpture: Zurds can't eat it.
+static func is_heavy_piece(target: Variant) -> bool:
+	return is_instance_valid(target) and target is MassPiece and is_instance_valid((target as MassPiece).mass) \
+			and (target as MassPiece).mass.is_heavy()
+
+
+## How chrome [param piece] is now: 0 its own look, 1 chrome (tests).
+static func get_chrome(piece: MassPiece) -> float:
+	return float(piece.get_meta(&"heavy_chrome", 0.0))
+
+
+func _set_heavy(heavy: bool) -> void:
+	_heavy = heavy
+	if heavy:
+		if not _rising:
+			_heavy_home_y = global_position.y
+		_rising = false
+	else:
+		_rising = true
+	for piece in pieces:
+		_turn_chrome(piece, 1.0 if heavy else 0.0)
+
+
+## Eases [param piece]'s meshes to [param amount] of chrome over [member heavy_turn_time].
+func _turn_chrome(piece: MassPiece, amount: float) -> void:
+	var from := get_chrome(piece)
+	if is_equal_approx(from, amount):
+		return
+	if piece.has_meta(&"heavy_chrome_tween"):
+		var previous: Tween = piece.get_meta(&"heavy_chrome_tween")
+		if previous and previous.is_valid():
+			previous.kill()
+	var set_chrome := func(value: float) -> void:
+		if not is_instance_valid(piece):
+			return
+		piece.set_meta(&"heavy_chrome", value)
+		for mesh_instance in piece.get_meshes():
+			mesh_instance.set_instance_shader_parameter(&"chrome", value)
+	var tween := piece.create_tween()
+	tween.tween_method(set_chrome, from, amount, maxf(heavy_turn_time, 0.01))
+	piece.set_meta(&"heavy_chrome_tween", tween)
+
+
+## Sets [param piece]'s chrome to [param amount] at once, stopping any easing.
+func _set_chrome_now(piece: MassPiece, amount: float) -> void:
+	if piece.has_meta(&"heavy_chrome_tween"):
+		var tween: Tween = piece.get_meta(&"heavy_chrome_tween")
+		if tween and tween.is_valid():
+			tween.kill()
+	piece.set_meta(&"heavy_chrome", amount)
+	for mesh_instance in piece.get_meshes():
+		mesh_instance.set_instance_shader_parameter(&"chrome", amount)

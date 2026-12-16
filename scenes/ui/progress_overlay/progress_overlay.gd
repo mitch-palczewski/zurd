@@ -6,12 +6,14 @@ extends CanvasLayer
 ## *Cloud Inspection*, every cloud made since the game started ([code]CloudLog[/code]) as puffy white
 ## models, a grid [member columns] across, reading left to right, at the top right of the space beside
 ## the card, under the tab bar; and *Zurd Augments* (once *Tool Box*), the Ship Ability tokens held
-## ([code]Toolbox[/code]) as placeholder coins, one per socket in pickup order, in
+## ([code]Toolbox[/code]) as their placeholder icons ([AugmentIcon]), one per socket in pickup order, in
 ## [constant Toolbox.MAX_TOKENS] beveled socket frames ([member tool_columns] × [member tool_rows],
 ## evenly spaced and centred across the screen, with no card; empty ones faint), so the frames show how
 ## many it holds (plan 2026-12-15-ship-abilities-cap). An inspected token turns by
 ## itself and, once settled, is asked "Use Augment?" (Yes / No, starting on Yes; plan
-## 2026-12-15-zurd-augments): Yes uses it and the world pulses as for a new cloud, No sends it back.
+## 2026-12-15-zurd-augments): Yes uses it, the world pulses as for a new cloud and the overlay closes by
+## itself, so its augment starts (plan 2026-12-15-first-zurd-augments); No sends it back. While an augment
+## runs the tokens are grey and none can be inspected.
 ## It opens with the tab bar in focus on *Cloud Inspection* and nothing selected: left / right switch
 ## tabs, and down (or X) enters the tab's grid at its first item. In the grid the turn actions step one
 ## item (running on into the next row), forward / reverse a row; the selection stops at the ends; up from
@@ -54,6 +56,8 @@ const EXTRA_LOOKS_META := &"overlay_extra_looks"
 const EXTRAS_META := &"overlay_extras"
 ## The pulse period when there's no pause screen to take it from.
 const DEFAULT_PULSE_PERIOD := 2.5
+## Seconds before the overlay closes by itself after a token is used, when there's no SculptureFx to time it.
+const DEFAULT_USE_CLOSE_TIME := 2.0
 ## The data card's face when there's no pause screen to take it from.
 const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf")
 
@@ -129,6 +133,8 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 ## How much wider the glow gets at the top of its pulse.
 @export_range(0.0, 1.0) var halo_swell: float = 0.4
 @export var halo_shader: Shader = preload("res://assets/shaders/cloud_glow.gdshader")
+## Draws the Zurd Augment tokens desaturated while an augment runs (plan 2026-12-15-first-zurd-augments).
+@export var busy_token_shader: Shader = preload("res://assets/shaders/grey_token.gdshader")
 
 @export_group("Inspect")
 ## Seconds for the selected cloud to drift from its slot to the middle of the screen, or back.
@@ -182,8 +188,6 @@ const CARD_FONT := preload("res://assets/ui/fonts/vcr_osd_mono/vcr_osd_mono.ttf"
 ## The tabs, in the tab bar's order.
 enum Tab { CLOUDS, TOOLS }
 const TAB_NAMES: PackedStringArray = ["Cloud Inspection", "Zurd Augments"]
-## A ship ability token's gold (placeholder).
-const TOKEN_GOLD := Color(1.0, 0.76, 0.18)
 
 var _open: bool = false
 var _was_paused: bool = false
@@ -209,6 +213,11 @@ var _blur: ColorRect
 var _grid_area: Control
 var _grid: Control
 var _glow: ShaderMaterial
+## On every token slot while an augment runs or waits to start.
+var _busy_material: ShaderMaterial
+## Seconds until the overlay closes by itself after a token is used (-1: not closing), so its augment
+## starts at once (plan 2026-12-15-first-zurd-augments).
+var _close_left: float = -1.0
 var _empty_label: Label
 var _card: PanelContainer
 var _card_style: StyleBoxFlat
@@ -293,6 +302,11 @@ func _process(delta: float) -> void:
 		return
 	_open_time += delta
 	_frame += 1
+	if _close_left >= 0.0:
+		_close_left -= delta
+		if _close_left <= 0.0:
+			close()
+			return
 	if _inspect_model:
 		if _asking:
 			# "Use Augment?": the stick picks, X answers, A means No (the token goes back).
@@ -406,6 +420,9 @@ func inspect() -> void:
 	var slot := get_slot_for(_selected)
 	if not _open or _inspect_model or model == null or slot == null:
 		return
+	# While an augment runs (or waits to start), no token can be inspected or used.
+	if _tab == Tab.TOOLS and is_augment_busy():
+		return
 	_inspecting = true
 	_inspect_model = model
 	_inspect_slot = slot
@@ -518,8 +535,11 @@ func answer_use(yes: bool) -> void:
 		return
 	var index := _selected
 	_inspecting = false
-	Toolbox.use_at(index)
-	_pulse_world()
+	var id := Toolbox.use_at(index)
+	var runner := ZurdAugments.get_runner()
+	if runner:
+		runner.queue(id)
+	_close_left = _pulse_world()
 	_end_inspect()
 	if Toolbox.get_total() == 0:
 		leave_grid()
@@ -527,18 +547,33 @@ func answer_use(yes: bool) -> void:
 		select(mini(index, Toolbox.get_total() - 1))
 
 
+## True while a Zurd Augment runs or waits to start: the tokens are grey and none can be inspected.
+func is_augment_busy() -> bool:
+	var runner := ZurdAugments.get_runner()
+	return runner != null and runner.is_busy()
+
+
+## True while the overlay is about to close by itself after a token was used (tests).
+func is_closing_by_itself() -> bool:
+	return _close_left >= 0.0
+
+
 ## The world pulses super-saturated as for a new cloud, [member SculptureFx.payoff_beats] beats, while
 ## the game stays paused. The still behind the overlay can't show it, so the world is drawn live again
-## behind the blur (as on the pause screen) from now until the overlay closes.
-func _pulse_world() -> void:
+## behind the blur (as on the pause screen) from now until the overlay closes. Returns how long the pulse
+## lasts, in seconds: the overlay closes by itself once it has played.
+func _pulse_world() -> float:
 	if _disabled_3d:
 		get_viewport().disable_3d = false
 		_disabled_3d = false
 	_backdrop.visible = false
 	var world := get_parent()
 	var fx := world.find_child("SculptureFx", true, false) as SculptureFx if world else null
-	if fx:
-		fx.pulse_world_while_paused(fx.payoff_beats * (fx.payoff_on_time + fx.payoff_off_time))
+	if fx == null:
+		return DEFAULT_USE_CLOSE_TIME
+	var seconds := fx.payoff_beats * (fx.payoff_on_time + fx.payoff_off_time)
+	fx.pulse_world_while_paused(seconds)
+	return seconds
 
 
 ## The question's box (tests).
@@ -854,6 +889,7 @@ func close() -> void:
 		return
 	_reset_inspect()
 	_open = false
+	_close_left = -1.0
 	visible = false
 	_update_halo()
 	for slot in _slots:
@@ -1057,11 +1093,17 @@ func _update_halo() -> void:
 	var selected := get_slot_for(_selected)
 	if not (_open and selected and selected.visible and _inspect_model == null):
 		selected = null
+	# While an augment runs, the tokens are grey and none wears the halo (plan 2026-12-15-first-zurd-augments).
+	var busy := _open and _tab == Tab.TOOLS and is_augment_busy()
 	for slot in _slots:
-		var material: Material = _glow if slot == selected else null
+		var material: Material = null
+		if busy:
+			material = _busy_material
+		elif slot == selected:
+			material = _glow
 		if slot.material != material:
 			slot.material = material
-	if selected == null:
+	if selected == null or busy:
 		return
 	var period := pause_screen.pulse_period if pause_screen else DEFAULT_PULSE_PERIOD
 	var swell := 1.0 + halo_swell * PauseScreen.get_pulse(_open_time, period)
@@ -1264,6 +1306,8 @@ func _build() -> void:
 	# Put on the selected slot only, so its cloud glows.
 	_glow = ShaderMaterial.new()
 	_glow.shader = halo_shader
+	_busy_material = ShaderMaterial.new()
+	_busy_material.shader = busy_token_shader
 
 	var font: Font = pause_screen.font if pause_screen and pause_screen.font else CARD_FONT
 	# The Tool Box's socket frames, before the slots so the tokens are drawn over them.
@@ -1606,47 +1650,15 @@ func _build_model(record: CloudRecord) -> Node3D:
 	return model
 
 
-## A ship ability's token (a placeholder): a gold coin standing up, facing the camera at yaw 0, its letter on
-## both faces. The same size in its slot as a cloud.
+## A Zurd Augment's token: its placeholder icon ([AugmentIcon]), standing up and facing the camera at yaw
+## 0. The same size in its slot as a cloud.
 func _build_token(id: StringName) -> Node3D:
-	var model := Node3D.new()
-	model.name = "Token%s" % id
 	var radius := model_fit * 0.5
-	var thickness := radius * 0.22
-	var coin := MeshInstance3D.new()
-	coin.name = "Coin"
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = radius
-	cylinder.bottom_radius = radius
-	cylinder.height = thickness
-	cylinder.radial_segments = 48
-	coin.mesh = cylinder
-	var gold := StandardMaterial3D.new()
-	gold.albedo_color = TOKEN_GOLD
-	gold.metallic = 0.6
-	gold.roughness = 0.3
-	gold.emission_enabled = true
-	gold.emission = TOKEN_GOLD
-	gold.emission_energy_multiplier = 0.15
-	coin.material_override = gold
-	# Standing up, its round faces toward and away from the camera.
-	coin.rotation = Vector3(PI * 0.5, 0.0, 0.0)
-	coin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	model.add_child(coin)
-	for side in 2:
-		var letter := Label3D.new()
-		letter.name = "Front" if side == 0 else "Back"
-		letter.text = String(id)
-		letter.font = pause_screen.font if pause_screen and pause_screen.font else CARD_FONT
-		letter.font_size = 128
-		letter.outline_size = 0
-		letter.pixel_size = radius * 1.1 / 128.0
-		letter.modulate = Color(0.32, 0.12, 0.0)
-		letter.double_sided = false
-		var face := thickness * 0.5 + 0.002
-		letter.transform = Transform3D(Basis(Vector3.UP, PI * side), Vector3(0.0, 0.0, face if side == 0 else -face))
-		model.add_child(letter)
-	model.set_meta(HALF_SIZE_META, Vector3(radius, radius, thickness * 0.5))
+	var model := AugmentIcon.build(id, radius)
+	if model == null:
+		model = Node3D.new()
+	model.name = "Token_%s" % id
+	model.set_meta(HALF_SIZE_META, Vector3(radius, radius, radius * AugmentIcon.DEPTH * 0.5))
 	return model
 
 

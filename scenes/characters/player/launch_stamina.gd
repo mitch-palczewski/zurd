@@ -58,6 +58,7 @@ var _glow_base: Color = Color.WHITE
 
 
 func _ready() -> void:
+	EventBus.augment_started.connect(_on_augment_started)
 	if lockout_mesh == null:
 		return
 	var source := lockout_mesh.get_active_material(0) as StandardMaterial3D
@@ -70,6 +71,14 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	update(delta)
+
+
+## Hurried Zurd (plan 2026-12-15-first-zurd-augments) starts with the meter empty: an exhaustion ends at once,
+## so it can rapid fire straight away.
+func _on_augment_started(id: StringName) -> void:
+	if id == Toolbox.HURRIED_ZURD:
+		value = 0.0
+		is_exhausted = false
 	_update_glow()
 
 

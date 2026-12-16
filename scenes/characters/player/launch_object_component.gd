@@ -8,6 +8,10 @@ extends Node3D
 ## Meta on every object this launcher fires, so the sculpture can tell the players' objects from
 ## ones knocked loose (plan 2026-11-25-fewer-hostiles-and-fuse-flash).
 const LAUNCHED_META := &"player_launched"
+## Meta on a launched object: how much its launch counts toward the wanted level, a share of
+## [member ZurdThreat.launch_score] (plan 2026-12-15-first-zurd-augments): 1 when missing, a quarter for
+## Hurried Zurd's rapid fire, 0 for Quad Shot's three extra objects.
+const THREAT_SHARE_META := &"threat_share"
 
 @export_group("Launch Settings")
 ## The objects this launcher fires (data/object_catalog.tres).
@@ -184,25 +188,33 @@ func find_index(scene: PackedScene) -> int:
 ## Launches [param scene], or a random object from [member catalog] when it is null. The object
 ## carries its catalog group as meta ([constant ObjectCatalog.GROUP_META]). [param side_offset]
 ## moves the start point sideways from this node (positive is right), for a station's own launch
-## point (Launch-Station Design Doc §5).
-func launch_object(scene: PackedScene = null, side_offset: float = 0.0) -> void:
+## point (Launch-Station Design Doc §5); [param up_offset] moves it up. [param fan] turns its flight
+## outward by that many radians (x to the right, y up), for Quad Shot (plan 2026-12-15-first-zurd-augments).
+## [param threat_share]: how much the launch counts toward the wanted level ([constant THREAT_SHARE_META]).
+## While Fly Paper runs, the object is sticky ([FlyPaper]). Returns the object, or null.
+func launch_object(scene: PackedScene = null, side_offset: float = 0.0, up_offset: float = 0.0,
+		fan: Vector2 = Vector2.ZERO, threat_share: float = 1.0) -> RigidBody3D:
 	var entry: ObjectCatalogEntry = null
 	if scene == null:
 		entry = _pick_random_entry()
 		if entry == null:
-			return
+			return null
 		scene = entry.scene
 	elif catalog:
 		entry = catalog.find_entry(scene)
 
 	var projectile := _instantiate_projectile(scene)
 	if projectile == null:
-		return
+		return null
 	projectile.set_meta(ObjectCatalog.GROUP_META, entry.group if entry else ObjectCatalog.DEFAULT_GROUP)
 	projectile.set_meta(LAUNCHED_META, true)
+	if threat_share != 1.0:
+		projectile.set_meta(THREAT_SHARE_META, threat_share)
 
-	_setup_transform_and_scale(projectile, side_offset)
-	_setup_physics(projectile)
+	_setup_transform_and_scale(projectile, side_offset, up_offset)
+	_setup_physics(projectile, fan)
+	if ZurdAugments.is_on(Toolbox.FLY_PAPER):
+		FlyPaper.make_sticky(projectile)
 
 	if player_ship:
 		projectile.add_collision_exception_with(player_ship)
@@ -213,6 +225,7 @@ func launch_object(scene: PackedScene = null, side_offset: float = 0.0) -> void:
 
 	if player_ship:
 		_re_enable_player_collision_when_clear(projectile)
+	return projectile
 
 
 ## The number of objects a station can step through: the unlocked ones.
@@ -315,30 +328,34 @@ func _instantiate_projectile(scene: PackedScene) -> RigidBody3D:
 	return instance as RigidBody3D
 
 
-func _setup_transform_and_scale(projectile: RigidBody3D, side_offset: float) -> void:
+func _setup_transform_and_scale(projectile: RigidBody3D, side_offset: float, up_offset: float = 0.0) -> void:
 	var scale_factor := randf_range(min_scale, max_scale)
 	for child in projectile.get_children():
 		if child is Node3D:
 			# Scale the position too, so an off-centre collision box stays lined up with the mesh.
 			child.position *= scale_factor
 			child.scale = Vector3.ONE * scale_factor
-	var start := global_transform.orthonormalized().translated_local(Vector3(side_offset, 0.0, 0.0))
+	var start := global_transform.orthonormalized().translated_local(Vector3(side_offset, up_offset, 0.0))
 	start.origin += -global_transform.basis.z.normalized() * _get_clearance_offset(projectile)
 	projectile.global_transform = start
 
 
-func _setup_physics(projectile: RigidBody3D) -> void:
+func _setup_physics(projectile: RigidBody3D, fan: Vector2 = Vector2.ZERO) -> void:
 	projectile.gravity_scale = 0.0
 	projectile.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	projectile.linear_damp = launch_speed / maxf(target_stop_distance, 0.1)
 	projectile.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	projectile.angular_damp = angular_damp
-	projectile.linear_velocity = _calculate_launch_velocity()
+	projectile.linear_velocity = _calculate_launch_velocity(fan)
 	projectile.angular_velocity = _generate_random_spin()
 
 
-func _calculate_launch_velocity() -> Vector3:
+func _calculate_launch_velocity(fan: Vector2 = Vector2.ZERO) -> Vector3:
 	var forward_dir = - global_transform.basis.z.normalized()
+	if fan != Vector2.ZERO:
+		# Turned outward: right by fan.x (about the up axis, negative turns right), up by fan.y.
+		forward_dir = forward_dir.rotated(global_transform.basis.y.normalized(), -fan.x)
+		forward_dir = forward_dir.rotated(global_transform.basis.x.normalized(), fan.y)
 
 	if spread_degrees > 0.0:
 		var spread_rad := deg_to_rad(spread_degrees)

@@ -93,7 +93,7 @@ func test_up_and_down_move_and_x_resumes() -> void:
 
 
 func test_reset_world_asks_first_and_starts_on_no() -> void:
-	Toolbox.add(&"A")
+	Toolbox.add(&"hurried_zurd")
 	pause_screen.open()
 	pause_screen.choose(PauseScreen.Item.RESET_WORLD)
 	check_equal(pause_screen.get_page(), PauseScreen.Page.CONFIRM, "Reset World asks first")

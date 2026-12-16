@@ -179,3 +179,17 @@ signal cloud_blast(origin: Vector3)
 ## ship ability for it.
 @warning_ignore("unused_signal")
 signal ship_ability_brick_collected(brick: Node3D)
+
+## A Zurd Augment started running (plan 2026-12-15-first-zurd-augments), once the player is back in the
+## game after using its token.
+@warning_ignore("unused_signal")
+signal augment_started(id: StringName)
+
+## The running Zurd Augment's time ran out (or its world ended it).
+@warning_ignore("unused_signal")
+signal augment_ended(id: StringName)
+
+## A Zurd got stuck to a sticky object (Fly Paper; plan 2026-12-15-first-zurd-augments). The object flashes
+## green.
+@warning_ignore("unused_signal")
+signal zurd_stuck(zurd: Node3D, obj: Node3D)

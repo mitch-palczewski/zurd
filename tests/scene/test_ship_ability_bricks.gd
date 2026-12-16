@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
 
 ## Ship Ability Bricks and the ship ability card (plan 2026-12-15-powerup-bricks): the EK Test world scatters
-## bricks over its floor; the ship flies into one, a card spins through the letters A to Z, lands on the
+## bricks over its floor; the ship flies into one, a card spins through the augments' icons and names, lands on the
 ## rolled ship ability, which goes into the Toolbox, blinks, and then X closes it.
 
 const EK_TEST := "res://scenes/world/ek_test.tscn"
@@ -126,6 +126,10 @@ func test_flying_into_a_brick_spins_the_card_and_stores_the_ship_ability() -> vo
 	check(shown.size() >= 8, "it cycles through many letters (%d)" % shown.size())
 	check_equal(repeats, 0, "never the same letter twice in a row")
 	check_equal(shown[-1], result, "and lands on the rolled one")
+	var icon := card.get_icon()
+	check(icon != null and icon.name == "Icon_%s" % result, "the card shows the landed augment's icon (plan 2026-12-15-first-zurd-augments)")
+	var name_label := card.find_child("Letter", true, false) as Label
+	check(name_label != null and name_label.text == Toolbox.get_display_name(result), "and its name")
 	await tap(ShipAbilityCard.CLOSE_ACTION)
 	await wait_frames(2)
 	check(not card.is_open() and not get_tree().paused, "after the blinks X closes it and the game carries on")
@@ -157,7 +161,7 @@ func test_a_collected_brick_comes_back_elsewhere_out_of_view() -> void:
 	check(bricks.is_away(brick), "it stays away while its token is held")
 	await wait_frames(_frames_for(bricks.brick_respawn_delay * 2.0))
 	check(not brick.is_active() and not brick.visible, "even after brick_respawn_delay")
-	Toolbox.add(&"A")
+	Toolbox.add(&"hurried_zurd")
 	Toolbox.use_at(0)
 	check(not bricks.is_away(brick) and bricks.get_return_left(brick) > 0.0, "a token used sends it back")
 	var back := await wait_until(func() -> bool: return brick.is_active(), 3.0)
@@ -177,7 +181,7 @@ func test_a_collected_brick_comes_back_elsewhere_out_of_view() -> void:
 
 func test_the_bricks_on_the_map_and_the_tokens_held_add_up_to_six() -> void:
 	# Plan 2026-12-15-ship-abilities-cap.
-	Toolbox.add(&"A", 2)
+	Toolbox.add(&"hurried_zurd", 2)
 	world = await _load_ek()
 	await wait_physics(2)
 	var bricks := world.find_child("ShipAbilityBricks", true, false) as ShipAbilityBricks
@@ -185,7 +189,7 @@ func test_the_bricks_on_the_map_and_the_tokens_held_add_up_to_six() -> void:
 	var on_map := func() -> int:
 		return bricks.get_bricks().filter(func(brick: ShipAbilityBrick) -> bool: return brick.is_active()).size()
 	check_equal(on_map.call(), 4, "with two tokens held, four bricks are on the map")
-	Toolbox.add(&"B", 4)
+	Toolbox.add(&"fly_paper", 4)
 	for brick in bricks.get_bricks():
 		if brick.is_active():
 			brick.collect()
@@ -195,7 +199,7 @@ func test_the_bricks_on_the_map_and_the_tokens_held_add_up_to_six() -> void:
 	card.get_pending().clear()
 	card.close()
 	get_tree().paused = false
-	check_equal(Toolbox.add(&"C"), 0, "and no seventh token")
+	check_equal(Toolbox.add(&"heavy_clouds"), 0, "and no seventh token")
 	bricks.brick_respawn_delay = 0.2
 	Toolbox.use_at(0)
 	Toolbox.use_at(0)

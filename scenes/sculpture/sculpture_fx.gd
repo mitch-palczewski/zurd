@@ -16,6 +16,16 @@ const PUNCH_TWEEN_META := &"fx_punch_tween"
 ## How much an object swells as it fuses into a mass.
 @export var fuse_punch: float = 0.3
 
+@export_group("Heavy Clouds")
+## How far each object of a sculpture swells as Heavy Clouds turns it chrome, and back (plan
+## 2026-12-15-first-zurd-augments): a short puff like the cloud burst's, with no pulse.
+@export var heavy_punch: float = 0.35
+@export_group("Fly Paper")
+## A sticky object that catches a Zurd flashes this colour, as a launched object joining a sculpture
+## flashes yellow.
+@export var sticky_flash_color: Color = Color(0.3, 1.0, 0.25, 0.85)
+@export var sticky_flash_time: float = 0.15
+
 @export_group("Combine")
 ## Length of the grow animation when matching objects combine, and of the shrink animation when a
 ## Zurd bites a part off. Placeholder until the real animation is designed.
@@ -76,6 +86,11 @@ const PUNCH_TWEEN_META := &"fx_punch_tween"
 
 var _payoff_environment: Environment
 var _payoff_tween: Tween
+## Disco-Tec's pulse (plan 2026-12-15-first-zurd-augments): the same beats for as long as it runs, on a
+## tween of its own. The look shows whichever of it and the cloud payoff is stronger.
+var _disco_tween: Tween
+var _cloud_strength: float = 0.0
+var _disco_strength: float = 0.0
 ## Objects being bitten -> {"bites": how many Zurds are biting it, "overlay": its red overlay,
 ## "meshes": the meshes wearing it}. Untyped keys: an object may have been freed.
 var _bitten: Dictionary = {}
@@ -94,6 +109,9 @@ func _ready() -> void:
 	EventBus.launched_object_joined.connect(_on_launched_object_joined)
 	EventBus.bite_started.connect(_on_bite_started)
 	EventBus.bite_stopped.connect(_on_bite_stopped)
+	EventBus.augment_started.connect(_on_augment_started)
+	EventBus.augment_ended.connect(_on_augment_ended)
+	EventBus.zurd_stuck.connect(func(_zurd: Node3D, obj: Node3D) -> void: flash_sticky(obj))
 
 
 func _process(delta: float) -> void:
@@ -202,7 +220,6 @@ func _pulse_world(beats := -1, while_paused := false) -> void:
 		_payoff_tween.kill()
 	var edge := clampf(payoff_edge_time, 0.0, minf(payoff_on_time, payoff_off_time))
 	_set_payoff(0.0)
-	_payoff_environment.adjustment_enabled = true
 	_payoff_tween = create_tween()
 	if while_paused:
 		_payoff_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
@@ -211,9 +228,7 @@ func _pulse_world(beats := -1, while_paused := false) -> void:
 		_payoff_tween.tween_interval(maxf(payoff_on_time - edge, 0.0))
 		_payoff_tween.tween_method(_set_payoff, 1.0, 0.0, maxf(edge, 0.001))
 		_payoff_tween.tween_interval(maxf(payoff_off_time - edge, 0.0))
-	_payoff_tween.tween_callback(func() -> void:
-		_set_payoff(0.0)
-		_payoff_environment.adjustment_enabled = false)
+	_payoff_tween.tween_callback(_set_payoff.bind(0.0))
 
 
 ## Gives the world's WorldEnvironment its own copy of its environment, so the payoff never changes the
@@ -233,8 +248,24 @@ func _take_world_environment() -> bool:
 	return true
 
 
-## Sets the payoff's strength: 0 is the normal look, 1 the peak.
+## Sets the cloud payoff's strength: 0 is the normal look, 1 the peak.
 func _set_payoff(strength: float) -> void:
+	_cloud_strength = strength
+	_apply_payoff()
+
+
+## Sets Disco-Tec's pulse strength.
+func _set_disco(strength: float) -> void:
+	_disco_strength = strength
+	_apply_payoff()
+
+
+## Shows the stronger of the cloud payoff and Disco-Tec's pulse; none at all at 0.
+func _apply_payoff() -> void:
+	if _payoff_environment == null:
+		return
+	var strength := maxf(_cloud_strength, _disco_strength)
+	_payoff_environment.adjustment_enabled = strength > 0.0
 	_payoff_environment.adjustment_saturation = lerpf(1.0, payoff_saturation, strength)
 	_payoff_environment.adjustment_brightness = lerpf(1.0, payoff_brightness, strength)
 	_payoff_environment.adjustment_contrast = lerpf(1.0, payoff_contrast, strength)
@@ -245,8 +276,8 @@ func _on_object_hit(obj: RigidBody3D, _other: Node3D) -> void:
 		_punch(visual, hit_punch)
 
 
-func _on_object_fused(_mass: SculptureMass, piece: MassPiece) -> void:
-	_punch(piece, fuse_punch)
+func _on_object_fused(mass: SculptureMass, piece: MassPiece) -> void:
+	_punch(piece, heavy_punch if mass.is_heavy() else fuse_punch)
 
 
 func _on_masses_merged(mass: SculptureMass, _absorbed_count: int) -> void:
@@ -363,3 +394,69 @@ func _get_visuals(obj: Node3D) -> Array[Node3D]:
 ## paused: behind the ship ability card's roulette (plan 2026-12-15-powerup-bricks).
 func pulse_world_while_paused(seconds: float) -> void:
 	_pulse_world(maxi(roundi(seconds / maxf(payoff_on_time + payoff_off_time, 0.01)), 1), true)
+
+
+## Disco-Tec (plan 2026-12-15-first-zurd-augments): the world pulses as for a new cloud for as long as it
+## runs, at full strength. Its tween stops while the game is paused, as the augment's clock does.
+func _on_augment_started(id: StringName) -> void:
+	if id == Toolbox.HEAVY_CLOUDS:
+		_puff_sculptures()
+	if id != Toolbox.DISCO_TEC:
+		return
+	if _payoff_environment == null and not _take_world_environment():
+		return
+	if _disco_tween and _disco_tween.is_valid():
+		_disco_tween.kill()
+	var beat := maxf(payoff_on_time + payoff_off_time, 0.01)
+	var edge := clampf(payoff_edge_time, 0.0, minf(payoff_on_time, payoff_off_time))
+	_disco_tween = create_tween()
+	for i in maxi(ceili(Toolbox.get_duration(id) / beat), 1):
+		_disco_tween.tween_method(_set_disco, 0.0, 1.0, maxf(edge, 0.001))
+		_disco_tween.tween_interval(maxf(payoff_on_time - edge, 0.0))
+		_disco_tween.tween_method(_set_disco, 1.0, 0.0, maxf(edge, 0.001))
+		_disco_tween.tween_interval(maxf(payoff_off_time - edge, 0.0))
+	_disco_tween.tween_callback(_set_disco.bind(0.0))
+
+
+func _on_augment_ended(id: StringName) -> void:
+	if id == Toolbox.HEAVY_CLOUDS:
+		_puff_sculptures()
+	if id != Toolbox.DISCO_TEC:
+		return
+	if _disco_tween and _disco_tween.is_valid():
+		_disco_tween.kill()
+	_set_disco(0.0)
+
+
+## True while Disco-Tec's pulse plays (tests).
+func is_disco_pulsing() -> bool:
+	return _disco_tween != null and _disco_tween.is_valid() and _disco_tween.is_running()
+
+
+## Heavy Clouds turning on or off: every object of every sculpture that isn't a cloud puffs as it turns
+## chrome, or back.
+func _puff_sculptures() -> void:
+	for node in get_tree().get_nodes_in_group(SculptureMass.GROUP):
+		var mass := node as SculptureMass
+		if mass == null or mass.is_cloud or mass.is_queued_for_deletion():
+			continue
+		for piece in mass.pieces:
+			_punch(piece, heavy_punch)
+
+
+## Fly Paper: [param obj] (a loose object or a sculpture's piece) caught a Zurd. A loose object flashes
+## [member sticky_flash_color] on its own; a piece flashes its whole sculpture, as joins do.
+func flash_sticky(obj: Node3D) -> void:
+	if obj is MassPiece:
+		var mass := (obj as MassPiece).mass
+		if is_instance_valid(mass):
+			mass.flash_hold(sticky_flash_color, sticky_flash_time)
+	elif is_instance_valid(obj):
+		_flash_overlay(obj, sticky_flash_color, sticky_flash_time)
+		# The flash takes the overlay off as it ends: the sticky aura goes back on after it.
+		# Held weakly: the object may fuse into a sculpture (and be freed) before then.
+		var ref: WeakRef = weakref(obj)
+		get_tree().create_timer(sticky_flash_time + 0.05, false).timeout.connect(func() -> void:
+			var still: Variant = ref.get_ref()
+			if still:
+				FlyPaper.refresh_aura(still))

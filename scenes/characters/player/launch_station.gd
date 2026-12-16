@@ -39,6 +39,20 @@ extends Node
 ## Seconds a previous / next button must be held to lock the selection, or to unlock it.
 @export var lock_hold_time: float = 0.8
 
+@export_group("Augments")
+## Hurried Zurd (plan 2026-12-15-first-zurd-augments): while it runs, holding launch fires every this many
+## seconds, free of stamina, each launch counting [member rapid_fire_threat_share] of one toward the
+## wanted level.
+@export var rapid_fire_interval: float = 0.15
+@export_range(0.0, 1.0) var rapid_fire_threat_share: float = 0.25
+## Quad Shot: while it runs, each launch fires the shown object and this many random ones, each from a
+## random point up to [member quad_spread] metres (sideways, up) around the middle of the view, turned
+## outward from the middle by up to [member quad_fan_degrees] at the spread's edge. Only the shown one
+## counts toward the wanted level, and the launch costs one.
+@export var quad_extra: int = 3
+@export var quad_spread: Vector2 = Vector2(8.0, 4.0)
+@export_range(0.0, 30.0) var quad_fan_degrees: float = 4.0
+
 ## The shown object: an index among the launcher's catalog objects
 ## ([method LaunchObjectComponent.get_object_scene]), or -1 when the catalog has none.
 var selected_index: int = -1
@@ -52,9 +66,13 @@ var _step_hold_time: float = 0.0
 var _step_hold_used: bool = false
 ## The scene on the pedestal, kept so an unlock (which shifts the indices) can find it again.
 var _shown_scene: PackedScene
+## Seconds until the next rapid-fire launch may fire while launch is held (Hurried Zurd).
+var _rapid_wait: float = 0.0
+var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	_rng.randomize()
 	if not launcher:
 		push_error("LaunchStation '%s': no launcher assigned." % station_id)
 	for action: StringName in [fire_action, prev_action, next_action]:
@@ -73,12 +91,38 @@ func _process(delta: float) -> void:
 	if has_selection():
 		_update_step_hold(delta)
 
+	_rapid_wait = maxf(_rapid_wait - delta, 0.0)
+	# Hurried Zurd: holding launch rapid fires, free (plan 2026-12-15-first-zurd-augments).
+	var rapid := ZurdAugments.is_on(Toolbox.HURRIED_ZURD)
+	var wants := _is_just_pressed(fire_action) or (rapid and _is_held(fire_action) and _rapid_wait <= 0.0)
 	# No launching while a Zurd is latched onto the ship (plan 2026-12-12-latch-view, addendum).
-	if _is_just_pressed(fire_action) and Zurd.count_latched(get_tree()) == 0 \
-			and (stamina == null or stamina.spend()):
-		launcher.launch_object(get_launch_scene(), side_offset)
-		if has_selection():
-			on_launched()
+	if wants and Zurd.count_latched(get_tree()) == 0 and (rapid or stamina == null or stamina.spend()):
+		fire(rapid)
+
+
+## Fires one launch: the shown object (or a random one), plus Quad Shot's extra objects while it runs.
+## [param rapid]: a Hurried Zurd launch (free; it counts a share toward the wanted level).
+func fire(rapid: bool = false) -> void:
+	if rapid:
+		_rapid_wait = rapid_fire_interval
+	var share := rapid_fire_threat_share if rapid else 1.0
+	if ZurdAugments.is_on(Toolbox.QUAD_SHOT):
+		_fire_quad(share)
+	else:
+		launcher.launch_object(get_launch_scene(), side_offset, 0.0, Vector2.ZERO, share)
+	if has_selection():
+		on_launched()
+
+
+## Quad Shot: the shown object and [member quad_extra] random ones, each from its own random point around
+## the middle of the view, fanned outward from the middle.
+func _fire_quad(share: float) -> void:
+	for i in quad_extra + 1:
+		var at := Vector2(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0))
+		var fan := at * deg_to_rad(quad_fan_degrees)
+		var scene := get_launch_scene() if i == 0 else null
+		launcher.launch_object(scene, side_offset + at.x * quad_spread.x, at.y * quad_spread.y, fan,
+				share if i == 0 else 0.0)
 
 
 ## True when this station holds a selection of its own.

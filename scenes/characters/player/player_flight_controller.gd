@@ -37,6 +37,17 @@ const DASH_BLUR_SHADER := preload("res://assets/shaders/dash_blur.gdshader")
 ## are analog, so a light pull strafes slower. The ship doesn't turn or roll as it strafes.
 @export var max_strafe_speed: float = 50.0
 
+@export_group("Disco-Tec")
+## While Disco-Tec runs (plan 2026-12-15-first-zurd-augments), forward flight reaches this top speed (the
+## dash speed), speeding up at [member disco_acceleration]; reverse, strafe and rise / sink go
+## [member disco_speed_scale] times as fast and turning [member disco_turn_scale] times. Ramming a Zurd
+## dispatches it, and a sculpture hit above [member dash_break_speed] of [member dash_speed] breaks apart,
+## as in a dash.
+@export var disco_forward_speed: float = 110.0
+@export var disco_acceleration: float = 60.0
+@export var disco_speed_scale: float = 2.0
+@export var disco_turn_scale: float = 1.5
+
 @export_group("Altitude")
 ## Closest the ship may sink toward the ground (Environment layer) below it.
 @export var ground_clearance: float = 4.0
@@ -222,6 +233,8 @@ var _dash_elapsed: float = INF
 var _dash_amount: float = 0.0
 ## This frame's dash, as a velocity (zero with none).
 var _dash_velocity: Vector3 = Vector3.ZERO
+## The ship's speed going into its latest move, for a Disco-Tec hit.
+var _impact_speed: float = 0.0
 ## The full-screen rect that blurs the screen's edges during a dash.
 var _dash_blur: ColorRect
 
@@ -288,9 +301,9 @@ func _process_flight(delta: float) -> void:
 	# A vertical dodge goes through the altitude limits with the rise and sink, so it stops at them.
 	var dodge_velocity := _get_dodge_velocity(delta)
 	_update_dodge_look(delta)
-	vertical_speed = _limit_vertical_speed(_lift * rise_speed + dodge_velocity.y, delta)
+	vertical_speed = _limit_vertical_speed(_lift * _get_rise_speed() + dodge_velocity.y, delta)
 	ship.velocity = -ship.global_basis.z * forward_speed + Vector3.UP * vertical_speed + _get_float_velocity(delta)
-	ship.velocity += ship.global_basis.x * _strafe * max_strafe_speed
+	ship.velocity += ship.global_basis.x * _strafe * max_strafe_speed * _get_disco_scale()
 	ship.velocity += Vector3(dodge_velocity.x, 0.0, dodge_velocity.z)
 	# A dash follows the nose: straight ahead, wherever the ship now faces.
 	_dash_velocity = -ship.global_basis.z * _get_dash_speed(delta)
@@ -299,6 +312,7 @@ func _process_flight(delta: float) -> void:
 	_knock_velocity *= exp(-knock_slowdown * delta)
 	_shake_left = maxf(_shake_left - delta, 0.0)
 	var pre_slide_velocity := ship.velocity
+	_impact_speed = pre_slide_velocity.length()
 	ship.move_and_slide()
 
 	_update_bob()
@@ -313,16 +327,20 @@ func _ease_inputs(thrust_input: float, turn_input: float, lift_input: float, del
 
 
 func _apply_thrust(delta: float) -> void:
-	var top_speed := max_forward_speed if _thrust >= 0.0 else max_reverse_speed
+	var disco := is_disco()
+	var forward_top := disco_forward_speed if disco else max_forward_speed
+	var top_speed := forward_top if _thrust >= 0.0 else max_reverse_speed * _get_disco_scale()
 	var target_speed := _thrust * top_speed
 	var speeding_up := absf(target_speed) > absf(forward_speed) and target_speed * forward_speed >= 0.0
-	var rate := acceleration if speeding_up else max_forward_speed / maxf(coast_to_hover_time, 0.01)
+	var rate := (disco_acceleration if disco else acceleration) if speeding_up \
+			else maxf(forward_top, absf(forward_speed)) / maxf(coast_to_hover_time, 0.01)
 	forward_speed = move_toward(forward_speed, target_speed, rate * delta)
 
 
 func _apply_turn(delta: float) -> void:
 	# Positive turns left. Left always turns the view left, also in reverse.
-	ship.global_rotate(Vector3.UP, deg_to_rad(max_turn_rate_degrees) * _turn * delta)
+	var turn_scale := disco_turn_scale if is_disco() else 1.0
+	ship.global_rotate(Vector3.UP, deg_to_rad(max_turn_rate_degrees) * turn_scale * _turn * delta)
 
 
 ## Leans the cockpit interior into the pilot's turn and, slightly, into a strafe, tilts its nose
@@ -421,6 +439,30 @@ func get_velocity_without_dash() -> Vector3:
 ## True while a dash is fast enough to break a sculpture apart ([member dash_break_speed]).
 func is_dash_breaking() -> bool:
 	return is_dashing() and _dash_amount >= dash_break_speed
+
+
+## True while Disco-Tec runs (plan 2026-12-15-first-zurd-augments).
+func is_disco() -> bool:
+	return ZurdAugments.is_on(Toolbox.DISCO_TEC)
+
+
+## True while a hit breaks a sculpture apart: a dash near full speed, or Disco-Tec flight as fast.
+func is_breaking() -> bool:
+	return is_dash_breaking() or (is_disco() and _impact_speed >= dash_break_speed * dash_speed)
+
+
+## True while ramming a Zurd dispatches it: in a dash, or while Disco-Tec runs.
+func is_ramming() -> bool:
+	return is_dashing() or is_disco()
+
+
+## Reverse, strafe and rise / sink speed scale: [member disco_speed_scale] while Disco-Tec runs, else 1.
+func _get_disco_scale() -> float:
+	return disco_speed_scale if is_disco() else 1.0
+
+
+func _get_rise_speed() -> float:
+	return rise_speed * _get_disco_scale()
 
 
 ## How long the dash holds full speed, so the whole dash covers [member dash_distance]: the surge and
@@ -600,9 +642,9 @@ func _limit_vertical_speed(wanted_speed: float, delta: float) -> float:
 	var next_height := height + wanted_speed * delta
 	if next_height < floor_height:
 		# Climb back no faster than the ship can rise, so it rides up over hills without snapping.
-		return minf((floor_height - height) / delta, rise_speed)
+		return minf((floor_height - height) / delta, _get_rise_speed())
 	if next_height > altitude_ceiling:
-		return maxf((altitude_ceiling - height) / delta, -rise_speed)
+		return maxf((altitude_ceiling - height) / delta, -_get_rise_speed())
 	return wanted_speed
 
 

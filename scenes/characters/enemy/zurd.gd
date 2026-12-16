@@ -183,6 +183,30 @@ const CRUISE_GROUND_CHECK := 0.5
 ## Shallow, so it stays in the players' view a little longer (plan 2026-12-01-pre-merge-prune).
 @export var retreat_climb: Vector2 = Vector2(0.05, 0.15)
 
+@export_group("Augments")
+## Deflation (plan 2026-12-15-first-zurd-augments): while it runs every Zurd shrinks to this share of
+## its size over [member deflate_time], moves at [member deflate_speed_scale] of its speeds, eats at
+## [member deflate_eat_scale] of its speed, and one swat dispatches it. A latched one lets go.
+@export_range(0.05, 1.0) var deflate_scale: float = 0.35
+@export var deflate_time: float = 0.5
+@export_range(0.05, 1.0) var deflate_speed_scale: float = 0.5
+@export_range(0.05, 1.0) var deflate_eat_scale: float = 0.5
+## Grounded Zurd: while it runs every Zurd but a latched one falls at [member grounded_gravity] (m/s²),
+## bounces off anything solid keeping [member grounded_bounce] of its speed into it (and
+## [member grounded_friction] of its speed along it), and once on the ground gets about by hops
+## [member hop_height] high every [member hop_interval] seconds at [member hop_speed], toward food up to
+## [member hop_reach] above it. It can still eat.
+@export var grounded_gravity: float = 30.0
+@export_range(0.0, 1.0) var grounded_bounce: float = 0.7
+@export_range(0.0, 1.0) var grounded_friction: float = 0.85
+@export var grounded_rest_speed: float = 3.0
+@export var hop_height: float = 3.0
+@export var hop_interval: float = 1.0
+@export var hop_speed: float = 6.0
+@export var hop_reach: float = 10.0
+## Fly Paper: a Zurd stuck to a sticky object shows this colour.
+@export var stuck_color: Color = Color(0.3, 1.0, 0.25, 0.5)
+
 @export_group("Look")
 ## Its colour says what it's doing, nothing else (plan 2026-11-25-zurd-colour-only). Placeholder
 ## overlays over the body. Hostile:
@@ -327,6 +351,24 @@ var _base_radii: Dictionary[CollisionShape3D, float] = {}
 var _base_positions: Dictionary[Node3D, Vector3] = {}
 var _base_mesh_scale: Vector3 = Vector3.ONE
 var _body_shape: CollisionShape3D
+## Deflation: its shrink now (1: none), easing to [member deflate_scale] while Deflation runs.
+var _deflation: float = 1.0
+## Grounded Zurd: whether it's falling and bouncing, whether it's on the ground now, and seconds to its
+## next hop.
+var _grounded: bool = false
+var _on_ground: bool = false
+var _hop_left: float = 0.0
+## True once it has come to rest after its fall: its hops land without bouncing. A swat sets it bouncing again.
+var _settled: bool = false
+## Fly Paper: the sticky object it's stuck to (null: none), where it sits in that object's space, true
+## until that's worked out again (it just stuck, or its object became another node), the body it
+## ignores collisions with meanwhile, and whether it's trapped (still stuck once Fly Paper ended: the
+## director counts it as gone).
+var _stuck_to: Node3D = null
+var _stuck_offset: Transform3D = Transform3D.IDENTITY
+var _stuck_dirty: bool = false
+var _stuck_body: PhysicsBody3D = null
+var _trapped: bool = false
 
 
 func _ready() -> void:
@@ -335,6 +377,8 @@ func _ready() -> void:
 	_capture_parts()
 	if hit_area:
 		hit_area.body_entered.connect(_on_hit_area_body_entered)
+	if mouth_component:
+		mouth_component.touched_sticky.connect(_on_touched_sticky)
 	EventBus.object_eaten.connect(_on_object_eaten)
 	set_size(temperament.body)
 	_update_look()
@@ -406,7 +450,7 @@ func get_ship_spot() -> Vector3:
 func get_body_radius() -> float:
 	if _body_shape and _body_shape.shape is SphereShape3D:
 		return (_body_shape.shape as SphereShape3D).radius
-	return 3.0 * size
+	return 3.0 * get_shown_size()
 
 
 ## What its size does to its speeds: 1 at size 1, less when bigger.
@@ -486,10 +530,19 @@ func _physics_process(delta: float) -> void:
 	_update_lost()
 	_update_view(delta)
 	_update_look()
+	_update_deflation(delta)
 
 	if _expelled:
 		_process_expelled(delta)
 		return
+	if is_stuck():
+		_process_stuck(delta)
+		return
+	if is_grounded_now():
+		_process_grounded(delta)
+		return
+	elif _grounded:
+		_end_grounded()
 	if _stun_left > 0.0:
 		_stun_left -= delta
 		_tumble(delta)
@@ -521,6 +574,8 @@ func _physics_process(delta: float) -> void:
 	elif is_hostile:
 		eat_speed = get_hostile_eat_speed()
 	eat_speed /= get_toughness(_target)
+	if is_deflated():
+		eat_speed *= deflate_eat_scale
 	mouth_component.set_target(_target, eat_speed)
 	if _stealing and (not caught or mouth_component.is_eating()):
 		_stealing = false
@@ -592,6 +647,11 @@ func is_dispatched() -> bool:
 func expel(from: Vector3) -> bool:
 	if _expelled:
 		return false
+	# Stuck to a sticky object, a cloud's blast dispatches it (plan 2026-12-15-first-zurd-augments).
+	if is_stuck():
+		dispatch(global_position - from)
+		EventBus.zurd_dispatched.emit(self)
+		return true
 	var away := global_position - from
 	if away.length_squared() < 0.01:
 		away = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
@@ -604,6 +664,7 @@ func expel(from: Vector3) -> bool:
 func dispatch(push: Vector3) -> void:
 	if _expelled:
 		return
+	_unstick()
 	_dispatched = true
 	_update_wounds()
 	var ship := _get_ship()
@@ -640,6 +701,9 @@ func _start_drift(from: Vector3, push: Vector3) -> void:
 ## It stays.
 func knock_away(from: Vector3) -> void:
 	if _expelled:
+		return
+	if is_stuck():
+		expel(from)
 		return
 	_drop_target()
 	_caught = null
@@ -693,7 +757,8 @@ func take_swat(swat_velocity: Vector3) -> void:
 	_hit_cooldown_left = hit_cooldown
 	swats += 1
 	_drop_target()
-	if swats >= dispatch_swats:
+	# Deflated, one swat dispatches it (plan 2026-12-15-first-zurd-augments).
+	if swats >= dispatch_swats or is_deflated():
 		dispatch(swat_velocity)
 		EventBus.zurd_dispatched.emit(self)
 	else:
@@ -721,6 +786,10 @@ func take_dash_hit(push: Vector3) -> void:
 ## a swat. A driven-off Zurd and one still eating a thrown
 ## object ignore it.
 func catch_object(obj: RigidBody3D) -> void:
+	# A sticky object (Fly Paper) sticks it instead.
+	if FlyPaper.is_sticky(obj):
+		_on_touched_sticky(obj)
+		return
 	# Launches pass through a latched Zurd (plan 2026-12-12-latch-view).
 	if is_driven_off() or ObjectTracker.is_trackable(_caught) or _latched:
 		return
@@ -736,7 +805,7 @@ func catch_object(obj: RigidBody3D) -> void:
 ## True when it may steal a launch: Hostile, not on its way out, stunned or latched onto the ship, and not
 ## already eating something thrown to it.
 func can_steal() -> bool:
-	return (is_hostile and not is_driven_off() and not is_stunned() and not _latched
+	return (is_hostile and not is_driven_off() and not is_stunned() and not _latched and not is_stuck()
 			and not ObjectTracker.is_trackable(_caught))
 
 
@@ -794,7 +863,7 @@ func _update_ship_attack(delta: float) -> void:
 		return
 	if randf() >= ship_attack_chance:
 		return
-	if director.may_latch() and randf() < latch_chance:
+	if director.may_latch() and randf() < latch_chance and not is_deflated():
 		_ship_attack = true
 	else:
 		_charging = true
@@ -1349,6 +1418,7 @@ func _is_in_view() -> bool:
 
 
 func _stun(push: Vector3) -> void:
+	_settled = false
 	_stun_left = get_stun_time()
 	_knock_back(push)
 
@@ -1436,22 +1506,35 @@ func _capture_parts() -> void:
 		_base_mesh_scale = body_mesh.scale
 
 
-## Scales its parts from size [param old] to [member size], and its speeds and the distances it keeps
-## with them.
+## Its speeds fall from size [param old] to [member size], and its parts scale with it ([method _apply_body_scale]).
 func _apply_size(old: float) -> void:
-	var ratio := size / old
-	var speed_ratio := pow(ratio, -size_slowdown)
-	for shape_node in _base_radii:
-		(shape_node.shape as SphereShape3D).radius = _base_radii[shape_node] * size
-	for node in _base_positions:
-		node.position = _base_positions[node] * size
-	if body_mesh:
-		body_mesh.scale = _base_mesh_scale * size
+	var speed_ratio := pow(size / old, -size_slowdown)
 	if movement_component:
 		movement_component.wander_speed *= speed_ratio
 		movement_component.hunting_speed *= speed_ratio
 		movement_component.feeding_speed *= speed_ratio
 		movement_component.retreat_speed *= speed_ratio
+	_apply_body_scale(old * _deflation)
+
+
+## The size it shows: [member size], times Deflation's shrink while that runs (plan
+## 2026-12-15-first-zurd-augments). Its mesh and shapes are this big.
+func get_shown_size() -> float:
+	return size * _deflation
+
+
+## Scales its parts from shown size [param old_shown] to [method get_shown_size], and the distances it
+## keeps with them.
+func _apply_body_scale(old_shown: float) -> void:
+	var shown := get_shown_size()
+	var ratio := shown / maxf(old_shown, 0.001)
+	for shape_node in _base_radii:
+		(shape_node.shape as SphereShape3D).radius = _base_radii[shape_node] * shown
+	for node in _base_positions:
+		node.position = _base_positions[node] * shown
+	if body_mesh:
+		body_mesh.scale = _base_mesh_scale * shown
+	if movement_component:
 		movement_component.ground_clearance *= ratio
 		movement_component.avoidance_distance *= ratio
 		movement_component.bob_height *= ratio
@@ -1486,6 +1569,8 @@ func _update_look() -> void:
 ## The colour its behaviour shows, the first that applies: stunned or dazed (flashing), leaving or
 ## drifting, latched (pulsing red), Hostile (red), calm and eating, calm (transparent).
 func get_look_color() -> Color:
+	if is_stuck() and _stun_left <= 0.0:
+		return stuck_color
 	if _stun_left > 0.0 or (_expelled and _expel_knock_left > 0.0):
 		var flash := 0.5 + 0.5 * cos(TAU * stun_flash_rate * _time)
 		return Color(stunned_color, stunned_color.a * flash)
@@ -1580,5 +1665,259 @@ func _on_hit_area_body_entered(body: Node3D) -> void:
 	var obj := body as RigidBody3D
 	if obj == null or obj is SculptureMass or not ObjectTracker.is_trackable(obj):
 		return
+	# Any touch of a sticky object sticks it, however slow (Fly Paper).
+	if FlyPaper.is_sticky(obj):
+		_on_touched_sticky(obj)
+		return
 	if obj.linear_velocity.length() >= object_hit_speed:
 		catch_object(obj)
+
+
+# ==============================================================================
+# ZURD AUGMENTS (plan 2026-12-15-first-zurd-augments)
+# ==============================================================================
+
+## True while Deflation runs: it's small, slow, eats slowly and one swat dispatches it.
+func is_deflated() -> bool:
+	return ZurdAugments.is_on(Toolbox.DEFLATION)
+
+
+## Deflation's shrink now: 1 none, [member deflate_scale] fully deflated (tests).
+func get_deflation() -> float:
+	return _deflation
+
+
+## Eases its shrink toward Deflation's (or back), slows its movement and makes a latched one let go. A
+## Zurd on its way out keeps the size it has.
+func _update_deflation(delta: float) -> void:
+	if _expelled:
+		if movement_component:
+			movement_component.speed_scale = 1.0
+		return
+	var deflated := is_deflated()
+	var target := deflate_scale if deflated else 1.0
+	if not is_equal_approx(_deflation, target):
+		var old_shown := get_shown_size()
+		var rate := absf(1.0 - deflate_scale) / maxf(deflate_time, 0.01)
+		_deflation = move_toward(_deflation, target, rate * delta)
+		_apply_body_scale(old_shown)
+	if movement_component:
+		movement_component.speed_scale = deflate_speed_scale if deflated else 1.0
+	if deflated and _latched:
+		_end_ship_attack()
+
+
+## True while Grounded Zurd has it: falling, bouncing and hopping. A latched Zurd stays latched until
+## shaken or swatted off, then falls too.
+func is_grounded_now() -> bool:
+	return ZurdAugments.is_on(Toolbox.GROUNDED_ZURD) and not _latched
+
+
+## True while it's on the ground (not in the air) during Grounded Zurd (tests).
+func is_on_ground() -> bool:
+	return _grounded and _on_ground
+
+
+func _start_grounded() -> void:
+	_grounded = true
+	_on_ground = false
+	_settled = false
+	_hop_left = randf() * hop_interval
+	_ship_attack = false
+	_charging = false
+	_bouncing_back = false
+	_stealing = false
+	_swooping = false
+
+
+## Grounded Zurd is over: it flies again and goes back to what it was doing.
+func _end_grounded() -> void:
+	_grounded = false
+	_on_ground = false
+	_look_timer = 0.0
+
+
+## Falls, bounces off anything solid and, once on the ground, hops toward food within reach (or about),
+## eating what it reaches. A swat stuns it and knocks it bouncing.
+func _process_grounded(delta: float) -> void:
+	if not _grounded:
+		_start_grounded()
+	_stun_left = maxf(_stun_left - delta, 0.0)
+	_look_timer -= delta
+	if _look_timer <= 0.0 or not ObjectTracker.is_trackable(_target):
+		_look_timer = sight_component.look_interval
+		_target = _choose_target()
+		if _target and _target.global_position.y - global_position.y > hop_reach:
+			if director:
+				director.release(self)
+			_target = null
+	var eat_speed := mouth_component.eat_duration / maxf(passive_eat_time, 0.01)
+	if is_hostile:
+		eat_speed = get_hostile_eat_speed()
+	eat_speed /= get_toughness(_target)
+	if is_deflated():
+		eat_speed *= deflate_eat_scale
+	mouth_component.set_target(_target, eat_speed)
+	if mouth_component.is_eating():
+		# It holds still while it bites, then drops again.
+		velocity = velocity.lerp(Vector3.ZERO, 1.0 - exp(-10.0 * delta))
+		return
+	velocity.y -= grounded_gravity * delta
+	if _on_ground and _stun_left <= 0.0:
+		_hop_left -= delta
+		if _hop_left <= 0.0:
+			_hop()
+	var collision := move_and_collide(velocity * delta)
+	_on_ground = false
+	if collision:
+		var normal := collision.get_normal()
+		var into := velocity.dot(normal)
+		if into < 0.0:
+			var along := velocity - normal * into
+			# A gentle landing settles; a hard one bounces.
+			var bounce := grounded_bounce if -into > grounded_rest_speed and not _settled else 0.0
+			velocity = along * grounded_friction - normal * into * bounce
+			if bounce == 0.0 and normal.y > 0.6:
+				_settled = true
+		if normal.y > 0.6:
+			_on_ground = true
+	if not _on_ground and velocity.length() > 1.0:
+		# Tumbles as it flies, like a ball.
+		_tumble_axis = velocity.cross(Vector3.UP).normalized() if absf(velocity.normalized().y) < 0.99 else Vector3.RIGHT
+		global_rotate(_tumble_axis, -velocity.length() * 0.05 * delta)
+
+
+## A hop: up [member hop_height] (higher to reach food above, up to [member hop_reach]), toward its food or
+## somewhere about.
+func _hop() -> void:
+	_hop_left = hop_interval
+	var direction := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+	var height := hop_height
+	if ObjectTracker.is_trackable(_target):
+		var to_target := _target.global_position - global_position
+		height = clampf(to_target.y + 1.0, hop_height, hop_reach)
+		to_target.y = 0.0
+		if to_target.length_squared() > 0.01:
+			direction = to_target.normalized()
+	velocity = direction * hop_speed + Vector3.UP * sqrt(2.0 * grounded_gravity * height)
+
+
+## True while it's stuck to a sticky object (Fly Paper).
+func is_stuck() -> bool:
+	return _stuck_to != null
+
+
+## The sticky object it's stuck to, or null.
+func get_stuck_to() -> Node3D:
+	return _stuck_to
+
+
+## True once Fly Paper ended with it still stuck: the director counts it as gone (it isn't in
+## [method ZurdDirector.get_zurds]) and sends a replacement.
+func is_trapped() -> bool:
+	return _trapped
+
+
+## Sticks it to [param obj], a sticky object (Fly Paper): it drops everything, stops where it is, and rides
+## along with the object from now on. Only a dispatch frees it. Does nothing on its way out, latched onto
+## the ship or already stuck.
+func stick_to(obj: Node3D) -> void:
+	if is_stuck() or _expelled or _latched or not is_instance_valid(obj):
+		return
+	_drop_target()
+	_caught = null
+	_stealing = false
+	_ship_attack = false
+	_charging = false
+	_bouncing_back = false
+	_swooping = false
+	mouth_component.set_target(null)
+	if director:
+		director.release(self)
+	velocity = Vector3.ZERO
+	_stuck_to = obj
+	_stuck_dirty = true
+	_set_stuck_exception()
+	FlyPaper.add_stuck(obj, self)
+	EventBus.zurd_stuck.emit(self, obj)
+
+
+## Its object became [param obj] (fused into a sculpture, broken off, combined): it stays where it is,
+## now on the new one.
+func restick(obj: Node3D) -> void:
+	if not is_stuck() or not is_instance_valid(obj):
+		return
+	_stuck_to = obj
+	_stuck_dirty = true
+	_set_stuck_exception()
+
+
+## Fly Paper ended with it still stuck: trapped for good, until it's dispatched.
+func trap() -> void:
+	if _trapped or not is_stuck():
+		return
+	_trapped = true
+	if director:
+		director.on_trapped(self)
+
+
+## Lets go of its object (it was dispatched).
+func _unstick() -> void:
+	if not is_stuck():
+		return
+	var obj := _stuck_to
+	_stuck_to = null
+	_clear_stuck_exception()
+	FlyPaper.remove_stuck(obj, self)
+
+
+## Rides along with its object, held where it stuck. A swat stuns it where it is; a cloud dispatches it.
+func _process_stuck(delta: float) -> void:
+	var obj := _stuck_to
+	if not is_instance_valid(obj) or not obj.is_inside_tree():
+		# Its object is gone from the world: it's free again.
+		_unstick()
+		return
+	if obj is MassPiece and is_instance_valid((obj as MassPiece).mass) and (obj as MassPiece).mass.is_cloud:
+		dispatch(global_position - obj.global_position)
+		EventBus.zurd_dispatched.emit(self)
+		return
+	var anchor := obj.global_transform.orthonormalized()
+	if _stuck_dirty:
+		_stuck_offset = anchor.affine_inverse() * global_transform
+		_stuck_dirty = false
+	global_transform = anchor * _stuck_offset
+	velocity = Vector3.ZERO
+	_stun_left = maxf(_stun_left - delta, 0.0)
+	mouth_component.set_target(null)
+
+
+## Ignores collisions with its object's body (the object, or its whole sculpture), so it doesn't push it.
+func _set_stuck_exception() -> void:
+	var body: PhysicsBody3D = null
+	if _stuck_to is MassPiece:
+		body = (_stuck_to as MassPiece).mass
+	elif _stuck_to is PhysicsBody3D:
+		body = _stuck_to as PhysicsBody3D
+	if body == _stuck_body:
+		return
+	_clear_stuck_exception()
+	_stuck_body = body
+	if is_instance_valid(body):
+		add_collision_exception_with(body)
+
+
+func _clear_stuck_exception() -> void:
+	if is_instance_valid(_stuck_body):
+		remove_collision_exception_with(_stuck_body)
+	_stuck_body = null
+
+
+## Its mouth or body touched a sticky object: while Fly Paper runs it's stuck to it; once it's over, the
+## leftover sticky objects just can't be eaten, so it looks for other food.
+func _on_touched_sticky(obj: Node3D) -> void:
+	if ZurdAugments.is_on(Toolbox.FLY_PAPER):
+		stick_to(obj)
+	elif _target == obj:
+		_drop_target()
+		_look_timer = 0.0

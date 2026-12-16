@@ -410,9 +410,13 @@ func _on_launched_object_joined(_mass: SculptureMass) -> void:
 ## none comes for [member pursuit_dispatch_wait].
 func _on_zurd_dispatched(zurd: Node3D) -> void:
 	_count_dispatch()
+	var dispatched := zurd as Zurd
+	# A trapped Zurd was already out of the fight and replaced: its dispatch counts for the stamina reward
+	# only (plan 2026-12-15-first-zurd-augments).
+	if dispatched and dispatched.is_trapped():
+		return
 	if threat:
 		_provoke(threat.dispatch_score)
-	var dispatched := zurd as Zurd
 	if dispatched and dispatched.is_pursuit():
 		_dispatch_wait_left = pursuit_dispatch_wait
 		return
@@ -420,6 +424,15 @@ func _on_zurd_dispatched(zurd: Node3D) -> void:
 		return
 	if dispatched.role.home == ZurdRole.Home.SHIP or dispatched.role.home == ZurdRole.Home.PACK:
 		_respawns.append({"role": dispatched.role, "left": respawn_delay})
+
+
+## [param zurd] is trapped: still stuck to a sticky object once Fly Paper ended (plan
+## 2026-12-15-first-zurd-augments). It counts as gone: a Grazer or Shadow is replaced after
+## [member respawn_delay], as after a dispatch; a Pursuit Zurd isn't (the waves send them).
+func on_trapped(zurd: Zurd) -> void:
+	release(zurd)
+	if zurd.role and (zurd.role.home == ZurdRole.Home.SHIP or zurd.role.home == ZurdRole.Home.PACK):
+		_respawns.append({"role": zurd.role, "left": respawn_delay})
 
 
 ## Counts a dispatched Zurd. Every [member dispatch_reward_every], up to
@@ -773,12 +786,14 @@ func spawn_zurd(at: Vector3, role: ZurdRole = null) -> Zurd:
 	return zurd
 
 
-## The Zurds it directs: every Zurd but those a cloud's blast has thrown, which are on their way out.
+## The Zurds it directs: every Zurd but those a cloud's blast has thrown, which are on their way out, and
+## trapped ones.
 func get_zurds() -> Array[Zurd]:
 	var zurds: Array[Zurd] = []
 	for node in get_tree().get_nodes_in_group(Zurd.GROUP):
 		var zurd := node as Zurd
-		if zurd and not zurd.is_queued_for_deletion() and not zurd.is_expelled():
+		# A trapped Zurd (stuck once Fly Paper ended) counts as gone (plan 2026-12-15-first-zurd-augments).
+		if zurd and not zurd.is_queued_for_deletion() and not zurd.is_expelled() and not zurd.is_trapped():
 			zurds.append(zurd)
 	return zurds
 
@@ -942,8 +957,10 @@ func _on_object_launched(obj: RigidBody3D) -> void:
 		if zurd.can_see(ship.global_position):
 			seen = true
 			break
-	if seen and threat:
-		_provoke(threat.launch_score)
+	# Rapid fire counts a share of a launch, Quad Shot's extra objects none (plan 2026-12-15-first-zurd-augments).
+	var share := float(obj.get_meta(LaunchObjectComponent.THREAT_SHARE_META, 1.0)) if obj else 1.0
+	if seen and threat and share > 0.0:
+		_provoke(threat.launch_score * share)
 	_try_steal(obj, ship)
 
 

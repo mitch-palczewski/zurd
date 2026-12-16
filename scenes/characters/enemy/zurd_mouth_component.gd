@@ -10,6 +10,9 @@ extends Area3D
 ## Fired when the Zurd finishes a bite of [param obj], before the [MassManager] takes it. Not the
 ## same as [signal EventBus.object_eaten], which fires after.
 signal bite_taken(obj: Node3D)
+## Fired when the mouth reaches a sticky object (Fly Paper; plan 2026-12-15-first-zurd-augments) instead
+## of biting it: the Zurd is stuck to it.
+signal touched_sticky(obj: Node3D)
 
 ## Seconds a target must stay in the mouth to be eaten at normal speed: a Hostile Zurd's bite
 ## (Sculpture-Mass Design Doc "Eat duration").
@@ -44,6 +47,12 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if not _is_eating:
+		# Fly Paper: the mouth sticks instead of biting. Heavy Clouds: a heavy sculpture can't be bitten.
+		if FlyPaper.is_sticky(active_target):
+			touched_sticky.emit(active_target)
+			return
+		if SculptureMass.is_heavy_piece(active_target):
+			return
 		_is_eating = true
 		_bitten = active_target
 		_bite_anchor = active_target.to_local(get_mouth_position())

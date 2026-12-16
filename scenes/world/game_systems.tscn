@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://scenes/world/dev_cheats.gd" id="8_cheat"]
 [ext_resource type="Script" path="res://scenes/sculpture/sculpture_jiggle.gd" id="9_jiggle"]
 [ext_resource type="Script" path="res://scenes/world/play_area_bounds.gd" id="10_bounds"]
+[ext_resource type="Script" path="res://scenes/world/zurd_augments.gd" id="11_augments"]
 
 [node name="GameSystems" type="Node" unique_id=976592037]
 
@@ -49,3 +50,6 @@ mass_manager = NodePath("../MassManager")
 [node name="PlayAreaBounds" type="Node" parent="." unique_id=1739402277 node_paths=PackedStringArray("director")]
 script = ExtResource("10_bounds")
 director = NodePath("../ZurdDirector")
+
+[node name="ZurdAugments" type="Node" parent="."]
+script = ExtResource("11_augments")
