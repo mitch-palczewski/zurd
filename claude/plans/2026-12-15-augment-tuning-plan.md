@@ -232,3 +232,5 @@ All of it, in one commit. Full suite: 438 tests, 2949 checks, PASS (one test rew
   placed measured its height with a built-in 4 m bob and 3 m half-size (there was no brick yet to read
   them from). With an 8 m bob, the first brick could have sat 4 m too low. `ShipAbilityBricks` now reads
   both from the brick scene's own settings (`_get_brick_settings`).
+
+**After playtesting (2026-12-15):** the tint was too subtle at 15%; `augment_tint_alpha` is now 25%.

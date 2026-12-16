@@ -80,7 +80,7 @@ extends CanvasLayer
 @export var quad_shot_tint: Color = Color(1.0, 0.125, 0.88)
 @export var fly_paper_tint: Color = Color(0.25, 1.0, 0.25)
 ## How opaque the wash is.
-@export_range(0.0, 1.0) var augment_tint_alpha: float = 0.15
+@export_range(0.0, 1.0) var augment_tint_alpha: float = 0.25
 ## Seconds it takes to fade in as the augment starts and out as it ends.
 @export var augment_tint_fade_time: float = 0.3
 ## Seconds before the end the wash starts to blink, how far it dips (a share of its strength) and blinks a
