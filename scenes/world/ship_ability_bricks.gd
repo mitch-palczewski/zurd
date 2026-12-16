@@ -21,7 +21,8 @@ const ENVIRONMENT_MASK := 1
 ## The least distance (metres, across the ground) between two bricks, and between a returning brick and
 ## where it was.
 @export var brick_spacing: float = 400.0
-## A brick's gap above the first solid thing below it (its bottom over the floor, in metres): rolled
+## A brick's gap above the first solid thing below it (its bottom over the floor at the lowest point of
+## its bob, in metres): rolled
 ## evenly between the two for every placement.
 @export var min_height: float = 3.0
 @export var max_height: float = 150.0
@@ -174,7 +175,8 @@ func _is_spaced(point: Vector3, away_from: Vector3) -> bool:
 ## between [member min_height] and [member max_height] above it, evenly.
 func _lift(point: Vector3) -> Vector3:
 	var height := _rng.randf_range(min_height, maxf(max_height, min_height))
-	return Vector3(point.x, get_floor_height(point) + _brick_half() + height, point.z)
+	# Measured from the lowest point of its bob, so it never dips into the floor.
+	return Vector3(point.x, get_floor_height(point) + _brick_half() + _bob() + height, point.z)
 
 
 ## The height of the first solid thing (layer 1) straight below [param point], from high above;
@@ -196,7 +198,8 @@ func _is_in_scenery(at: Vector3) -> bool:
 	if world == null:
 		return false
 	var box := BoxShape3D.new()
-	box.size = Vector3.ONE * _brick_half() * 2.0
+	# The whole way it rises and falls.
+	box.size = Vector3.ONE * _brick_half() * 2.0 + Vector3.UP * _bob() * 2.0
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = box
 	query.transform = Transform3D(Basis.IDENTITY, at)
@@ -206,6 +209,11 @@ func _is_in_scenery(at: Vector3) -> bool:
 
 func _brick_half() -> float:
 	return _bricks[0].size * 0.5 if not _bricks.is_empty() else 3.0
+
+
+## How far a brick rises and falls from its middle.
+func _bob() -> float:
+	return _bricks[0].bob_height if not _bricks.is_empty() else 4.0
 
 
 static func _flat_distance(a: Vector3, b: Vector3) -> float:

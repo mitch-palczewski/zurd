@@ -10,7 +10,7 @@ extends CanvasLayer
 ## [constant Toolbox.MAX_TOKENS] beveled socket frames ([member tool_columns] × [member tool_rows],
 ## evenly spaced and centred across the screen, with no card; empty ones faint), so the frames show how
 ## many it holds (plan 2026-12-15-ship-abilities-cap). An inspected token turns by
-## itself and, once settled, is asked "Use Augment?" (Yes / No, starting on No; plan
+## itself and, once settled, is asked "Use Augment?" (Yes / No, starting on Yes; plan
 ## 2026-12-15-zurd-augments): Yes uses it and the world pulses as for a new cloud, No sends it back.
 ## It opens with the tab bar in focus on *Cloud Inspection* and nothing selected: left / right switch
 ## tabs, and down (or X) enters the tab's grid at its first item. In the grid the turn actions step one
@@ -217,7 +217,7 @@ var _slots: Array[SubViewportContainer] = []
 ## The Tool Box's socket frames behind its slots, one per token place (plan 2026-12-15-ship-abilities-cap).
 var _sockets: Array[BeveledPanel] = []
 ## "Use Augment?" (plan 2026-12-15-ship-abilities-cap): whether it's being asked about the inspected
-## token, and whether Yes is picked (it starts on No). Using one pulses the world as for a new cloud.
+## token, and whether Yes is picked (it starts on Yes). Using one pulses the world as for a new cloud.
 var _asking: bool = false
 var _use_yes: bool = false
 var _use_box: VBoxContainer
@@ -482,13 +482,13 @@ func stop_inspecting() -> void:
 	_tilt = wrapf(_tilt, -PI, PI)
 
 
-## Asks "Use Augment?" about the inspected token, starting on No (it comes up by itself once the token
+## Asks "Use Augment?" about the inspected token, starting on Yes (it comes up by itself once the token
 ## has settled in the middle).
 func ask_use() -> void:
 	if not (_inspecting and _tab == Tab.TOOLS and get_selected_tool() != &""):
 		return
 	_asking = true
-	_use_yes = false
+	_use_yes = true
 
 
 ## True while "Use Augment?" is asked (tests).

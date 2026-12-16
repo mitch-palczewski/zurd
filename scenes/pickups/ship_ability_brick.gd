@@ -13,10 +13,12 @@ const PLAYER_LAYER := 2
 
 @export var size: float = 6.0
 @export var color: Color = Color(1.0, 0.76, 0.15)
-## Radians per second it turns, and how far (metres) and how often (seconds) it bobs.
+## Radians per second it turns, and how far up and down from its middle (metres) and how often (seconds)
+## it slowly rises and falls (2026-12-15: 0.6 m every 2.4 s until made bigger and slower, to draw the eye).
+## Its pickup area rises and falls with it.
 @export var turn_speed: float = 0.8
-@export var bob_height: float = 0.6
-@export var bob_period: float = 2.4
+@export var bob_height: float = 4.0
+@export var bob_period: float = 6.0
 ## Seconds it takes to shrink away once collected.
 @export var vanish_time: float = 0.25
 
@@ -133,5 +135,5 @@ func _build() -> void:
 	box_shape.size = Vector3.ONE * size
 	shape.shape = box_shape
 	_area.add_child(shape)
-	add_child(_area)
+	_visual.add_child(_area)
 	_area.body_entered.connect(_on_body_entered)

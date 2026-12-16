@@ -55,18 +55,30 @@ func test_ek_test_scatters_bricks_over_the_play_area() -> void:
 	var box := BoxShape3D.new()
 	for brick in list:
 		var at := brick.global_position
-		var gap := at.y - brick.size * 0.5 - bricks.get_floor_height(at)
+		# Its bottom at the lowest point of its bob.
+		var gap := at.y - brick.size * 0.5 - brick.bob_height - bricks.get_floor_height(at)
 		heights.append(gap)
 		in_range = in_range and gap >= bricks.min_height - 0.01 and gap <= bricks.max_height + 0.01
-		box.size = Vector3.ONE * brick.size
+		box.size = Vector3.ONE * brick.size + Vector3.UP * brick.bob_height * 2.0
 		var shape_query := PhysicsShapeQueryParameters3D.new()
 		shape_query.shape = box
 		shape_query.transform = Transform3D(Basis.IDENTITY, at)
 		shape_query.collision_mask = 1
 		clear = clear and space.intersect_shape(shape_query, 1).is_empty()
 	check(in_range, "each between min_height and max_height above the floor (%s)" % str(heights))
-	check(clear, "none inside scenery")
+	check(clear, "none inside scenery, the whole way it rises and falls")
 	check(heights.max() - heights.min() > 10.0, "the heights vary")
+
+	# 2026-12-15: it slowly rises and falls, its pickup area with it.
+	var visual := list[0].get_node(^"Visual") as Node3D
+	check(visual.is_ancestor_of(list[0].find_child("Pickup", true, false)), "its pickup area rises and falls with it")
+	var low := INF
+	var high := -INF
+	for i in ceili(list[0].bob_period * 60.0):
+		await wait_frames(1)
+		low = minf(low, visual.position.y)
+		high = maxf(high, visual.position.y)
+	check(high - low > list[0].bob_height * 1.5, "it rises and falls about bob_height each way (%.1f m in all)" % (high - low))
 
 
 func test_world_01_has_no_bricks() -> void:
