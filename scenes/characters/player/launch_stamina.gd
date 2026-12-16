@@ -71,6 +71,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	update(delta)
+	_update_glow()
 
 
 ## Hurried Zurd (plan 2026-12-15-first-zurd-augments) starts with the meter empty: an exhaustion ends at once,

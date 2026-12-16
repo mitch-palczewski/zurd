@@ -86,10 +86,14 @@ func test_the_ship_bottom_pulses_red_during_a_lockout() -> void:
 		pass
 	check(stamina.is_exhausted, "set-up: the ship is locked out")
 	var reds: Array[float] = []
+	var reddest := 0.0
 	while stamina.is_exhausted:
 		await wait_physics(3)
 		reds.append(stamina.get_lockout_pulse())
+		var shown: Color = (mesh.material_override as StandardMaterial3D).albedo_color
+		reddest = maxf(reddest, shown.r - shown.g)
 	check(reds.max() > 0.9, "it turns red")
+	check(reddest > (base.r - base.g) + 0.2, "and the mesh itself shows it, every frame")
 	var swings := 0
 	for i in range(1, reds.size() - 1):
 		if reds[i] > reds[i - 1] and reds[i] >= reds[i + 1]:
