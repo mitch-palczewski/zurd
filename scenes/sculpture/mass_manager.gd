@@ -23,6 +23,10 @@ const CHEAT_CATALOG := "res://data/object_catalog.tres"
 ## through a cloud target, never by reaching [member cloud_threshold_count]. The [SculptureShaper]
 ## sets it.
 var clouds_by_size: bool = true
+## Decides when a sculpture becomes a cloud (plan 2026-12-17-objective-cards): the world's
+## [ObjectiveBoard], which says yes once a sculpture meets one of its cards ([method wants_cloud]).
+## Without one, a sculpture becomes a cloud at [member cloud_threshold_count] parts. The board sets it.
+var cloud_rule: Object
 ## Counted collisions before a loose object fuses to what it hit, or combines with it if it's the
 ## same kind of object. Only hits from other objects or masses count, at any speed.
 @export_range(1, 20) var hits_to_fuse: int = 2
@@ -176,6 +180,31 @@ func join_now(body: RigidBody3D, mass: SculptureMass) -> MassPiece:
 	var piece := _join_mass(body, mass, touched)
 	_became_this_batch.clear()
 	return piece
+
+
+## True when [param mass] should become a cloud now: when it meets a card of the [member cloud_rule]
+## (the [ObjectiveBoard]), or without one when it holds [member cloud_threshold_count] parts. Never
+## while [member clouds_by_size] is off (cloud targets). [method SculptureMass.refresh] asks.
+func wants_cloud(mass: SculptureMass) -> bool:
+	if not clouds_by_size:
+		return false
+	if is_instance_valid(cloud_rule):
+		return cloud_rule.call(&"wants_cloud", mass)
+	return mass.get_part_count() >= cloud_threshold_count
+
+
+## Wraps loose [param body] (a combined object meeting a card, plan 2026-12-17-objective-cards) in a new
+## sculpture of its own, which becomes a cloud at once if it meets a card. Returns the sculpture, or
+## null when the body isn't loose. Not for physics callbacks: it changes shapes.
+func wrap_in_sculpture(body: RigidBody3D) -> SculptureMass:
+	if not _is_loose(body):
+		return null
+	var mass := _create_mass(body.global_position)
+	if mass == null:
+		return null
+	_fuse(body, mass, null)
+	_became_this_batch.clear()
+	return mass
 
 
 ## Seconds since [param mass] last gained or lost an object, as far as detaching knows (0 for one it

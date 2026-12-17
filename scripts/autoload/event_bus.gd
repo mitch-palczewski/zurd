@@ -117,6 +117,13 @@ signal object_joined(mass: SculptureMass, body: RigidBody3D)
 signal sculpture_target_hit(mass: SculptureMass, hits: int)
 
 
+## Fired when a sculpture that met objective cards has become a cloud and the cards paid (plan
+## 2026-12-17-objective-cards), from the [ObjectiveBoard], before it deals their replacements.[br]
+## [param cards]: the [ObjectiveCard]s it met.
+@warning_ignore("unused_signal")
+signal objective_met(mass: SculptureMass, cards: Array)
+
+
 ## Fired when a launched object (or the F10 cheat) hits a sculpture's cloud target, after the object
 ## joined it and before the sculpture becomes a cloud (plan 2026-12-06-cloud-targets).
 @warning_ignore("unused_signal")

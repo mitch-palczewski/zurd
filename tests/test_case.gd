@@ -148,13 +148,19 @@ func release(action: StringName) -> void:
 ## [param with_terrain] the terrain is left out, which saves building it. Without
 ## [param with_zurds] the world has no Zurds (the ZurdDirector spawns none, and any placed by hand
 ## are removed), so tests that aren't about Zurds aren't disturbed by them. Without [param with_round]
-## the world's RoundKeeper is off: no clock, the MassManager's own cloud size, Normal Zurds.
-func load_world(with_terrain := true, with_zurds := false, with_round := false) -> Node3D:
+## the world's RoundKeeper is off: no clock, the MassManager's own cloud size, Normal Zurds. Without
+## [param with_cards] the objective board deals only easy cards, which ask for the cloud threshold,
+## so sculptures become clouds at the threshold as they always did (plan 2026-12-17-objective-cards).
+func load_world(with_terrain := true, with_zurds := false, with_round := false, with_cards := false) -> Node3D:
 	var world := (load(WORLD_PATH) as PackedScene).instantiate() as Node3D
 	if not with_round:
 		var keeper := world.find_child("RoundKeeper", true, false)
 		if keeper:
 			keeper.set(&"enabled", false)
+	if not with_cards:
+		var board := world.find_child("ObjectiveBoard", true, false)
+		if board:
+			board.set(&"easy_only", true)
 	if not with_terrain:
 		_remove_now(world.get_node_or_null(^"Terrain"))
 	if not with_zurds:

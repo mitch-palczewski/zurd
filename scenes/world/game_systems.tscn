@@ -9,6 +9,7 @@
 [ext_resource type="Script" uid="uid://r7fx6lxkmimo" path="res://scenes/world/dev_cheats.gd" id="8_cheat"]
 [ext_resource type="Script" uid="uid://dexkry2i1cl0q" path="res://scenes/sculpture/sculpture_shaper.gd" id="9_shaper"]
 [ext_resource type="Script" path="res://scenes/world/round_keeper.gd" id="10_round"]
+[ext_resource type="Script" path="res://scenes/world/objective_board.gd" id="11_board"]
 
 [node name="GameSystems" type="Node" unique_id=976592037]
 
@@ -45,7 +46,13 @@ script = ExtResource("9_shaper")
 mass_manager = NodePath("../MassManager")
 stroke_boldness = 0.5
 
-[node name="RoundKeeper" type="Node" parent="." unique_id=1627384950 node_paths=PackedStringArray("mass_manager", "director")]
+[node name="RoundKeeper" type="Node" parent="." unique_id=1627384950 node_paths=PackedStringArray("mass_manager", "director", "board")]
 script = ExtResource("10_round")
 mass_manager = NodePath("../MassManager")
 director = NodePath("../ZurdDirector")
+board = NodePath("../ObjectiveBoard")
+
+[node name="ObjectiveBoard" type="Node" parent="." unique_id=1903746215 node_paths=PackedStringArray("mass_manager", "shaper")]
+script = ExtResource("11_board")
+mass_manager = NodePath("../MassManager")
+shaper = NodePath("../SculptureShaper")

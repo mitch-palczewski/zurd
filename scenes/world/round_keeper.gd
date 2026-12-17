@@ -28,6 +28,8 @@ const StatsScript := preload("res://scripts/sculpture/sculpture_stats.gd")
 @export var enabled: bool = true
 @export var mass_manager: MassManager
 @export var director: ZurdDirector
+## The forecast board, which keeps the round's points (plan 2026-12-17-objective-cards).
+@export var board: ObjectiveBoard
 ## Seconds left at which the HUD starts warning that the round is ending.
 @export var warning_time: float = 60.0
 @export var show_hud: bool = true
@@ -128,6 +130,11 @@ func get_round_text() -> String:
 ## targets, so the cloud size doesn't apply.
 func shows_cloud_size() -> bool:
 	return mass_manager == null or mass_manager.clouds_by_size
+
+
+## Points the objective cards paid this round (the [ObjectiveBoard] keeps them).
+func get_points() -> int:
+	return board.points if board else 0
 
 
 ## True in the round's last [member warning_time] seconds.

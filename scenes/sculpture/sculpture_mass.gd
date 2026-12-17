@@ -238,8 +238,8 @@ func get_inertia_estimate() -> float:
 
 
 ## Updates the physics mass, centre of mass, cloud progress and look after pieces were added,
-## removed or resized. Turns the mass into a cloud when it reaches the threshold (unless clouds by size
-## are off: [member MassManager.clouds_by_size]), or once its cloud target was hit
+## removed or resized. Turns the mass into a cloud when the manager says so ([method
+## MassManager.wants_cloud]: once it meets an objective card), or once its cloud target was hit
 ## ([member cloud_wanted]), but not while [member cloud_held].
 func refresh() -> void:
 	if pieces.is_empty():
@@ -249,7 +249,7 @@ func refresh() -> void:
 	mass = count * manager.object_mass
 	center_of_mass = _get_local_center()
 	_set_cloud_progress(1.0 if is_cloud else minf(float(count) / threshold, 1.0))
-	if not is_cloud and not cloud_held and (cloud_wanted or (manager.clouds_by_size and count >= threshold)):
+	if not is_cloud and not cloud_held and (cloud_wanted or manager.wants_cloud(self)):
 		_become_cloud()
 	_update_debug_label()
 
