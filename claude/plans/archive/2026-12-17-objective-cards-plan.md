@@ -31,7 +31,8 @@ The face is one small shader (`card_face.gdshader`: the gradient, the header bar
 corners and border), so the look is tuned in one place. The labels, icon and pictures sit on top.
 
 **Where and how big:** the three cards stand side by side on the left wing (easy outermost), square
-to the screen so the wide view doesn't skew them, just in front of the dashboard. Each reaches from
+to the screen so the wide view doesn't skew them, just in front of the dashboard. *Changed after
+playtesting:* they hang from the Cockpit, not its leaning Interior, so they stay level in turns. Each reaches from
 past the bottom of the view up to 21.8° below eye level, and they share the board from 33.5° to
 59.5° left of straight ahead equally on screen: about 150 × 270 px each on a 1600 × 900 view. The
 contents are laid out in card widths and fitted to the part on screen; room to spare goes to the
@@ -244,7 +245,7 @@ The rules, as the design doc sets them:
     object counted as its parts);
   - each kind's percentage;
   - the 80% share;
-  - the shrink at easy 5 (a 4 / 8 / 2 recipe becomes 2 / 1 / 1) and the growth at easy 100
+  - the shrink at easy 5 (a 4 / 8 / 2 recipe becomes 1 / 2 / 1) and the growth at easy 100
     (still 3 named, bigger counts);
   - group cards never Unsorted, and named after their group;
   - medium at least 2.
@@ -316,4 +317,5 @@ None open. Answered 2026-12-17 and built into the sections above: q50–q58, and
     next to it) for the cards' text. *Built (step 5):* first VCR OSD Mono, then, with the standard
     look, Barlow Condensed Bold (OFL, its `OFL.txt` beside it).
 
-Approved 2026-12-17 ("Go build"); each step is committed once the whole suite passes.
+Approved 2026-12-17 ("Go build"); each step is committed once the whole suite passes. Built
+2026-12-17, steps 1–7, and moved to `claude/plans/archive/`.

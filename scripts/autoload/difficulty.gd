@@ -6,12 +6,9 @@ extends Node
 ## - The Zurds' level: [constant PROGRESSION] (the default: it steps up from Peaceful to Hard as clouds
 ##   are made, see [Progression]), or a fixed Peaceful, Easy, Normal or Hard. Normal is the game as
 ##   built and changes nothing. Each level's numbers are a [DifficultyLevel] in data/difficulty/.
-## - The cloud size: 0 for Progression (the default: 5, 10, 15, 25, … as clouds are made), or a fixed
-##   number of parts from [constant CLOUD_SIZES].
+## - The cloud size, which the easy objective card asks for: 0 for Progression (the default: 5, 10,
+##   15, 25, … as clouds are made), or a fixed number of parts from [constant CLOUD_SIZES].
 ## - The round length, in minutes: one of [constant ROUND_MINUTES], 10 by default.
-## - The two kinds of sculpture target (plan 2026-12-06-cloud-targets), each on or off by itself, both
-##   off by default: shape targets (a hit steps the sculpture toward a shape) and cloud targets (a hit
-##   turns it into a cloud). The [SculptureShaper] reads them as a world starts.
 ## The [RoundKeeper] reads them as a world starts, so a running world keeps them. Without one (tests,
 ## unless they ask for a round) a world runs at Normal with its MassManager's own cloud size.
 

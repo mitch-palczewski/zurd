@@ -143,6 +143,7 @@ When an object is shot into the same kind of object, the two become one bigger o
 ### 4.11 Targets and shapes
 
 *Added 2026-12-03 (plan `claude/plans/2026-12-03-sculpture-shape-targets-plan.md`), a first look to judge in playtests.*
+*Changed 2026-12-17 (Objectives Design Doc §5.4, plan `claude/plans/archive/2026-12-17-objective-cards-plan.md`):* targets appear only while the forecast board's hard card is a ring card, on every sculpture of 2 objects or more (not 5 parts); the hits build the shape that card names, a sculpture keeps its hits from card to card, and the card is met (and the sculpture becomes a cloud) when they reach its count. There's no longer a *Sculpture targets* checkbox, and sculptures no longer become clouds by size. The bullets below are otherwise as built on 2026-12-03 to 12-05.
 Targets give the players something to aim at on a sculpture. Hitting them makes the sculpture arrange itself, step by step, into a simple distinct shape, so sculptures stop all looking like heaps. The shapes don't need to be read as letters.
 
 - **When a target appears:** whenever a sculpture holds *Target min parts* objects (5, counting every part of a combined object), it has a target: after each hit the next one comes, with no end *(playtest round 2, 2026-12-04)*. One target per sculpture for now. It goes away below 5 (the hits are kept) and comes back at 5, so a sculpture has to be big enough before it shapes itself.

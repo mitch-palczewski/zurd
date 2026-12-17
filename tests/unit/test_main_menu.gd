@@ -3,9 +3,9 @@ extends "res://tests/test_case.gd"
 ## The main menu: its controls label follows the live input map, scene entries that point at a
 ## missing scene are skipped, the Controllers section sets profiles, the Performance section sets the
 ## Graphics settings, the round's dropdowns above the world buttons (Zurds, cloud size, round length)
-## set the next round, the Sculpture targets and Cloud targets checkboxes under them turn each kind of
-## target on and off, the Lighting dropdown right above the world buttons picks the next world's
-## lighting, and a failed load gives the buttons back.
+## set the next round (the target checkboxes that were under them are gone: objective cards make the
+## clouds), the Lighting dropdown right above the world buttons picks the next world's lighting, and a
+## failed load gives the buttons back.
 
 const MENU_PATH := "res://scenes/ui/menus/main_menu.tscn"
 const NOT_A_SCENE := "res://assets/shaders/sculpture_mass.gdshader"

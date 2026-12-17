@@ -1,9 +1,10 @@
 # Objectives Design Doc
 
-Zurd game · Godot 4.7 (GDScript) · **Designed 2026-12-17, not built.** Started 2026-11-12 as a
-placeholder (§11 says where each of its questions is answered). Worked out in a review with
-Mitch, 2026-12-13 to 2026-12-17; every question from it is answered (§10). Next: a build plan
-in `claude/plans/`.
+Zurd game · Godot 4.7 (GDScript) · **Designed and built 2026-12-17** (plan
+`claude/plans/archive/2026-12-17-objective-cards-plan.md`; CLAUDE.md's *Objective cards* says how
+the code does it). Started 2026-11-12 as a placeholder (§11 says where each of its questions is
+answered). Worked out in a review with Mitch, 2026-12-13 to 2026-12-17; every question from it
+is answered (§10).
 
 ## 1. Purpose
 
@@ -30,14 +31,17 @@ and the card pays points.
 
 **Decided:**
 
-- **Three cards at a time:** one easy, one medium, one hard. Each looks like a retro (80s–90s,
-  vaporwave) weather-channel forecast card: a weather icon and name (FAIR, HAIL, FRONT,
+- **Three cards at a time:** one easy, one medium, one hard. Each looks like a standard TV
+  weather-forecast card (no real channel's branding; it was a vaporwave card until the first
+  screenshots, 2026-12-17): a weather icon and name (FAIR, HAIL, FRONT,
   THUNDERHEAD, GUST, or the group's name), the recipe, and at the bottom how close the closest
   sculpture is, as a percentage ("60%", like "60% chance of rain"). No tier text (2026-12-17).
   The build plan holds the details (`claude/plans/2026-12-17-objective-cards-plan.md`).
 - **Always on**, in every world, with or without a round. It isn't a menu choice.
 - **On the console's left wing** (the wing turned toward the camera, opposite the pedestal's
-  shelf), to the left of the three gauges (stamina, round, Threat).
+  shelf), to the left of the three gauges (stamina, round, Threat): side by side, square to the
+  screen, from past the bottom of the view up to a level top. They stay level when the cockpit
+  leans into a turn (2026-12-17, after the first try hid them in turns).
 - **The players choose by what they build.** There's no picking a card. Whatever card a
   sculpture meets first is the one that pays.
 - **A met card is replaced at once** by a new card of the same tier.
@@ -46,7 +50,7 @@ and the card pays points.
   what to do.
 - **Cards that name a model show a flat picture of it**, not a turning 3D copy.
 
-First look (placeholder, like the rest of the cockpit):
+First sketch (built bigger and taller, a placeholder like the rest of the cockpit):
 
 ```
  ┌── EASY ───────┐┌── MEDIUM ─────┐┌── HARD ───────┐
@@ -123,7 +127,7 @@ model.
 
 - **Early, a recipe shrinks:** every count is cut by the same share, at least 1 each. "A lion
   of 4, a tree of 8, a cube of 2" (14 items) at the first cloud (80% of 5 is 4) becomes a lion
-  of 2, a tree of 1, a cube of 1.
+  of 1, a tree of 2, a cube of 1.
 - **Late, a recipe grows by asking for bigger objects**, not more of them: at most 3 named
   objects, their counts scaled up to 80% of the easy count (at easy 100: a lion of 23, a tree
   of 46, a cube of 11), so a card stays easy to read.
@@ -164,26 +168,26 @@ points instead of clouds. The round gauge and the fashion show show points next 
 
 - **The Zurds ramp per cloud, as now, and cards don't affect them.** Progression steps them up
   with every cloud, whichever card made it. Card counts follow Progression's cloud size.
-- **Forming the cloud:** a met card uses the path cloud targets use today
+- **Forming the cloud:** a met card uses the path cloud targets used
   (`SculptureMass.cloud_wanted`). A shape step that's still gliding finishes first.
 - **The cloud chase and the calm after a cloud** are unchanged.
 - **Zurd bites and detaching undo progress.** A bite takes one item, the last added first, so a
   grown lion shrinks back a step. A sculpture left unchanged for 30 s lets go of its newest
   object every 20 s.
-- **The round gauge** shows the next cloud size today. The easy card shows the same number,
-  so the gauge may drop it.
+- **The round gauge** showed the next cloud size. The easy card shows the same number, so the
+  gauge dropped it: it shows the clock, clouds and points.
 - **The fashion show:** each cloud's card says which card or cards it met and the points.
 
 ## 9. Not Decided Yet, and Later
 
-- The board's final look; sounds and the celebration when a card is met (today a new cloud
+- The board's final look (built as a placeholder); sounds and the celebration when a card is met (today a new cloud
   already gets the white burst and the world pulse).
 - **Later, not in scope:** a met card could unlock an ability for a while (Mitch, 2026-12-17).
 
 ## 10. Open Questions
 
 None. Every question from the 2026-12-13 to 2026-12-17 review (q1–q49) is answered and built
-into the sections above. The build plan may raise new ones.
+into the sections above; the build plan's (q50–q61) too.
 
 ## 11. The Placeholder's Questions (2026-11-12)
 
