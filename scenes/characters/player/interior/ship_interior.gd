@@ -15,8 +15,8 @@ extends Node3D
 ##   clock, clouds made and the objective cards' points) and the Threat Level (right, five pips; the
 ##   Zurds' level shows in it).
 ## - The forecast board on the left wing: the [ObjectiveBoard]'s three cards (easy, medium, hard, left
-##   to right), each a [ForecastCard] standing on the wing and facing the camera, with its percentage.
-##   Without a board (a scene without GameSystems) they stay blank.
+##   to right), each a [ForecastCard] square to the screen in front of the wing, from the bottom of the
+##   view up, with its percentage. Without a board (a scene without GameSystems) they stay blank.
 
 ## The render layer everything in the cockpit is on (Project Settings: Cockpit; Lighting Design
 ## Doc §8): in the game, every visual under the cockpit's Interior (this, the object pedestal and
@@ -54,16 +54,24 @@ const PlaceholderShader := preload("res://assets/shaders/checkerboard.gdshader")
 ## The ship's launch stamina, shown on the left gauge.
 @export var stamina: LaunchStamina
 @export_group("Forecast board")
-## Each card's width (it's 1.4 times as tall).
-@export var card_width: float = 0.15
-## Where each card stands on the left wing, as its angle from straight ahead in degrees (negative to
-## the left): easy, medium, hard. Near the edge of the view a card shows lower on screen, so the
-## outer one stays within about 53° to show whole on a 16:9 monitor.
-@export var card_angles: Vector3 = Vector3(-53.0, -45.5, -38.0)
-## How far back from the left wing's front edge the cards stand: further back shows them higher.
-@export var card_setback: float = 0.14
-## The height of the riser the cards stand on, above the wing.
-@export var card_lift: float = 0.04
+## The board's inner and outer edges, as angles to the left of straight ahead, in degrees. The three
+## cards share it (easy outermost), each as wide on screen. Within about 60° the outer card shows
+## whole on a 16:9 monitor.
+@export var board_inner_angle: float = 33.5
+@export var board_outer_angle: float = 59.5
+## The gap between cards, as a share of the board's width.
+@export var card_gap: float = 0.015
+## How far below eye level the cards' tops are, in degrees: level on screen, so each card has the same
+## room.
+@export var card_top_angle: float = 21.8
+## How far below eye level the cards reach, in degrees: past the bottom of the view, so they stand on
+## its floor even as the cockpit leans.
+@export var card_bottom_angle: float = 49.0
+## How far below eye level the cards' contents may reach, in degrees: just above the bottom of the
+## ship camera's view (45° below, half its 90° vertical field of view).
+@export var view_bottom_angle: float = 44.0
+## How close each card stands, as a share of the distance to the dashboard behind it.
+@export var card_depth_share: float = 0.92
 @export_group("")
 
 ## The rail along the dashboard's front edges. The ship's [LaunchStamina] pulses it red while
@@ -312,33 +320,41 @@ func _build_threat_gauge(gauge: Node3D) -> void:
 		threat_pips.append(pip)
 
 
-## The forecast board's three cards, standing on a riser [member card_lift] high on the left wing's
-## top, [member card_setback] back from its front edge, at [member card_angles], each tilted to face
-## the camera with its bottom edge on the riser. A met card drops into the riser.
+## The forecast board's three cards on the left wing, square to the screen (so the wide view doesn't
+## skew them) and just in front of the dashboard: each from [member card_top_angle] below eye level
+## down past the bottom of the view ([member card_bottom_angle]), sharing the board's width on screen
+## ([member board_inner_angle] to [member board_outer_angle]). A met card drops out of view.
 func _build_forecast() -> void:
 	var forecast := Node3D.new()
 	forecast.name = "Forecast"
 	_built.add_child(forecast)
-	var wing_top := dash_height - wing_drop
-	var frame := _panel_frame(-wing_angle, wing_top + card_lift)
-	var card_scale := card_width / ForecastCard.SIZE.x
-	var height := ForecastCard.SIZE.y * card_scale
-	var alongs: Array[float] = []
+	var inner := tan(deg_to_rad(board_inner_angle))
+	var outer := tan(deg_to_rad(board_outer_angle))
+	var gap := (outer - inner) * card_gap
+	var width := (outer - inner - gap * 2.0) / 3.0
+	var top := tan(deg_to_rad(card_top_angle))
+	var bottom := tan(deg_to_rad(card_bottom_angle))
+	var contents_bottom := minf(tan(deg_to_rad(view_bottom_angle)), bottom)
 	for tier in 3:
-		alongs.append(dash_radius * tan(deg_to_rad(card_angles[tier] + wing_angle)))
-	var reach := card_width * 0.6
-	var riser_from: float = alongs.min() - reach
-	var riser_to: float = alongs.max() + reach
-	var riser := _add_box(forecast, "Riser", Vector3(riser_to - riser_from, card_lift + 0.02, reach * 2.0), Vector3.ZERO, _material(&"placeholder"))
-	riser.transform = frame * Transform3D(Basis.IDENTITY, Vector3((riser_from + riser_to) * 0.5, -(card_lift + 0.02) * 0.5, -card_setback))
-	for tier in 3:
-		var foot := frame * Vector3(alongs[tier], 0.0, -card_setback)
-		var facing := Basis.looking_at(foot + Vector3(0.0, height * 0.5, 0.0), Vector3.UP)
-		var card := ForecastCard.new()
+		# Slopes: how far left of straight ahead, per metre ahead.
+		var far := outer - tier * (width + gap)
+		var near := far - width
+		var depth := minf(_dashboard_depth(far), dash_radius) * card_depth_share
+		var card := ForecastCard.new(Vector2(width, bottom - top) * depth, (contents_bottom - top) * depth)
 		card.name = "Card%d" % tier
-		card.transform = Transform3D(facing.scaled_local(Vector3.ONE * card_scale), foot + facing.y * height * 0.5)
+		card.position = Vector3(-(far + near) * 0.5, -(top + bottom) * 0.5, -1.0) * depth
 		forecast.add_child(card)
 		forecast_cards.append(card)
+
+
+## How far ahead of the camera the left wing's front face is where it's seen at [param slope] to the
+## left (metres left per metre ahead).
+func _dashboard_depth(slope: float) -> float:
+	var frame := _panel_frame(-wing_angle, 0.0)
+	var origin := Vector2(frame.origin.x, -frame.origin.z)
+	var along := Vector2(frame.basis.x.x, -frame.basis.x.z)
+	var s := -(origin.x + slope * origin.y) / (along.x + slope * along.y)
+	return origin.y + along.y * s
 
 
 ## "TEMP" stamped along the boxes' fronts, to mark them as placeholder art: at each angle, on the

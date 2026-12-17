@@ -5,8 +5,9 @@ extends "res://tests/test_case.gd"
 ## launch stamina meter (all red while locked out), the round gauge the round (or "free flight"
 ## without one), and the Threat pips the Threat Level. The forecast board (plan
 ## 2026-12-17-objective-cards): the objective board's three cards on the left wing, easy to hard from
-## left to right, each showing its name, recipe, pictures and percentage, blank without a card, and a
-## met card dropping away for the new one. The world has no terrain; the ship hovers at 100 m.
+## left to right, equally wide on screen and reaching down past the bottom of the view, each showing
+## its name, recipe, pictures and percentage, blank without a card, and a met card dropping away for
+## the new one. The world has no terrain; the ship hovers at 100 m.
 
 const ShipInteriorScript := preload("res://scenes/characters/player/interior/ship_interior.gd")
 const LION := "res://scenes/objects/rigid/Leone_01_rigid.tscn"
@@ -113,6 +114,15 @@ func test_the_forecast_board_shows_the_three_cards_on_the_left_wing() -> void:
 		angles.append(rad_to_deg(atan2(seen.x, -seen.z)))
 	check(angles.all(func(angle: float) -> bool: return angle < -35.0), "all on the left wing, past the centre box (%s)" % [angles])
 	check(angles[0] < angles[1] and angles[1] < angles[2], "easy, medium, hard from left to right")
+	var widths: Array[float] = []
+	var view_bottom := tan(deg_to_rad(45.0))
+	var below := true
+	for card in cards:
+		var seen := interior.to_local(card.global_position)
+		widths.append(card.card_size.x / -seen.z)
+		below = below and (seen.y - card.card_size.y * 0.5) / -seen.z < -view_bottom
+	check(absf(widths[0] - widths[1]) < 0.001 and absf(widths[1] - widths[2]) < 0.001, "equally wide on screen (%s)" % [widths])
+	check(below, "each reaching down past the bottom of the view")
 
 	var board := world.find_child("ObjectiveBoard", true, false) as ObjectiveBoard
 	var named := ObjectiveDeck.make_named(PackedStringArray([LION, TREE, SLAB]), PackedInt32Array([4, 8, 2]), 20)
@@ -120,10 +130,10 @@ func test_the_forecast_board_shows_the_three_cards_on_the_left_wing() -> void:
 	await wait_frames(2)
 	check_equal([cards[0].title_label.text, cards[1].title_label.text, cards[2].title_label.text], ["FAIR", "HAIL", "FRONT"], "each card shows its name")
 	check_equal(cards[0].get_recipe_texts(), PackedStringArray(["15", "ITEMS"]), "the easy card its count of items")
-	check(cards[1].get_picture_models() == PackedStringArray([LION]) and cards[1].get_recipe_texts() == PackedStringArray(["x12"]), "the medium card its model's picture and count")
+	check(cards[1].get_picture_models() == PackedStringArray([LION]) and cards[1].get_recipe_texts() == PackedStringArray(["×12"]), "the medium card its model's picture and count")
 	var counts := PackedStringArray()
 	for wanted in named.counts:
-		counts.append("x%d" % wanted)
+		counts.append("×%d" % wanted)
 	check(cards[2].get_picture_models() == named.models and cards[2].get_recipe_texts() == counts, "the named card each model's picture and count (%s)" % [cards[2].get_recipe_texts()])
 	check(cards.all(func(card: ForecastCard) -> bool: return card.percent_label.text == "0%" and card.caption_label.text == "CHANCE OF CLOUD"), "and each its percentage: 0% with no sculpture")
 

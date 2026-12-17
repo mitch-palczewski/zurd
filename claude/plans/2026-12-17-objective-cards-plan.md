@@ -13,27 +13,29 @@ up. Cloud targets and both target checkboxes go.
 
 ## The cards' design
 
-### The look: a retro weather-channel card
+### The look: a standard TV weather-forecast card
 
-Each card looks like an 80s–90s cable weather forecast card, as vaporwave remembers it, with no
-real channel's logo or branding:
+*Changed 2026-12-17 after the first screenshots:* the vaporwave look (indigo to magenta,
+scanlines, a neon grid, a pixel font) is gone, and the cards are much bigger. Each card looks like
+a plain TV weather-forecast card, with no real channel's logo or branding:
 
-- **Background:** a vertical gradient, deep indigo at the top to hot magenta at the bottom, with
-  faint horizontal scanlines. A neon perspective grid (magenta lines running to a vanishing point)
-  fills the bottom third, behind the percentage.
-- **Frame:** a thin neon cyan outline with a soft glow.
-- **Header bar:** a teal bar across the top holding the weather icon and the card's name, in
-  bold italic pale-yellow capitals with a dark drop shadow.
-- **Text:** chunky sans-serif capitals throughout, in a retro display font (q61), pale yellow or
-  white, each with a drop shadow (a second, dark copy of the label just behind it).
-- **The percentage:** large yellow numerals at the bottom over the grid, like "50% chance of
-  rain".
+- **Background:** a blue gradient (lighter at the top) with a soft highlight in the upper body,
+  rounded corners and a thin white border.
+- **Header bar:** navy, holding the card's name in white and its points as yellow dots.
+- **The icon:** a big weather icon under the header, one per tier (below).
+- **Text:** Barlow Condensed Bold (OFL, `assets/ui/fonts/barlow_condensed/`), white or pale blue,
+  each label with a soft dark drop shadow. Condensed type fits the narrow cards.
+- **The percentage:** big white numerals on a darker band at the bottom, over `CHANCE OF CLOUD`.
 
-The face is one small shader (`card_face.gdshader`: the gradient, scanlines, grid and outline),
-so the look is tuned in one place. The labels and pictures sit on top. The card stands on the
-left wing, facing the camera like the three gauges, about 0.2 m wide and 0.28 m tall at the
-dashboard's 1 m. It's lit only by the cockpit light (render layer 19), and the face is unshaded,
-so it glows like a screen.
+The face is one small shader (`card_face.gdshader`: the gradient, the header bar, the band, the
+corners and border), so the look is tuned in one place. The labels, icon and pictures sit on top.
+
+**Where and how big:** the three cards stand side by side on the left wing (easy outermost), square
+to the screen so the wide view doesn't skew them, just in front of the dashboard. Each reaches from
+past the bottom of the view up to 21.8° below eye level, and they share the board from 33.5° to
+59.5° left of straight ahead equally on screen: about 150 × 270 px each on a 1600 × 900 view. The
+contents are laid out in card widths and fitted to the part on screen; room to spare goes to the
+icon and the gaps. Unshaded and on the cockpit layer (19), they read like screens.
 
 ### What a card shows
 
@@ -41,26 +43,26 @@ No tier text (no EASY / MEDIUM / HARD): the icon and the card's place on the win
 apart.
 
 ```
- ╔════════════════════╗
- ║ ☀  FAIR          ● ║   header bar: icon, name, points (● ●● ●●●, q59)
- ╟────────────────────╢
- ║                    ║   indigo
- ║        15          ║   the recipe: what to build
- ║       ITEMS        ║
- ║                    ║
- ║ ╲  ╲  │  ╱  ╱      ║   magenta, neon grid
- ║       60%          ║   the percentage
- ║  CHANCE OF CLOUD   ║   (q60)
- ╚════════════════════╝
+ ╭────────────────╮
+ │ FAIR         ● │   header bar: name, points (● ●● ●●●, q59)
+ ├────────────────┤
+ │       ☀        │   the big weather icon
+ │                │
+ │       15       │   the recipe: what to build
+ │      ITEMS     │
+ ├────────────────┤
+ │      60%       │   the percentage, on a darker band
+ │ CHANCE OF CLOUD│   (q60)
+ ╰────────────────╯   (its bottom runs past the bottom of the view)
 ```
 
-**The header bar:**
+**The icon** (flat shapes):
 
-| Tier | Icon (flat shapes, vaporwave colours) |
+| Tier | Icon |
 |---|---|
-| Easy | a striped sunset sun: a yellow-to-pink disc cut by horizontal gaps |
-| Medium | the striped sun half behind a white cloud |
-| Hard | a dark cloud with a yellow lightning bolt |
+| Easy | a sun: a yellow-to-orange disc with eight short rays |
+| Medium | a small sun behind a white cloud |
+| Hard | a grey storm cloud with a yellow lightning bolt |
 
 **The name**, a weather word for each kind, or the group's name on group cards:
 
@@ -89,13 +91,13 @@ moment its cloud forms.
 
 **Pictures** are flat: each model is rendered once, at run time, into a small offscreen picture
 (128 px, transparent background, three-quarter view, the way the contact sheets were made on
-2026-12-17), and kept for the rest of the game. A model added to the catalog needs no picture
+2026-12-17, cropped to the model), and kept for the rest of the game. A model added to the catalog needs no picture
 made by hand. Model names never show to players: cards show pictures, and group cards show the
 group's name.
 
 **When a card is met:** the card flashes white and the cloud forms (with today's white burst and
-world pulse). Then the card drops into the wing and the new card rises in its place (about
-0.6 s). If one sculpture meets two cards, both flash.
+world pulse). Then the card drops out of view and the new card rises in its place (about 0.6 s).
+If one sculpture meets two cards, both flash.
 
 ## How it works
 
@@ -311,8 +313,7 @@ None open. Answered 2026-12-17 and built into the sections above: q50–q58, and
 59. The points dots (● ●● ●●●) stay in the header bar.
 60. The caption `CHANCE OF CLOUD` stays under the percentage.
 61. A new font: a free retro display font (OFL-licensed, in `assets/ui/fonts/` with its licence
-    next to it) for the cards' text. *Built (step 5):* VCR OSD Mono by Riciery Leal, for the
-    `assets/ui/fonts/vcr_osd_mono/` folder already waiting for it. It isn't OFL: DaFont lists it as
-    "100% Free", noted in its `LICENSE.txt`.
+    next to it) for the cards' text. *Built (step 5):* first VCR OSD Mono, then, with the standard
+    look, Barlow Condensed Bold (OFL, its `OFL.txt` beside it).
 
 Approved 2026-12-17 ("Go build"); each step is committed once the whole suite passes.

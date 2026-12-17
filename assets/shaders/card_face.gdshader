@@ -1,86 +1,61 @@
 shader_type spatial;
 // The face of an objective card on the cockpit's forecast board (plan
-// claude/plans/2026-12-17-objective-cards-plan.md): a retro weather-channel card as vaporwave remembers
-// it. A vertical gradient (deep indigo to hot magenta) with faint scanlines, a teal header bar with a
-// cyan line under it, a neon perspective grid running to the horizon over the bottom of the card, and a
-// thin cyan outline with a soft glow. Unshaded, so it glows like a screen. The card's icon, words and
-// pictures sit on top (ForecastCard). Drawn on a QuadMesh the size of [card_size]: UV (0, 0) is the
-// top left.
+// claude/plans/2026-12-17-objective-cards-plan.md): a plain TV weather-forecast panel. A blue gradient
+// with a soft highlight near the top, a navy header bar with a light line under it, a darker band at
+// the bottom behind the percentage, rounded corners and a thin white border. Unshaded, so it reads like
+// a screen. The card's icon, words and pictures sit on top (ForecastCard). Drawn on a QuadMesh the size
+// of [card_size]: UV (0, 0) is the top left; lengths are in metres.
 render_mode unshaded, cull_back, shadows_disabled, fog_disabled;
 
-// The card's size in metres (the quad's), so widths below can be given in metres.
-uniform vec2 card_size = vec2(0.2, 0.28);
+uniform vec2 card_size = vec2(0.2, 0.3);
 
-uniform vec4 top_color : source_color = vec4(0.12, 0.04, 0.36, 1.0);
-uniform vec4 bottom_color : source_color = vec4(0.86, 0.1, 0.56, 1.0);
-// Where the gradient starts and ends, from the top (0) to the bottom (1).
-uniform vec2 gradient_span = vec2(0.15, 1.0);
+uniform vec4 top_color : source_color = vec4(0.2, 0.5, 0.88, 1.0);
+uniform vec4 bottom_color : source_color = vec4(0.06, 0.24, 0.58, 1.0);
+// A soft lighter glow in the upper body, as on a broadcast graphic.
+uniform vec4 highlight_color : source_color = vec4(0.45, 0.72, 1.0, 1.0);
+uniform float highlight_strength = 0.35;
 
-// Scanlines across the card, and how much each darkens it.
-uniform float scanline_count = 70.0;
-uniform float scanline_strength = 0.14;
+// The header bar: its height, its colours top to bottom, and the line under it.
+uniform float header_height = 0.04;
+uniform vec4 header_top : source_color = vec4(0.07, 0.2, 0.46, 1.0);
+uniform vec4 header_bottom : source_color = vec4(0.02, 0.1, 0.3, 1.0);
+uniform vec4 line_color : source_color = vec4(0.62, 0.84, 1.0, 1.0);
+uniform float line_width = 0.0015;
 
-// The header bar: its height in metres, its colour, and the cyan line under it.
-uniform float header_height = 0.044;
-uniform vec4 header_color : source_color = vec4(0.0, 0.52, 0.56, 1.0);
-uniform vec4 header_shade : source_color = vec4(0.0, 0.32, 0.4, 1.0);
-uniform float header_line = 0.0025;
+// The band behind the percentage, from [band_top] (measured from the card's top) to the bottom.
+uniform float band_top = 0.2;
+uniform vec4 band_color : source_color = vec4(0.02, 0.1, 0.3, 1.0);
+uniform float band_strength = 0.55;
 
-// The neon grid: where its horizon is (0 top, 1 bottom), its colour, the lines running to the
-// vanishing point (how many cross the card's bottom edge) and the lines across, their width in pixels, and how fast it scrolls toward the
-// viewer (named drift so the Lighting Shots tool freezes it).
-uniform float grid_top = 0.64;
-uniform vec4 grid_color : source_color = vec4(1.0, 0.35, 0.9, 1.0);
-uniform float grid_strength = 0.85;
-uniform float grid_lines_across = 8.0;
-uniform float grid_depth_lines = 1.6;
-uniform float grid_line_pixels = 1.3;
-uniform float drift = 0.35;
-// The glow along the horizon.
-uniform vec4 horizon_color : source_color = vec4(1.0, 0.75, 0.95, 1.0);
-uniform float horizon_glow = 0.6;
-
-// The outline: its colour, its width and its glow's reach inward, in metres.
-uniform vec4 outline_color : source_color = vec4(0.25, 0.95, 1.0, 1.0);
-uniform float outline_width = 0.0028;
-uniform float glow_width = 0.01;
-uniform float glow_strength = 0.45;
-
-
-// 1 on a line every unit of [coord], [pixels] wide on screen, smoothed over one pixel.
-float grid_line(float coord, float pixels) {
-	float d = abs(fract(coord - 0.5) - 0.5);
-	float w = max(fwidth(coord), 1e-5);
-	return 1.0 - smoothstep(w * pixels * 0.5, w * (pixels * 0.5 + 1.0), d);
-}
+// The rounded corners and the border.
+uniform float corner_radius = 0.008;
+uniform vec4 border_color : source_color = vec4(0.92, 0.96, 1.0, 1.0);
+uniform float border_width = 0.0016;
 
 
 void fragment() {
-	vec2 uv = UV;
-	vec2 metres = uv * card_size;
-	vec3 color = mix(top_color.rgb, bottom_color.rgb, smoothstep(gradient_span.x, gradient_span.y, uv.y));
-	color *= 1.0 - scanline_strength * (0.5 + 0.5 * sin(uv.y * scanline_count * TAU));
-
-	if (uv.y > grid_top) {
-		// 0 at the horizon, 1 at the card's bottom; the ground's depth is 1 / g.
-		float g = (uv.y - grid_top) / (1.0 - grid_top);
-		float depth = 1.0 / max(g, 0.03);
-		float across = grid_line((uv.x - 0.5) * depth * grid_lines_across, grid_line_pixels);
-		float along = grid_line(depth * grid_depth_lines + TIME * drift, grid_line_pixels);
-		float lines = max(across, along) * smoothstep(0.0, 0.3, g);
-		color = mix(color, grid_color.rgb, lines * grid_strength);
-		color += horizon_color.rgb * horizon_glow * exp(-g * 14.0);
+	vec2 metres = UV * card_size;
+	// Distance inside the rounded rectangle (negative outside).
+	vec2 from_middle = abs(metres - card_size * 0.5) - (card_size * 0.5 - vec2(corner_radius));
+	float inside = corner_radius - (length(max(from_middle, 0.0)) + min(max(from_middle.x, from_middle.y), 0.0));
+	if (inside < 0.0) {
+		discard;
 	}
 
+	vec3 color = mix(top_color.rgb, bottom_color.rgb, smoothstep(0.0, 1.0, UV.y));
+	vec2 glow = (metres - vec2(card_size.x * 0.5, header_height + card_size.x * 0.35)) / card_size.x;
+	color = mix(color, highlight_color.rgb, highlight_strength * exp(-dot(glow, glow) * 4.0));
+
+	if (metres.y > band_top) {
+		color = mix(color, band_color.rgb, band_strength);
+		color = mix(color, line_color.rgb, (1.0 - smoothstep(0.0, line_width, metres.y - band_top)) * 0.6);
+	}
 	if (metres.y < header_height) {
-		color = mix(header_color.rgb, header_shade.rgb, metres.y / header_height);
-		color *= 1.0 - scanline_strength * 0.5 * (0.5 + 0.5 * sin(uv.y * scanline_count * TAU));
-	} else if (metres.y < header_height + header_line) {
-		color = outline_color.rgb;
+		color = mix(header_top.rgb, header_bottom.rgb, metres.y / header_height);
+	} else if (metres.y < header_height + line_width) {
+		color = line_color.rgb;
 	}
 
-	float edge = min(min(metres.x, card_size.x - metres.x), min(metres.y, card_size.y - metres.y));
-	color = mix(color, outline_color.rgb, glow_strength * exp(-edge / glow_width));
-	color = mix(color, outline_color.rgb, 1.0 - smoothstep(outline_width * 0.8, outline_width, edge));
+	color = mix(color, border_color.rgb, 1.0 - smoothstep(border_width * 0.7, border_width, inside));
 	ALBEDO = color;
 }
