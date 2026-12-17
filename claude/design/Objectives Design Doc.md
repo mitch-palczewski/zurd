@@ -30,9 +30,12 @@ and the card pays points.
 
 **Decided:**
 
-- **Three cards at a time:** one easy, one medium, one hard. Each looks like a day in a weather
-  forecast: an icon, a name, the recipe, and progress toward it.
-- **Always on** while a round runs. It isn't a menu choice.
+- **Three cards at a time:** one easy, one medium, one hard. Each looks like a retro (80s–90s,
+  vaporwave) weather-channel forecast card: a weather icon and name (FAIR, HAIL, FRONT,
+  THUNDERHEAD, GUST, or the group's name), the recipe, and at the bottom how close the closest
+  sculpture is, as a percentage ("60%", like "60% chance of rain"). No tier text (2026-12-17).
+  The build plan holds the details (`claude/plans/2026-12-17-objective-cards-plan.md`).
+- **Always on**, in every world, with or without a round. It isn't a menu choice.
 - **On the console's left wing** (the wing turned toward the camera, opposite the pedestal's
   shelf), to the left of the three gauges (stamina, round, Threat).
 - **The players choose by what they build.** There's no picking a card. Whatever card a
@@ -109,7 +112,7 @@ model.
   2." Each named object is one exact model, combined to at least that many items (a lion grown
   from 4 launched lions). The sculpture may hold other objects as well.
 - **One big object among many small ones:** "one object of 8 items, plus 6 single objects."
-  The small objects must not be combined.
+  Any models, big and small; the small objects must not be combined.
 - **A group:** "a forest", a sculpture made only of one catalog group's objects. Every group
   but Unsorted can be asked for. The groups (sorted 2026-12-17, the 15 Unsorted models by
   Claude from rendered pictures, at Mitch's request): Architecture 15 models, Figures 13,
@@ -132,12 +135,14 @@ model.
 - "3 ring hits on an L." The card names the shape. On the 3rd hit (N = 3 to start) the
   sculpture becomes a cloud. A shape is never exactly reached (each hit moves the objects 40%
   of the remaining way), so hits are what count.
-- **Rings appear only while a ring card is up**, on **every** sculpture, whatever its size
-  (the 5-part minimum goes, so a ring card works from the first cloud). The *Sculpture
-  targets* checkbox goes.
+- **Rings appear only while a ring card is up**, on **every** sculpture of 2 objects or more
+  stuck together (the 5-part minimum goes, so a ring card works from the first cloud; a lone
+  loose object, even a combined one, gets no ring). The *Sculpture targets* checkbox goes.
 - **Each hit glides the sculpture toward the shape the card names now.** Nothing moves when a
   card changes; a sculpture shaped under an earlier ring card turns toward the new shape on its
   next hit.
+- **Hits are kept:** a sculpture's hits so far count toward any ring card, so one with 2 hits
+  needs 1 more under the next ring card.
 - **Misses still hide the rings**, with today's rules for the first build. Since rings now come
   only with a ring card, the rules may be made more forgiving in playtests.
 
