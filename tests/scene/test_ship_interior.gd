@@ -79,7 +79,7 @@ func test_the_round_gauge_shows_the_round() -> void:
 	await wait_frames(2)
 	var keeper := world.find_child("RoundKeeper", true, false)
 	check_equal(interior.clock_label.text, keeper.call(&"get_clock_text"), "a round shows its clock")
-	check_equal(interior.round_label.text, "clouds 0  ·  next 5", "and its clouds and next size")
+	check_equal(interior.round_label.text, "clouds 0  ·  0 pts", "and its clouds and points (the easy card shows the next size)")
 	check(not interior.round_label.text.contains("Zurds"), "but not the Zurds' level (the Threat gauge shows it)")
 	var title := interior.find_child("StaminaGauge", true, false).find_child("Title", true, false) as Label3D
 	check_equal(title.text, "STAMINA", "the stamina gauge is titled STAMINA")

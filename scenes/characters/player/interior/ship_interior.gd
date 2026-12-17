@@ -12,8 +12,8 @@ extends Node3D
 ##   lower box at the right wing's inner end is the shelf for the object pedestal. A rail runs along
 ##   each box's front edge ([member rail], the ship's lockout glow).
 ## - Three gauge faces standing on the centre box: launch stamina (left), the round (middle: the
-##   clock, clouds made and the next cloud's size) and the Threat Level (right, five pips; the Zurds'
-##   level shows in it).
+##   clock, clouds made and the objective cards' points) and the Threat Level (right, five pips; the
+##   Zurds' level shows in it).
 
 ## The render layer everything in the cockpit is on (Project Settings: Cockpit; Lighting Design
 ## Doc §8): in the game, every visual under the cockpit's Interior (this, the object pedestal and
@@ -147,10 +147,7 @@ func _update_round() -> void:
 		round_label.text = "free flight"
 		return
 	clock_label.text = _keeper.call(&"get_clock_text")
-	if _keeper.call(&"shows_cloud_size"):
-		round_label.text = "clouds %d  ·  next %d" % [_keeper.get(&"clouds_made"), _keeper.get(&"cloud_size")]
-	else:
-		round_label.text = "clouds %d" % _keeper.get(&"clouds_made")
+	round_label.text = "clouds %d  ·  %d pts" % [_keeper.get(&"clouds_made"), _keeper.call(&"get_points")]
 	var ending: bool = _keeper.call(&"is_ending")
 	clock_label.modulate = LIT.lerp(WARNING, 0.5 + 0.5 * sin(_time * TAU * 1.5)) if ending else LIT
 

@@ -4,7 +4,10 @@ extends "res://tests/test_case.gd"
 ## cloud only by meeting a card, and the card pays; a loose combined object counts as a sculpture and
 ## is wrapped into one; a sculpture meeting two cards pays both; a met card is replaced by one of its
 ## tier; a new card already met makes its cloud; the cards grow with the easy count; the board runs
-## without a round; tests not about cards see only the easy card. The world has no terrain or Zurds.
+## without a round; tests not about cards see only the easy card; the round counts the points and its
+## gauge shows them. Ring cards: rings only while one is up, on every sculpture; each hit builds the
+## card's shape; the 3rd hit makes the cloud once its glide ends; hits kept from card to card. The world
+## has no terrain or Zurds.
 
 const AREA := Vector3(0.0, 100.0, 300.0)
 const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
@@ -12,6 +15,8 @@ const OTHER := "res://scenes/objects/rigid/GEO_Stock_06_rigid.tscn"
 const THIRD := "res://scenes/objects/rigid/GEO_Stock_05_rigid.tscn"
 const LION := "res://scenes/objects/rigid/Leone_01_rigid.tscn"
 const TREE := "res://scenes/objects/rigid/Tree_Stock_01_rigid.tscn"
+const SHAPE_L := preload("res://data/sculpture_shapes/l.tres")
+const SHAPE_T := preload("res://data/sculpture_shapes/t.tres")
 
 var world: Node3D
 var manager: MassManager
@@ -126,6 +131,71 @@ func test_the_round_counts_the_points() -> void:
 	var mass := await _make_sculpture([SLAB, OTHER, THIRD])
 	check(mass.is_cloud, "set-up: a cloud of 3")
 	check_equal(keeper.call(&"get_points"), 1, "the round counts the points")
+	await wait_frames(2)
+	var interiors := world.find_children("*", "", true, false).filter(func(node: Node) -> bool: return node is ShipInterior)
+	if check(not interiors.is_empty(), "set-up: the cockpit"):
+		check_equal((interiors[0] as ShipInterior).round_label.text, "clouds 1  ·  1 pts", "the round gauge shows the clouds and points")
+
+
+func test_rings_come_only_with_a_ring_card() -> void:
+	await _setup()
+	var shaper := _get_shaper()
+	board.set_cards([ObjectiveDeck.make_count(40), null, null])
+	var mass := await _make_sculpture([SLAB, OTHER])
+	await wait_seconds(0.3)
+	check(shaper.get_target(mass) == null, "no ring without a ring card")
+	board.set_cards([ObjectiveDeck.make_count(40), null, ObjectiveDeck.make_rings(SHAPE_L, 3)])
+	check(await wait_until(func() -> bool: return shaper.get_target(mass) != null, 3.0), "a ring card brings a ring, on a sculpture of just 2 objects")
+	board.set_cards([ObjectiveDeck.make_count(40), null, ObjectiveDeck.make_group(&"Animals", 30)])
+	await wait_physics(2)
+	check(shaper.get_target(mass) == null, "and the ring goes when the hard card isn't a ring card")
+
+
+func test_the_third_ring_hit_makes_the_cloud_in_the_cards_shape() -> void:
+	await _setup()
+	var shaper := _get_shaper()
+	board.set_cards([ObjectiveDeck.make_count(40), null, ObjectiveDeck.make_rings(SHAPE_L, 3)])
+	var mass := await _make_sculpture([SLAB, OTHER, THIRD])
+	for hit in 2:
+		await _hit_ring(shaper, mass)
+	check(mass.shape == SHAPE_L, "each hit steps toward the ring card's shape")
+	check(not mass.is_cloud and mass.shape_hits == 2, "2 hits don't meet a card of 3")
+	await wait_seconds(0.4)
+	check_equal(board.get_percent(ObjectiveCard.Tier.HARD), 66, "the card reads 66%")
+	await _hit_ring(shaper, mass)
+	check(not mass.is_cloud and shaper.is_gliding(mass), "the 3rd hit's step glides first")
+	check(await wait_until(func() -> bool: return mass.is_cloud, 3.0), "then the cloud forms")
+	check_equal(board.points, 3, "and the ring card pays 3")
+
+
+func test_hits_are_kept_when_the_ring_card_changes() -> void:
+	await _setup()
+	var shaper := _get_shaper()
+	board.set_cards([ObjectiveDeck.make_count(40), null, ObjectiveDeck.make_rings(SHAPE_L, 3)])
+	var mass := await _make_sculpture([SLAB, OTHER, THIRD])
+	for hit in 2:
+		await _hit_ring(shaper, mass)
+	await wait_until(func() -> bool: return not shaper.is_gliding(mass), 3.0)
+	board.set_cards([ObjectiveDeck.make_count(40), null, ObjectiveDeck.make_rings(SHAPE_T, 3)])
+	await wait_physics(2)
+	check(mass.shape == SHAPE_L and mass.shape_hits == 2 and not mass.is_cloud, "a new ring card moves nothing and keeps the hits")
+	await _hit_ring(shaper, mass)
+	check(mass.shape == SHAPE_T, "the next hit turns it toward the new card's shape")
+	check(await wait_until(func() -> bool: return mass.is_cloud, 3.0), "and, its 3rd, makes the cloud")
+
+
+func _get_shaper() -> SculptureShaper:
+	var shaper := world.find_child("SculptureShaper", true, false) as SculptureShaper
+	shaper.target_respawn_delay = 0.2
+	shaper.step_time = 0.3
+	manager.detach_interval = 0.0
+	return shaper
+
+
+## Waits for [param mass]'s ring, then hits it (as F10 does, without an object).
+func _hit_ring(shaper: SculptureShaper, mass: SculptureMass) -> void:
+	await wait_until(func() -> bool: return shaper.get_target(mass) != null, 3.0)
+	shaper.hit_target(mass)
 
 
 ## A sculpture of the objects at [param paths], fused in a row, each in its group from [param groups].

@@ -2,24 +2,23 @@ class_name SculptureShaper
 extends Node
 
 ## Targets on sculptures and the shapes they build (plan
-## claude/plans/2026-12-03-sculpture-shape-targets-plan.md). Once a sculpture holds
-## [member target_min_parts] objects, it always has a [SculptureTarget]: a ring floating in front
-## of it toward the camera, at a random spot over it. A launched object flying into it joins the
-## sculpture at once, and the sculpture takes a step toward a random [SculptureShape], a glob of
-## objects leaning toward it: every object glides [member step_share] of the remaining way to its
+## claude/plans/2026-12-03-sculpture-shape-targets-plan.md). They come with the objective board's ring
+## card (plan claude/plans/2026-12-17-objective-cards-plan.md): while the board's hard card is a ring
+## card, every sculpture of [member target_min_objects] objects or more has a [SculptureTarget], a ring
+## floating in front of it toward the camera, at a random spot over it. A launched object flying into it
+## joins the sculpture at once, and the sculpture takes a step toward the ring card's [SculptureShape]
+## (a sculpture shaped under an earlier ring card turns to the new shape), a glob of objects leaning
+## toward it: every object glides [member step_share] of the remaining way to its
 ## place ([ShapeLayout]), so each hit brings the shape closer without ever quite reaching it. Then the
 ## next target comes. Between hits nothing moves: a launch that misses the ring fuses where it lands.
+## A sculpture keeps its hits ([member SculptureMass.shape_hits]) from card to card; the ring card is
+## met when they reach its count, and the board turns the sculpture into a cloud.
 ## A sculpture doesn't turn into a cloud while its objects glide ([member SculptureMass.cloud_held]):
 ## the cloud forms when the glide ends, with everything in its step's place.
 ## The sculpture keeps its shape, hits and objects' tilts ([SculptureMass], [MassPiece]); this node
-## keeps the targets and the glides, and checks for hits outside physics callbacks.
-##
-## Cloud targets (plan claude/plans/2026-12-06-cloud-targets-plan.md) are a separate feature, on or off
-## by itself: after every [member cloud_target_every] launched objects join a sculpture it gets a cyan
-## ring with triangles around it, placed like a shape target. A fresh launch through it joins the
-## sculpture and turns it into a cloud. [member cloud_target_hide_misses] misses hide it and start
-## the count again. While they're on, sculptures become clouds only this way
-## ([member MassManager.clouds_by_size]).
+## keeps the targets and the glides, and checks for hits outside physics callbacks. (Cloud targets, a
+## second kind of ring that turned a sculpture into a cloud, were removed on 2026-12-17: objective cards
+## make the clouds now.)
 
 ## Meta on each launched object: the game time it was launched, so only fresh launches count. An
 ## object that breaks off a sculpture is a new body without it.
@@ -27,11 +26,14 @@ const LAUNCH_TIME_META := &"shape_launch_time"
 ## Each object leans at least this share of [member shape_tilt], so none lies exactly on its stroke.
 const MIN_TILT_SHARE := 0.3
 
-## Turns both kinds of target off in this world. Glides under way finish.
+## Turns targets off in this world. Glides under way finish.
 @export var enabled: bool = true
 @export var mass_manager: MassManager
+## The objective board: rings show while its hard card is a ring card, building that card's shape.
+@export var board: ObjectiveBoard
 @export var target_scene: PackedScene = preload("res://scenes/sculpture/sculpture_target.tscn")
-## The shapes a sculpture picks from at random when its first target is hit.
+## The shapes ring cards pick from. With targets on and no ring card (tests), a sculpture picks one at
+## random when its first target is hit.
 @export var shapes: Array[SculptureShape] = [
 	preload("res://data/sculpture_shapes/bar.tres"),
 	preload("res://data/sculpture_shapes/l.tres"),
@@ -43,8 +45,10 @@ const MIN_TILT_SHARE := 0.3
 ]
 
 @export_group("Targets")
-## Objects a sculpture holds, counting every part of a combined object, before a target appears.
-@export_range(1, 100) var target_min_parts: int = 5
+## Objects stuck together a sculpture holds before a target appears on it, a combined object
+## counting once. 2: every sculpture (one left with a single object breaks up). A lone loose object,
+## even a combined one, never has a target.
+@export_range(2, 100) var target_min_objects: int = 2
 ## Seconds after a hit before the next target appears.
 @export var target_respawn_delay: float = 1.5
 ## The ring's width in metres, the same on every sculpture. Objects fly in only through the ring
@@ -103,41 +107,21 @@ const MIN_TILT_SHARE := 0.3
 ## [ShapeLayout]). Kept to try again with room made around it.
 @export_range(0.0, 10.0, 0.1) var core_size: float = 0.0
 
-@export_group("Cloud targets")
-@export var cloud_target_scene: PackedScene = preload("res://scenes/sculpture/cloud_target.tscn")
-## Launched objects that join a sculpture, while it has no cloud target, before it gets one.
-@export_range(1, 100) var cloud_target_every: int = 5
-## Misses (fresh launches joining the sculpture without going through its cloud target) that hide the
-## cloud target; the count toward the next one starts again.
-@export_range(1, 100) var cloud_target_hide_misses: int = 2
-@export var cloud_target_color: Color = Color(0.2, 0.9, 1.0)
-## On a sculpture with both kinds of target, the cloud target keeps at least this far, in metres, from
-## the shape target as the players see it (middle to middle), so the rings don't overlap.
-@export var cloud_target_gap: float = 6.0
-
-## Shape targets in this world: the main menu's Sculpture targets checkbox (the [code]Difficulty[/code]
-## autoload, saved), taken as the world starts. Tests set it.
+## Shape targets without a ring card on the board. For tests (and sandbox scenes); nothing in the game
+## sets it.
 var shape_targets_on: bool = false
-## Cloud targets in this world: the main menu's Cloud targets checkbox, taken as the world starts.
-## Tests set it.
-var cloud_targets_on: bool = false
 
 var _time: float = 0.0
 ## Objects that entered a target, checked in the next physics frame: [mass, target, body].
 var _hits: Array = []
 ## Each sculpture's target. Keys are untyped: a sculpture may have been freed.
 var _targets: Dictionary = {}
-## Each sculpture's cloud target.
-var _cloud_targets: Dictionary = {}
 ## The game time each sculpture's next target may appear.
 var _next_target_times: Dictionary = {}
 ## The glide under way on each sculpture.
 var _glides: Dictionary = {}
 ## True while a target hit joins its object, so that join isn't counted as a miss.
 var _joining_by_hit := false
-## True while a cloud target hit joins its object: the sculpture becomes a cloud, so that join counts
-## for nothing.
-var _joining_by_cloud_hit := false
 
 
 ## One step's glide: each object moves and turns from [member from] to [member to] (in its sculpture's
@@ -150,20 +134,15 @@ class Glide:
 
 
 func _ready() -> void:
-	shape_targets_on = Difficulty.get_shape_targets()
-	cloud_targets_on = Difficulty.get_cloud_targets()
 	EventBus.object_launched.connect(_on_object_launched)
 	EventBus.object_joined.connect(_on_object_joined)
 	if shapes.is_empty():
 		push_warning("SculptureShaper: No shapes, so no shape targets.")
-	_sync_clouds_by_size()
 
 
 func _physics_process(delta: float) -> void:
 	_time += delta
-	_sync_clouds_by_size()
 	var on := is_on()
-	var cloud_on := is_cloud_on()
 	var hits := _hits
 	_hits = []
 	for hit in hits:
@@ -173,48 +152,27 @@ func _physics_process(delta: float) -> void:
 		if _is_live(node):
 			live[node] = true
 			_update_sculpture(node as SculptureMass, on)
-			_update_cloud_target(node as SculptureMass, cloud_on)
 	_forget_gone(live)
 	_update_glides(delta)
 
 
-## True when shape targets appear in this world: [member enabled], [member shape_targets_on], and at
-## least one shape.
+## True when shape targets appear in this world: [member enabled], a ring card on the board (or
+## [member shape_targets_on]), and at least one shape.
 func is_on() -> bool:
-	return enabled and shape_targets_on and not shapes.is_empty() and target_scene != null
+	return enabled and (shape_targets_on or get_card_shape() != null) and not shapes.is_empty() and target_scene != null
 
 
-## True when cloud targets appear in this world: [member enabled] and [member cloud_targets_on].
-func is_cloud_on() -> bool:
-	return enabled and cloud_targets_on and cloud_target_scene != null
-
-
-## Clouds by size are off while cloud targets are on ([member MassManager.clouds_by_size]). Turned back
-## on, every sculpture already at the cloud count becomes a cloud.
-func _sync_clouds_by_size() -> void:
-	if mass_manager == null:
-		return
-	var by_size := not is_cloud_on()
-	if mass_manager.clouds_by_size == by_size:
-		return
-	mass_manager.clouds_by_size = by_size
-	if by_size and is_inside_tree():
-		for node in get_tree().get_nodes_in_group(SculptureMass.GROUP):
-			if _is_live(node):
-				(node as SculptureMass).refresh()
+## The shape the board's ring card names, or null when its hard card isn't a ring card.
+func get_card_shape() -> SculptureShape:
+	if board == null or not is_instance_valid(board):
+		return null
+	var card := board.get_ring_card()
+	return card.shape if card else null
 
 
 ## [param mass]'s target, or null while it has none.
 func get_target(mass: SculptureMass) -> SculptureTarget:
 	var target: Variant = _targets.get(mass)
-	if is_instance_valid(target) and not target.is_queued_for_deletion():
-		return target
-	return null
-
-
-## [param mass]'s cloud target, or null while it has none.
-func get_cloud_target(mass: SculptureMass) -> SculptureTarget:
-	var target: Variant = _cloud_targets.get(mass)
 	if is_instance_valid(target) and not target.is_queued_for_deletion():
 		return target
 	return null
@@ -238,7 +196,8 @@ func counts_as_hit(body: Variant) -> bool:
 	return _time - float(object.get_meta(LAUNCH_TIME_META)) <= target_hit_window
 
 
-## Counts a hit on [param mass]'s target: the first one picks the shape, [param body] (the object that
+## Counts a hit on [param mass]'s target: it takes the ring card's shape (or, without one, the first hit
+## picks one at random), [param body] (the object that
 ## hit it, if any) joins the sculpture, and every object takes a step toward its place, the object that
 ## joined all the way. The next target follows after [member target_respawn_delay]. The F10 cheat
 ## calls it without an object. Does nothing when the sculpture has no target.
@@ -246,7 +205,11 @@ func hit_target(mass: SculptureMass, body: RigidBody3D = null) -> void:
 	var target := get_target(mass)
 	if target == null:
 		return
-	if mass.shape == null:
+	var card_shape := get_card_shape()
+	if card_shape and mass.shape != card_shape:
+		mass.shape = card_shape
+		mass.shape_origin = mass.center_of_mass
+	elif mass.shape == null:
 		mass.shape = shapes.pick_random()
 		mass.shape_origin = mass.center_of_mass
 	_targets.erase(mass)
@@ -268,46 +231,21 @@ func hit_target(mass: SculptureMass, body: RigidBody3D = null) -> void:
 		_release_cloud(mass)
 
 
-## Counts a hit on [param mass]'s cloud target (plan 2026-12-06-cloud-targets): [param body] (the
-## object that hit it, if any) joins the sculpture, and the sculpture becomes a cloud, once a shape
-## step's glide ends if one is under way. The F10 cheat calls it without an object. Does nothing when
-## the sculpture has no cloud target.
-func hit_cloud_target(mass: SculptureMass, body: RigidBody3D = null) -> void:
-	var target := get_cloud_target(mass)
-	if target == null:
-		return
-	_cloud_targets.erase(mass)
-	target.pop(target_pop_time)
-	mass.cloud_target_count = 0
-	mass.cloud_target_misses = 0
-	if body and mass_manager:
-		_joining_by_cloud_hit = true
-		mass_manager.join_now(body, mass)
-		_joining_by_cloud_hit = false
-	EventBus.cloud_target_hit.emit(mass)
-	if is_instance_valid(mass) and not mass.is_queued_for_deletion() and not mass.is_cloud:
-		mass.cloud_wanted = true
-		mass.refresh()
-
-
-## The F10 cheat: counts a hit on the target, of either kind, nearest [param point], without an object.
-## Returns its sculpture, or null when no sculpture has a target.
+## The F10 cheat: counts a hit on the target nearest [param point], without an object. Returns its
+## sculpture, or null when no sculpture has a target.
 func hit_nearest_target(point: Vector3) -> SculptureMass:
 	var nearest: SculptureTarget = null
 	var nearest_mass: SculptureMass = null
-	for mass: Variant in _targets.keys() + _cloud_targets.keys():
+	for mass: Variant in _targets.keys():
 		if not _is_live(mass):
 			continue
-		for target: SculptureTarget in [get_target(mass), get_cloud_target(mass)]:
-			if target and (nearest == null or target.global_position.distance_squared_to(point) < nearest.global_position.distance_squared_to(point)):
-				nearest = target
-				nearest_mass = mass
+		var target := get_target(mass)
+		if target and (nearest == null or target.global_position.distance_squared_to(point) < nearest.global_position.distance_squared_to(point)):
+			nearest = target
+			nearest_mass = mass
 	if nearest == null:
 		return null
-	if nearest == get_cloud_target(nearest_mass):
-		hit_cloud_target(nearest_mass)
-	else:
-		hit_target(nearest_mass)
+	hit_target(nearest_mass)
 	return nearest_mass
 
 
@@ -342,38 +280,21 @@ func _update_sculpture(mass: SculptureMass, on: bool) -> void:
 	if not on:
 		_remove_target(mass)
 		return
-	if mass.get_part_count() < target_min_parts or mass.targets_ended or mass.target_hidden_joins > 0:
+	if mass.pieces.size() < target_min_objects or mass.targets_ended or mass.target_hidden_joins > 0:
 		_remove_target(mass)
 		return
 	var target := get_target(mass)
 	if target == null:
 		if _time < float(_next_target_times.get(mass, 0.0)):
 			return
-		target = _add_target(mass, target_scene, mass.shape.target_color if mass.shape else shapes[0].target_color)
+		var color_shape: SculptureShape = get_card_shape()
+		if color_shape == null:
+			color_shape = mass.shape if mass.shape else shapes[0]
+		target = _add_target(mass, target_scene, color_shape.target_color)
 		if target == null:
 			return
 		_targets[mass] = target
 	_place_target(mass, target, get_physics_process_delta_time())
-
-
-## Gives [param mass] a cloud target once [member cloud_target_every] launched objects joined it, and
-## places it, keeping it clear of the shape target. Runs after [method _update_sculpture], so the
-## shape target is already placed this frame.
-func _update_cloud_target(mass: SculptureMass, on: bool) -> void:
-	if not on:
-		_remove_cloud_target(mass)
-		return
-	var target := get_cloud_target(mass)
-	if target == null:
-		if mass.cloud_target_count < cloud_target_every:
-			return
-		target = _add_target(mass, cloud_target_scene, cloud_target_color)
-		if target == null:
-			return
-		_cloud_targets[mass] = target
-		mass.cloud_target_count = 0
-		mass.cloud_target_misses = 0
-	_place_target(mass, target, get_physics_process_delta_time(), get_target(mass))
 
 
 ## A new ring of [param scene] on [param mass], in [param color], at a random spot over it.
@@ -397,10 +318,8 @@ func _add_target(mass: SculptureMass, scene: PackedScene, color: Color) -> Sculp
 ## [member SculptureTarget.spot] in a disc facing the camera. It's measured by the sculpture's radius
 ## ([method get_radius]), which its spin doesn't change, so the ring follows the sculpture's position
 ## but not its turning (round 7: measuring the reach toward the camera made it jitter). A changed radius
-## is eased into over [member target_ease_time]. Runs every physics frame. With [param avoid] (the
-## shape target, when placing a cloud target), the ring is pushed aside until it's
-## [member cloud_target_gap] from it as the players see it.
-func _place_target(mass: SculptureMass, target: SculptureTarget, delta: float, avoid: SculptureTarget = null) -> void:
+## is eased into over [member target_ease_time]. Runs every physics frame.
+func _place_target(mass: SculptureMass, target: SculptureTarget, delta: float) -> void:
 	var centre := mass.global_transform * mass.center_of_mass
 	var direction := _get_viewer_position(centre) - centre
 	direction = direction.normalized() if direction.length_squared() > 0.0001 else Vector3.UP
@@ -417,13 +336,6 @@ func _place_target(mass: SculptureMass, target: SculptureTarget, delta: float, a
 	var spot := target.spot * target.radius * target_spread
 	target.width = target_size
 	var position := centre + direction * (target.radius + target_gap) + right * spot.x + up * spot.y
-	if avoid and cloud_target_gap > 0.0:
-		var apart := position - avoid.global_position
-		apart -= direction * apart.dot(direction)
-		var distance := apart.length()
-		if distance < cloud_target_gap:
-			var away := apart / distance if distance > 0.001 else right
-			position += away * (cloud_target_gap - distance)
 	if not target.global_position.is_equal_approx(position):
 		target.global_position = position
 	target.face_camera()
@@ -458,13 +370,6 @@ func _remove_target(mass: Variant) -> void:
 		target.queue_free()
 
 
-func _remove_cloud_target(mass: Variant) -> void:
-	var target: Variant = _cloud_targets.get(mass)
-	_cloud_targets.erase(mass)
-	if is_instance_valid(target) and not target.is_queued_for_deletion():
-		target.queue_free()
-
-
 ## Physics callback: only notes the object; it's checked in the next [method _physics_process].
 func _on_target_body_entered(body: Node3D, mass: SculptureMass, target: SculptureTarget) -> void:
 	if not body is SculptureMass:
@@ -477,38 +382,13 @@ func _take_hit(mass: Variant, target: Variant, body: Variant) -> void:
 		return
 	if is_on() and get_target(mass) == target:
 		hit_target(mass, body)
-	elif is_cloud_on() and get_cloud_target(mass) == target:
-		hit_cloud_target(mass, body)
 
 
-## Counts toward the next cloud target and its misses, then the shape target's misses (each kind as if
-## the other weren't there).
+## Counts the shape target's misses.
 func _on_object_joined(mass: SculptureMass, body: RigidBody3D) -> void:
-	if _joining_by_cloud_hit or not is_instance_valid(mass):
+	if not is_instance_valid(mass):
 		return
-	_count_cloud_join(mass, body)
 	_count_shape_join(mass, body)
-
-
-## While [param mass] has no cloud target, a launched object joining counts toward the next one (an
-## object through the shape target too). While it has one, a fresh launch joining without going through
-## it is a miss; [member cloud_target_hide_misses] of them hide it and start the count again.
-func _count_cloud_join(mass: SculptureMass, body: Variant) -> void:
-	if not is_cloud_on() or mass.is_cloud:
-		return
-	var target := get_cloud_target(mass)
-	if target == null:
-		if is_instance_valid(body) and body is Node and (body as Node).has_meta(LaunchObjectComponent.LAUNCHED_META):
-			mass.cloud_target_count += 1
-		return
-	if _joining_by_hit or not _is_fresh_launch(body):
-		return
-	mass.cloud_target_misses += 1
-	if mass.cloud_target_misses >= cloud_target_hide_misses:
-		_cloud_targets.erase(mass)
-		target.pop(target_pop_time, target_miss_color)
-		mass.cloud_target_misses = 0
-		mass.cloud_target_count = 0
 
 
 ## Counts a miss when a fresh launch joins a sculpture with a target without going through it, and
@@ -608,9 +488,6 @@ func _forget_gone(live: Dictionary) -> void:
 	for mass: Variant in _targets.keys():
 		if not live.has(mass):
 			_remove_target(mass)
-	for mass: Variant in _cloud_targets.keys():
-		if not live.has(mass):
-			_remove_cloud_target(mass)
 	for mass: Variant in _next_target_times.keys():
 		if not live.has(mass):
 			_next_target_times.erase(mass)

@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
 
-## Targets on sculptures and the shapes they build (plan 2026-12-03-sculpture-shape-targets): a
-## target appears once a sculpture holds enough objects, a fresh launch into it joins the sculpture,
+## Targets on sculptures and the shapes they build (plan 2026-12-03-sculpture-shape-targets): every
+## sculpture has a target (a lone combined object none), a fresh launch into it joins the sculpture,
 ## and each hit moves every object part of the way to its place in a random shape; the targets keep
 ## coming. The target sits in front of the sculpture toward the camera. Hits are made by
 ## emitting the target area's body_entered, as the physics engine does;
@@ -20,6 +20,8 @@ const SHIP_AT := Vector3(0.0, 150.0, 0.0)
 const AREA := Vector3(0.0, 150.0, -200.0)
 ## How close a glided object must come to where it should be, in metres.
 const NEAR := 0.01
+## Objects in most test sculptures: enough for a shape to show.
+const SIZE := 5
 
 var world: Node3D
 var manager: MassManager
@@ -32,22 +34,19 @@ func before_each() -> void:
 	# Sculptures keep their objects for the length of a test.
 	manager.detach_interval = 0.0
 	shaper = world.find_child("SculptureShaper", true, false) as SculptureShaper
-	# Both kinds of target start off (the main menu's checkboxes); these tests are about shape targets.
+	# Targets come with a ring card; these tests switch them on without one (the board holds only the
+	# easy card in test worlds).
 	shaper.shape_targets_on = true
-	shaper.cloud_targets_on = false
 	shaper.target_respawn_delay = 0.2
 	shaper.step_time = 0.3
 	get_ship(world).global_position = SHIP_AT
 	await wait_physics(2)
 
 
-func test_a_target_appears_once_a_sculpture_holds_enough_objects() -> void:
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts - 1)
-	await wait_physics(3)
-	check(shaper.get_target(mass) == null, "no target on a sculpture of %d objects" % mass.get_part_count())
-	await _add_to(mass, MODELS[(shaper.target_min_parts - 1) % MODELS.size()])
+func test_every_sculpture_has_a_target() -> void:
+	var mass := await _make_sculpture(AREA, 2)
 	var target := await _wait_for_target(mass)
-	if not check(target != null, "a target appears once it holds %d" % shaper.target_min_parts):
+	if not check(target != null, "a target appears on a sculpture of 2 objects"):
 		return
 	check(target.get_parent() == mass, "a child of the sculpture, so it goes with it")
 	check_equal(mass.get_children().filter(func(node: Node) -> bool: return node is SculptureTarget).size(), 1, "one target per sculpture")
@@ -72,27 +71,20 @@ func test_a_target_appears_once_a_sculpture_holds_enough_objects() -> void:
 	_check_in_front(mass, target, "with the sculpture grown: ")
 
 
-func test_combined_objects_count_every_part() -> void:
-	shaper.target_min_parts = maxi(shaper.target_min_parts, 3)
-	# Two objects well apart, and gentle growth, so the growing one never knocks the other off.
-	manager.combine_size_mode = ObjectParts.SizeMode.ADD_VOLUMES
-	var fused := watch(EventBus.object_fused)
+func test_a_lone_combined_object_has_no_target() -> void:
 	var first := spawn_object(MODELS[0], AREA)
-	_hit(first, spawn_beside(MODELS[1], first, Vector3.DOWN, 6.0))
-	await wait_physics(2)
-	var mass: SculptureMass = fused[-1][0]
-	var piece: MassPiece = mass.pieces[0]
-	for i in shaper.target_min_parts - 3:
-		await _combine_into(piece)
+	var twin := spawn_beside(MODELS[0], first, Vector3.DOWN, 6.0)
+	_hit(twin, first)
 	await wait_physics(3)
-	check(mass.get_part_count() == shaper.target_min_parts - 1 and shaper.get_target(mass) == null, "set-up: no target one part short")
-	await _combine_into(piece)
-	check(mass.get_part_count() == shaper.target_min_parts and mass.pieces.size() == 2, "set-up: combining brought its two objects to the minimum")
-	check(await _wait_for_target(mass) != null, "a combined object counts every part toward the target")
+	var combined: RigidBody3D = first if is_instance_valid(first) and not first.is_queued_for_deletion() else twin
+	check_equal(ObjectParts.of(combined).count(), 2, "set-up: two matching objects combined, loose")
+	await wait_seconds(0.5)
+	var targets := world.find_children("*", "", true, false).filter(func(node: Node) -> bool: return node is SculptureTarget)
+	check(targets.is_empty(), "a lone loose object, even a combined one, gets no target")
 
 
 func test_the_ring_rocks_while_it_faces_the_camera() -> void:
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+	var mass := await _make_sculpture(AREA, SIZE)
 	var target := await _wait_for_target(mass)
 	if not check(target != null, "set-up: a target"):
 		return
@@ -110,7 +102,7 @@ func test_the_ring_rocks_while_it_faces_the_camera() -> void:
 
 
 func test_a_fresh_launch_into_the_target_joins_and_counts() -> void:
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+	var mass := await _make_sculpture(AREA, SIZE)
 	var target := await _wait_for_target(mass)
 	if not check(target != null, "set-up: a target"):
 		return
@@ -131,7 +123,7 @@ func test_a_fresh_launch_into_the_target_joins_and_counts() -> void:
 
 func test_only_fresh_launches_count() -> void:
 	shaper.target_hit_window = 0.5
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+	var mass := await _make_sculpture(AREA, SIZE)
 	var target := await _wait_for_target(mass)
 	if not check(target != null, "set-up: a target"):
 		return
@@ -149,7 +141,7 @@ func test_only_fresh_launches_count() -> void:
 
 
 func test_a_launched_object_flying_through_the_ring_counts() -> void:
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+	var mass := await _make_sculpture(AREA, SIZE)
 	var target := await _wait_for_target(mass)
 	if not check(target != null, "set-up: a target"):
 		return
@@ -160,7 +152,7 @@ func test_a_launched_object_flying_through_the_ring_counts() -> void:
 
 
 func test_each_hit_moves_every_object_part_of_the_way() -> void:
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts + 1)
+	var mass := await _make_sculpture(AREA, SIZE + 1)
 	# Picked here so this test knows the places before the first hit.
 	mass.shape = shaper.shapes[0]
 	mass.shape_origin = mass.center_of_mass
@@ -197,7 +189,7 @@ func test_each_hit_moves_every_object_part_of_the_way() -> void:
 
 
 func test_each_object_keeps_its_tilt() -> void:
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+	var mass := await _make_sculpture(AREA, SIZE)
 	await _wait_for_target(mass)
 	shaper.hit_target(mass)
 	var tilts: Array[Vector2] = []
@@ -217,7 +209,7 @@ func test_each_object_keeps_its_tilt() -> void:
 
 func test_gliding_never_combines_matching_objects() -> void:
 	# The sixth object is the same model as the first, fused at the other end of the column.
-	var mass := await _make_sculpture(AREA, maxi(shaper.target_min_parts, MODELS.size() + 1))
+	var mass := await _make_sculpture(AREA, maxi(SIZE, MODELS.size() + 1))
 	var matching := mass.pieces.filter(func(piece: MassPiece) -> bool: return piece.source_scene_path == MODELS[0])
 	if not check(matching.size() == 2, "set-up: two separate objects of one model"):
 		return
@@ -237,7 +229,7 @@ func test_gliding_never_combines_matching_objects() -> void:
 
 
 func test_a_target_hit_combines_with_a_touching_match_and_bumps_nothing_off() -> void:
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+	var mass := await _make_sculpture(AREA, SIZE)
 	var target := await _wait_for_target(mass)
 	if not check(target != null, "set-up: a target"):
 		return
@@ -259,7 +251,7 @@ func test_a_target_hit_combines_with_a_touching_match_and_bumps_nothing_off() ->
 
 
 func test_between_hits_nothing_moves_and_a_missed_ring_fuses_where_it_lands() -> void:
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+	var mass := await _make_sculpture(AREA, SIZE)
 	for hit in 5:
 		if not check(await _wait_for_target(mass) != null, "set-up: a target for hit %d" % (hit + 1)):
 			return
@@ -283,7 +275,7 @@ func test_between_hits_nothing_moves_and_a_missed_ring_fuses_where_it_lands() ->
 
 func test_each_ring_sits_at_its_own_spot_over_the_sculpture() -> void:
 	shaper.target_respawn_delay = 0.0
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts + 1)
+	var mass := await _make_sculpture(AREA, SIZE + 1)
 	var spots: Array[Vector2] = []
 	for ring in 6:
 		await wait_until(func() -> bool: return not shaper.is_gliding(mass), shaper.step_time + 1.0)
@@ -298,22 +290,23 @@ func test_each_ring_sits_at_its_own_spot_over_the_sculpture() -> void:
 	check(not away.is_empty() and spots.all(func(spot: Vector2) -> bool: return spot.length() <= 1.0), "each ring picks its own spot in the disc, not all in the middle (%s)" % [spots])
 
 
-func test_falling_below_the_minimum_removes_the_target_and_keeps_the_hits() -> void:
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+func test_a_sculpture_breaking_up_takes_its_target_with_it() -> void:
+	var mass := await _make_sculpture(AREA, 2)
 	await _wait_for_target(mass)
 	shaper.hit_target(mass)
-	if not check(await _wait_for_target(mass) != null, "set-up: the next target"):
+	var target := await _wait_for_target(mass)
+	if not check(target != null, "set-up: the next target"):
 		return
 	var eater := Node3D.new()
 	add_child(eater)
 	EventBus.eat_requested.emit(eater, mass.pieces[0])
 	await wait_physics(3)
-	check(mass.get_part_count() < shaper.target_min_parts and shaper.get_target(mass) == null, "below the minimum the target goes")
-	check(mass.shape_hits == 1 and mass.shape != null, "and the sculpture keeps its shape and hits")
+	check(not is_instance_valid(mass) or mass.is_queued_for_deletion(), "set-up: down to one object, the sculpture breaks up")
+	check(not is_instance_valid(target) or target.is_queued_for_deletion(), "and its target goes with it")
 
 
 func test_merging_keeps_the_bigger_sculptures_shape() -> void:
-	var big := await _make_sculpture(AREA, shaper.target_min_parts + 1)
+	var big := await _make_sculpture(AREA, SIZE + 1)
 	await _wait_for_target(big)
 	shaper.hit_target(big)
 	var shape := big.shape
@@ -328,7 +321,7 @@ func test_merging_keeps_the_bigger_sculptures_shape() -> void:
 func test_a_cloud_loses_its_target_and_stops_gliding() -> void:
 	# A glide longer than the pause before the next target.
 	shaper.step_time = shaper.target_respawn_delay + 1.0
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+	var mass := await _make_sculpture(AREA, SIZE)
 	await _wait_for_target(mass)
 	shaper.hit_target(mass)
 	var target := await _wait_for_target(mass)
@@ -340,7 +333,7 @@ func test_a_cloud_loses_its_target_and_stops_gliding() -> void:
 
 
 func test_a_hit_that_makes_a_cloud_lets_the_step_finish_first() -> void:
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+	var mass := await _make_sculpture(AREA, SIZE)
 	var target := await _wait_for_target(mass)
 	if not check(target != null, "set-up: a target"):
 		return
@@ -362,7 +355,7 @@ func test_a_hit_that_makes_a_cloud_lets_the_step_finish_first() -> void:
 
 
 func test_only_fresh_launches_joining_without_the_ring_are_misses() -> void:
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+	var mass := await _make_sculpture(AREA, SIZE)
 	if not check(await _wait_for_target(mass) != null, "set-up: a target"):
 		return
 	await _add_to(mass, MODELS[5])
@@ -376,7 +369,7 @@ func test_only_fresh_launches_joining_without_the_ring_are_misses() -> void:
 
 
 func test_miss_streaks_hide_the_target_then_end_it() -> void:
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+	var mass := await _make_sculpture(AREA, SIZE)
 	# With a shape, misses that combine and grow knock nothing off, so the sculpture keeps its parts.
 	mass.shape = shaper.shapes[0]
 	mass.shape_origin = mass.center_of_mass
@@ -409,7 +402,7 @@ func test_miss_streaks_hide_the_target_then_end_it() -> void:
 
 func test_switched_off_there_are_no_targets() -> void:
 	shaper.enabled = false
-	var mass := await _make_sculpture(AREA, shaper.target_min_parts)
+	var mass := await _make_sculpture(AREA, SIZE)
 	await wait_physics(5)
 	check(shaper.get_target(mass) == null, "switched off in the world, no target appears")
 	shaper.enabled = true

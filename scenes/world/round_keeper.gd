@@ -118,18 +118,9 @@ func get_clock_text() -> String:
 	return "%d:%02d" % [floori(left / 60.0), int(left) % 60]
 
 
-## The round's line under the clock: "clouds 2 · next 15 · Zurds Easy" (no next size while cloud
-## targets are on: [method shows_cloud_size]).
+## The round's line: "clouds 2 · 7 pts · Zurds Easy".
 func get_round_text() -> String:
-	if not shows_cloud_size():
-		return "clouds %d  ·  Zurds %s" % [clouds_made, get_level_name()]
-	return "clouds %d  ·  next %d  ·  Zurds %s" % [clouds_made, cloud_size, get_level_name()]
-
-
-## False while cloud targets are on (plan 2026-12-06-cloud-targets): clouds then come only from cloud
-## targets, so the cloud size doesn't apply.
-func shows_cloud_size() -> bool:
-	return mass_manager == null or mass_manager.clouds_by_size
+	return "clouds %d  ·  %d pts  ·  Zurds %s" % [clouds_made, get_points(), get_level_name()]
 
 
 ## Points the objective cards paid this round (the [ObjectiveBoard] keeps them).

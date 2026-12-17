@@ -19,10 +19,6 @@ const CHEAT_CATALOG := "res://data/object_catalog.tres"
 @export_group("Mass")
 ## Objects a mass needs to turn into a cloud. A combined object counts as all its parts.
 @export_range(2, 500) var cloud_threshold_count: int = 60
-## False while cloud targets are on (plan 2026-12-06-cloud-targets): sculptures then become clouds only
-## through a cloud target, never by reaching [member cloud_threshold_count]. The [SculptureShaper]
-## sets it.
-var clouds_by_size: bool = true
 ## Decides when a sculpture becomes a cloud (plan 2026-12-17-objective-cards): the world's
 ## [ObjectiveBoard], which says yes once a sculpture meets one of its cards ([method wants_cloud]).
 ## Without one, a sculpture becomes a cloud at [member cloud_threshold_count] parts. The board sets it.
@@ -183,11 +179,9 @@ func join_now(body: RigidBody3D, mass: SculptureMass) -> MassPiece:
 
 
 ## True when [param mass] should become a cloud now: when it meets a card of the [member cloud_rule]
-## (the [ObjectiveBoard]), or without one when it holds [member cloud_threshold_count] parts. Never
-## while [member clouds_by_size] is off (cloud targets). [method SculptureMass.refresh] asks.
+## (the [ObjectiveBoard]), or without one when it holds [member cloud_threshold_count] parts.
+## [method SculptureMass.refresh] asks.
 func wants_cloud(mass: SculptureMass) -> bool:
-	if not clouds_by_size:
-		return false
 	if is_instance_valid(cloud_rule):
 		return cloud_rule.call(&"wants_cloud", mass)
 	return mass.get_part_count() >= cloud_threshold_count

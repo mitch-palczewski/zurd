@@ -33,7 +33,7 @@ func test_progression_starts_small_and_peaceful() -> void:
 	check_near(keeper.time_left, Difficulty.DEFAULT_ROUND_MINUTES * 60.0, 1.0, "the clock starts at the round length")
 	check(keeper.get_node_or_null(^"RoundHud") != null, "the round has its HUD (the fashion show at the end)")
 	var text := keeper.get_round_text()
-	check(text.contains("clouds 0") and text.contains("next 5") and text.contains("Peaceful"), "its text shows the clouds, the next size and the Zurds (%s)" % text)
+	check(text.contains("clouds 0") and text.contains("0 pts") and text.contains("Peaceful"), "its text shows the clouds, the points and the Zurds (%s)" % text)
 	check(keeper.get_clock_text() == "%d:00" % Difficulty.DEFAULT_ROUND_MINUTES or keeper.get_clock_text() == "%d:59" % (Difficulty.DEFAULT_ROUND_MINUTES - 1), "and the clock (%s)" % keeper.get_clock_text())
 
 

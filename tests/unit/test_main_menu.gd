@@ -21,8 +21,6 @@ func after_each() -> void:
 	Difficulty.set_level(Difficulty.PROGRESSION)
 	Difficulty.set_cloud_size(0)
 	Difficulty.set_round_minutes(Difficulty.DEFAULT_ROUND_MINUTES)
-	Difficulty.set_shape_targets(false)
-	Difficulty.set_cloud_targets(false)
 	Lighting.set_choice(Lighting.DEFAULT_CHOICE)
 	for action: StringName in _saved_events:
 		InputMap.action_erase_events(action)
@@ -144,23 +142,10 @@ func _pick(option: OptionButton, text: String) -> void:
 	option.item_selected.emit(index)
 
 
-func test_target_checkboxes_sit_under_the_round_choices() -> void:
-	Difficulty.set_cloud_targets(true)
+func test_the_target_checkboxes_are_gone() -> void:
 	var menu := await _make_menu()
-	var shape_box := menu.get(&"sculpture_targets_box") as CheckBox
-	var cloud_box := menu.get(&"cloud_targets_box") as CheckBox
-	if not check(shape_box != null and cloud_box != null, "the menu has a Sculpture targets and a Cloud targets checkbox"):
-		return
-	check(not shape_box.button_pressed and cloud_box.button_pressed, "each shows its saved choice")
-	var row := (menu.get(&"round_length_option") as OptionButton).get_parent()
-	check(shape_box.get_parent() == row.get_parent() and shape_box.get_index() == row.get_index() + 1, "Sculpture targets right under the Round length row")
-	check(cloud_box.get_parent() == row.get_parent() and cloud_box.get_index() == shape_box.get_index() + 1, "and Cloud targets under it")
-	shape_box.button_pressed = true
-	check(Difficulty.get_shape_targets() and Difficulty.get_cloud_targets(), "ticking Sculpture targets turns them on for the next world, leaving Cloud targets alone")
-	cloud_box.button_pressed = false
-	check(Difficulty.get_shape_targets() and not Difficulty.get_cloud_targets(), "unticking Cloud targets turns only them off")
-	shape_box.button_pressed = false
-	check(not Difficulty.get_shape_targets(), "and Sculpture targets go off by themselves too")
+	var boxes := menu.find_children("*", "CheckBox", true, false).filter(func(box: Node) -> bool: return box.name in ["SculptureTargets", "CloudTargets"])
+	check(boxes.is_empty(), "no Sculpture targets or Cloud targets checkbox (objective cards make the clouds, 2026-12-17)")
 
 
 func test_lighting_choice_sits_right_above_the_world_buttons() -> void:
@@ -172,11 +157,11 @@ func test_lighting_choice_sits_right_above_the_world_buttons() -> void:
 	check_equal(lighting.item_count, Lighting.get_choices().size(), "World default and every preset are offered")
 	check_equal(lighting.get_item_text(0), "World default", "World default first")
 	var first_world := _find_button(menu, (menu.get(&"scenes") as Array)[0].label)
-	var cloud_box := menu.get(&"cloud_targets_box") as CheckBox
+	var round_row := (menu.get(&"round_length_option") as OptionButton).get_parent()
 	if check(first_world != null, "set-up: the first world's button"):
 		var row := lighting.get_parent()
 		check(row.get_parent() == first_world.get_parent() and row.get_index() == first_world.get_index() - 1, "right above the world buttons")
-		check(row.get_index() == cloud_box.get_index() + 1, "under the target checkboxes")
+		check(row.get_index() == round_row.get_index() + 1, "right under the Round length row")
 	_pick(lighting, "Gloom")
 	check_equal(Lighting.get_choice(), Lighting.GLOOM, "picking a preset sets it for the next world")
 	_pick(lighting, "World default")

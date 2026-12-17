@@ -41,9 +41,10 @@ script = ExtResource("8_cheat")
 mass_manager = NodePath("../MassManager")
 sculpture_shaper = NodePath("../SculptureShaper")
 
-[node name="SculptureShaper" type="Node" parent="." unique_id=1384062179 node_paths=PackedStringArray("mass_manager")]
+[node name="SculptureShaper" type="Node" parent="." unique_id=1384062179 node_paths=PackedStringArray("mass_manager", "board")]
 script = ExtResource("9_shaper")
 mass_manager = NodePath("../MassManager")
+board = NodePath("../ObjectiveBoard")
 stroke_boldness = 0.5
 
 [node name="RoundKeeper" type="Node" parent="." unique_id=1627384950 node_paths=PackedStringArray("mass_manager", "director", "board")]
