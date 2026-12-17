@@ -1,11 +1,13 @@
 extends "res://tests/test_case.gd"
 
 ## The end-of-round fashion show (plan 2026-12-05-sculpture-fashion-show): each cloud's stats taken as
-## it forms (objects, kinds, launches, Zurd bites, its size as built, its volume); the show opening
+## it forms (objects, kinds, launches, Zurd bites, its size as built, its volume, the objective cards
+## it met and their points, plan 2026-12-17-objective-cards); the show opening
 ## over the paused game with the world hidden; every cloud on one carousel at one scale; each posing
 ## as built, bursting into its cloud look and staying a cloud; the finale and back to the first;
 ## stepping; going back to the menu when nobody touches anything; the clouds in the sky untouched;
-## and an empty show without clouds. The world has no terrain or Zurds.
+## the cards and points on each cloud's card and the round's points in the finale; and an empty show
+## without clouds. The world has no terrain or Zurds.
 
 const RoundKeeperScript := preload("res://scenes/world/round_keeper.gd")
 const ShowScript := preload("res://scenes/ui/fashion_show/fashion_show.gd")
@@ -33,10 +35,13 @@ func test_each_cloud_keeps_its_stats() -> void:
 	await _setup()
 	var first := await _make_first_cloud()
 	var built_size := Stats.new(first).get_size()
+	_meet_cards(first)
 	first.force_cloud()
 	await wait_frames(2)
 	check_equal(keeper.clouds.size(), 1, "the keeper takes the cloud's stats as it forms")
 	var stats: Stats = keeper.clouds[0]
+	check_equal(stats.cards, PackedStringArray(["FAIR", "HAIL"]), "the objective cards it met")
+	check_equal(stats.points, 3, "and the points they paid")
 	check_equal(stats.parts, 3, "its objects, counting parts (a combined slab lost a part to a bite)")
 	check_equal(stats.pieces, 3, "and its fused objects")
 	check_equal(stats.launched, 2, "the parts the players launched")
@@ -59,12 +64,14 @@ func test_each_cloud_keeps_its_stats() -> void:
 	await wait_frames(2)
 	var big: Stats = keeper.clouds[1]
 	check_near(big.formed_at, 252.0, 0.5, "the second formed 4:12 into the round")
+	check(big.cards.is_empty() and big.points == 0, "a cloud made another way (the F9 cheat) met no card and paid nothing")
 	check_near(big.get_volume(), 8.0 * (stats.get_volume() - slab_volume), 0.01 * big.get_volume(), "volume grows with size cubed: the same two objects at twice the size hold 8 times as much")
 
 
 func test_the_show_runs_over_the_paused_game() -> void:
 	await _setup()
 	var first := await _make_first_cloud()
+	_meet_cards(first)
 	first.force_cloud()
 	await wait_frames(2)
 	keeper.time_left = keeper.round_length - 252.0
@@ -89,7 +96,7 @@ func test_the_show_runs_over_the_paused_game() -> void:
 	check_equal(show.get_model_count(), 2, "every cloud is on the carousel")
 	check_equal(show.get_current_index(), 0, "the first made at the front")
 	var card := show.get_card_text()
-	for line in ["Cloud 1 of 2", "3 objects", "m across", "m³", "mostly Architecture", "2 launched by you", "1 Zurd bite"]:
+	for line in ["Cloud 1 of 2", "FAIR + HAIL  ·  3 points", "3 objects", "m across", "m³", "mostly Architecture", "2 launched by you", "1 Zurd bite"]:
 		check(card.contains(line), "its card says '%s' (%s)" % [line, card.replace("\n", " | ")])
 
 	# One scale: the biggest fills its share of the view, the other keeps its true size against it.
@@ -123,7 +130,7 @@ func test_the_show_runs_over_the_paused_game() -> void:
 	var finale := await wait_until(func() -> bool: return show.is_finale(), 3.0)
 	check(finale, "after the last cloud, the finale")
 	card = show.get_card_text()
-	check(card.contains("2 clouds") and card.contains("5 objects in all") and card.contains("1 Zurd bite"), "with the round's totals (%s)" % card.replace("\n", " | "))
+	check(card.contains("2 clouds  ·  3 points") and card.contains("5 objects in all") and card.contains("1 Zurd bite"), "with the round's points and totals (%s)" % card.replace("\n", " | "))
 	var again := await wait_until(func() -> bool: return show.get_current_index() == 0, 3.0)
 	check(again, "then the show starts again")
 	check(show.is_cloud_look(0), "and a cloud that has burst stays a cloud")
@@ -183,6 +190,13 @@ func _setup() -> void:
 	hud = keeper.get_node(^"RoundHud")
 	manager.cloud_threshold_count = 1000
 	keeper.mass_manager = null
+
+
+## Notes on [param mass] the objective cards it meets, as the board does just before a sculpture becomes
+## a cloud: an easy card (1 point) and a medium one (2).
+func _meet_cards(mass: SculptureMass) -> void:
+	var met: Array[ObjectiveCard] = [ObjectiveDeck.make_count(3), ObjectiveDeck.make_one_model(SLAB, 2)]
+	mass.set_meta(ObjectiveBoard.CARDS_META, met)
 
 
 ## The first cloud: a slab (launched, Animals), two more (one launched; both Architecture), and a

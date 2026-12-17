@@ -34,6 +34,11 @@ var shape_name: String = ""
 ## that joined first.
 var common_group: StringName = &""
 var common_group_parts: int = 0
+## The objective cards it met as it became a cloud (their names, as on the forecast board), and the
+## points they paid; none for a cloud made another way (the F9 cheat). Read from the cards the
+## [ObjectiveBoard] notes on a sculpture just before it becomes a cloud.
+var cards: PackedStringArray = PackedStringArray()
+var points: int = 0
 ## Seconds into the round it formed.
 var formed_at: float = 0.0
 ## The box around it as built, in its cloud body's space (metres; the body is at its centre of mass).
@@ -66,6 +71,9 @@ func _init(mass: SculptureMass = null, formed_at_seconds: float = 0.0) -> void:
 func _capture(mass: SculptureMass) -> void:
 	bites = mass.bites_taken
 	target_hits = mass.shape_hits
+	for card: ObjectiveCard in mass.get_meta(ObjectiveBoard.CARDS_META, []):
+		cards.append(card.title)
+		points += card.points
 	shape_name = mass.shape.shape_name if mass.shape else ""
 	var space: Node3D = mass.get_cloud_body() if mass.get_cloud_body() else mass
 	var to_space := space.global_transform.affine_inverse()

@@ -16,7 +16,9 @@ extends Node3D
 ##   Zurds' level shows in it).
 ## - The forecast board on the left wing: the [ObjectiveBoard]'s three cards (easy, medium, hard, left
 ##   to right), each a [ForecastCard] square to the screen in front of the wing, from the bottom of the
-##   view up, with its percentage. Without a board (a scene without GameSystems) they stay blank.
+##   view up, with its percentage. Without a board (a scene without GameSystems) they stay blank. In
+##   the game the board hangs from the cockpit itself, not the leaning interior, so it stays level and
+##   in view through turns; it shows only while the interior does.
 
 ## The render layer everything in the cockpit is on (Project Settings: Cockpit; Lighting Design
 ## Doc §8): in the game, every visual under the cockpit's Interior (this, the object pedestal and
@@ -91,6 +93,8 @@ var _cockpit: Node3D
 var _keeper: Node
 var _director: Node
 var _board: ObjectiveBoard
+# The forecast board's node: moved to the cockpit in the game.
+var _forecast: Node3D
 var _time: float = 0.0
 var _materials: Dictionary = {}
 
@@ -104,6 +108,8 @@ func _ready() -> void:
 	put_on_cockpit_layer(_cockpit)
 	get_tree().node_added.connect(_on_node_added)
 	EventBus.objective_met.connect(_on_objective_met)
+	# Deferred: the cockpit is still readying its children.
+	_hold_forecast_level.call_deferred()
 
 
 ## Puts every visual in [param root]'s subtree (itself included) on the cockpit layer alone, casting
@@ -123,8 +129,28 @@ static func _put_on_cockpit_layer(node: Node) -> void:
 
 
 func _on_node_added(node: Node) -> void:
-	if node is VisualInstance3D and is_instance_valid(_cockpit) and _cockpit.is_ancestor_of(node):
+	if not node is VisualInstance3D or not is_instance_valid(_cockpit):
+		return
+	if _cockpit.is_ancestor_of(node) or (is_instance_valid(_forecast) and _forecast.is_ancestor_of(node)):
 		_put_on_cockpit_layer(node)
+
+
+## Moves the forecast board from the leaning interior to the cockpit itself (the interior's parent,
+## which carries the camera), so the interior's lean into turns doesn't tip it out of view. It stays on
+## the cockpit layer and shows only while the interior does.
+func _hold_forecast_level() -> void:
+	var holder := _cockpit.get_parent() as Node3D if _cockpit != self else null
+	if holder == null or not is_instance_valid(_forecast):
+		return
+	_forecast.reparent(holder, false)
+	put_on_cockpit_layer(_forecast)
+	_on_interior_visibility_changed()
+	_cockpit.visibility_changed.connect(_on_interior_visibility_changed)
+
+
+func _on_interior_visibility_changed() -> void:
+	if is_instance_valid(_forecast):
+		_forecast.visible = _cockpit.visible
 
 
 func _process(delta: float) -> void:
@@ -328,6 +354,7 @@ func _build_forecast() -> void:
 	var forecast := Node3D.new()
 	forecast.name = "Forecast"
 	_built.add_child(forecast)
+	_forecast = forecast
 	var inner := tan(deg_to_rad(board_inner_angle))
 	var outer := tan(deg_to_rad(board_outer_angle))
 	var gap := (outer - inner) * card_gap

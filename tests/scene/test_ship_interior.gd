@@ -5,9 +5,9 @@ extends "res://tests/test_case.gd"
 ## launch stamina meter (all red while locked out), the round gauge the round (or "free flight"
 ## without one), and the Threat pips the Threat Level. The forecast board (plan
 ## 2026-12-17-objective-cards): the objective board's three cards on the left wing, easy to hard from
-## left to right, equally wide on screen and reaching down past the bottom of the view, each showing
-## its name, recipe, pictures and percentage, blank without a card, and a met card dropping away for
-## the new one. The world has no terrain; the ship hovers at 100 m.
+## left to right, equally wide on screen and reaching down past the bottom of the view, staying level
+## when the interior leans, each showing its name, recipe, pictures and percentage, blank without a
+## card, and a met card dropping away for the new one. The world has no terrain; the ship hovers at 100 m.
 
 const ShipInteriorScript := preload("res://scenes/characters/player/interior/ship_interior.gd")
 const LION := "res://scenes/objects/rigid/Leone_01_rigid.tscn"
@@ -37,6 +37,8 @@ func test_everything_in_the_cockpit_is_on_the_cockpit_layer() -> void:
 	var cockpit := ship.get_node(^"Cockpit/Interior")
 	var layer := 1 << (ShipInteriorScript.COCKPIT_LAYER - 1)
 	var visuals := cockpit.find_children("*", "VisualInstance3D", true, false)
+	# The forecast board hangs from the cockpit itself, outside the leaning interior.
+	visuals.append_array(interior.forecast_cards[0].get_parent().find_children("*", "VisualInstance3D", true, false))
 	check(visuals.size() > 10, "the cockpit has its parts (%d)" % visuals.size())
 	var wrong := visuals.filter(func(node: VisualInstance3D) -> bool: return node.layers != layer)
 	check(wrong.is_empty(), "every part is on the cockpit layer alone (not: %s)" % ", ".join(wrong.map(func(node: Node) -> String: return str(cockpit.get_path_to(node)))))
@@ -148,6 +150,22 @@ func test_the_forecast_board_shows_the_three_cards_on_the_left_wing() -> void:
 	board.set_cards([ObjectiveDeck.make_count(15), null, null])
 	await wait_frames(2)
 	check(cards[1].title_label.text == "" and cards[1].percent_label.text == "--%" and cards[1].get_recipe_texts().is_empty(), "a tier without a card stays blank")
+
+
+func test_the_forecast_board_stays_level_when_the_interior_leans() -> void:
+	await _setup()
+	var leaning := ship.get_node(^"Cockpit/Interior") as Node3D
+	var camera := ship.get_node(^"Cockpit/Camera3D") as Camera3D
+	var card := interior.forecast_cards[0]
+	check(not leaning.is_ancestor_of(card), "the board isn't under the leaning interior")
+	var seen := camera.global_transform.affine_inverse() * card.global_transform
+	leaning.rotation.z = deg_to_rad(10.0)
+	check((camera.global_transform.affine_inverse() * card.global_transform).is_equal_approx(seen), "the interior leaning into a turn doesn't move it in the view")
+	leaning.rotation.z = 0.0
+	leaning.visible = false
+	check(not card.is_visible_in_tree(), "it hides with the interior (the Lighting Shots tool hides it)")
+	leaning.visible = true
+	check(card.is_visible_in_tree(), "and shows with it")
 
 
 func test_a_met_card_drops_away_for_the_new_one() -> void:

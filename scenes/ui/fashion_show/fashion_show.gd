@@ -6,11 +6,11 @@ extends CanvasLayer
 ## (its own 3D world in a [SubViewport]) over the paused game, which isn't drawn meanwhile.
 ## The carousel brings each cloud in turn, in the order they were made, to the spotlit front:
 ## - it poses as it was built, in its objects' own colours, turning slowly about its X and Z axes,
-##   with a card of its stats beside it
+##   with a card of its stats beside it, the objective cards it met and their points first
 ## - near the end of its pose it bursts into its cloud look, as it did when it formed, and stays a
 ##   cloud for the rest of the show
 ## After the last cloud, the camera pulls back over the whole carousel for the finale, with the
-## round's totals, then the show starts again. [code]launch_station_prev[/code] /
+## round's points and totals, then the show starts again. [code]launch_station_prev[/code] /
 ## [code]launch_station_next[/code] step through it; the *Main menu* button, or no input for
 ## [member idle_return_time], asks to leave ([signal leave_requested]; the [RoundHud] goes).
 ## Every cloud is at one scale, so they keep their true sizes against one another ([CarouselLayout]).
@@ -366,7 +366,10 @@ func _update_card() -> void:
 		_title.text = "No clouds this time"
 		_stats.text = ""
 	elif _index >= count:
-		_title.text = _plural(count, "cloud")
+		var points := 0
+		for model in _models:
+			points += model.stats.points
+		_title.text = "%s  ·  %s" % [_plural(count, "cloud"), _plural(points, "point")]
 		_stats.text = "\n".join(_get_total_lines())
 	else:
 		var stats: Stats = _models[_index].stats
@@ -378,6 +381,8 @@ func _update_card() -> void:
 
 func _get_cloud_lines(stats: Stats) -> PackedStringArray:
 	var lines := PackedStringArray()
+	if not stats.cards.is_empty():
+		lines.append("%s  ·  %s" % [" + ".join(stats.cards), _plural(stats.points, "point")])
 	lines.append(_plural(stats.parts, "object"))
 	lines.append("%s m across" % _number(stats.get_size()))
 	lines.append("%s m³" % _number(stats.get_volume()))
