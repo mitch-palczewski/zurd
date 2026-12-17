@@ -71,22 +71,27 @@ group = &"Architecture"
 [sub_resource type="Resource" id="Resource_bt_02"]
 script = ExtResource("2_entry")
 scene = ExtResource("bt_02")
+group = &"Figures"
 
 [sub_resource type="Resource" id="Resource_bt_07"]
 script = ExtResource("2_entry")
 scene = ExtResource("bt_07")
+group = &"Architecture"
 
 [sub_resource type="Resource" id="Resource_bt_08"]
 script = ExtResource("2_entry")
 scene = ExtResource("bt_08")
+group = &"Architecture"
 
 [sub_resource type="Resource" id="Resource_bt_09"]
 script = ExtResource("2_entry")
 scene = ExtResource("bt_09")
+group = &"Architecture"
 
 [sub_resource type="Resource" id="Resource_bt_10"]
 script = ExtResource("2_entry")
 scene = ExtResource("bt_10")
+group = &"Figures"
 
 [sub_resource type="Resource" id="Resource_bull_01"]
 script = ExtResource("2_entry")
@@ -111,6 +116,7 @@ group = &"Nature"
 [sub_resource type="Resource" id="Resource_carpet_01"]
 script = ExtResource("2_entry")
 scene = ExtResource("carpet_01")
+group = &"Architecture"
 
 [sub_resource type="Resource" id="Resource_cavallo_01"]
 script = ExtResource("2_entry")
@@ -130,6 +136,7 @@ group = &"Animals"
 [sub_resource type="Resource" id="Resource_fribourg"]
 script = ExtResource("2_entry")
 scene = ExtResource("fribourg")
+group = &"Crests"
 
 [sub_resource type="Resource" id="Resource_gargoyle_01"]
 script = ExtResource("2_entry")
@@ -204,18 +211,22 @@ group = &"Animals"
 [sub_resource type="Resource" id="Resource_medallion_01"]
 script = ExtResource("2_entry")
 scene = ExtResource("medallion_01")
+group = &"Figures"
 
 [sub_resource type="Resource" id="Resource_misc_01"]
 script = ExtResource("2_entry")
 scene = ExtResource("misc_01")
+group = &"Figures"
 
 [sub_resource type="Resource" id="Resource_misc_02"]
 script = ExtResource("2_entry")
 scene = ExtResource("misc_02")
+group = &"Figures"
 
 [sub_resource type="Resource" id="Resource_misc_04"]
 script = ExtResource("2_entry")
 scene = ExtResource("misc_04")
+group = &"Architecture"
 
 [sub_resource type="Resource" id="Resource_misc_05"]
 script = ExtResource("2_entry")
@@ -244,6 +255,7 @@ group = &"Architecture"
 [sub_resource type="Resource" id="Resource_rochefort_01"]
 script = ExtResource("2_entry")
 scene = ExtResource("rochefort_01")
+group = &"Crests"
 
 [sub_resource type="Resource" id="Resource_shield_man"]
 script = ExtResource("2_entry")
@@ -268,6 +280,7 @@ group = &"Architecture"
 [sub_resource type="Resource" id="Resource_stammheim_01"]
 script = ExtResource("2_entry")
 scene = ExtResource("stammheim_01")
+group = &"Crests"
 
 [sub_resource type="Resource" id="Resource_texture_form_01"]
 script = ExtResource("2_entry")
@@ -287,8 +300,9 @@ group = &"Nature"
 [sub_resource type="Resource" id="Resource_zuzgen"]
 script = ExtResource("2_entry")
 scene = ExtResource("zuzgen")
+group = &"Crests"
 
 [resource]
 script = ExtResource("1_catalog")
-groups = Array[StringName]([&"Animals", &"Figures", &"Architecture", &"Geometry", &"Nature", &"Unsorted"])
+groups = Array[StringName]([&"Animals", &"Figures", &"Architecture", &"Geometry", &"Nature", &"Crests", &"Unsorted"])
 entries = Array[ExtResource("2_entry")]([SubResource("Resource_archway"), SubResource("Resource_arch_01"), SubResource("Resource_brickwall_01"), SubResource("Resource_bt_02"), SubResource("Resource_bt_07"), SubResource("Resource_bt_08"), SubResource("Resource_bt_09"), SubResource("Resource_bt_10"), SubResource("Resource_bull_01"), SubResource("Resource_bull_02"), SubResource("Resource_burntboy_01"), SubResource("Resource_bush_stock_01"), SubResource("Resource_carpet_01"), SubResource("Resource_cavallo_01"), SubResource("Resource_crocodile_01"), SubResource("Resource_eagle_01"), SubResource("Resource_fribourg"), SubResource("Resource_gargoyle_01"), SubResource("Resource_gargoyle_02"), SubResource("Resource_gargoyle_03"), SubResource("Resource_gargoyle_04"), SubResource("Resource_gargoyle_05"), SubResource("Resource_geo_stock_02"), SubResource("Resource_geo_stock_03"), SubResource("Resource_geo_stock_04"), SubResource("Resource_geo_stock_05"), SubResource("Resource_geo_stock_06"), SubResource("Resource_geo_stock_07"), SubResource("Resource_leone_01"), SubResource("Resource_leone_02"), SubResource("Resource_leone_03"), SubResource("Resource_medallion_01"), SubResource("Resource_misc_01"), SubResource("Resource_misc_02"), SubResource("Resource_misc_04"), SubResource("Resource_misc_05"), SubResource("Resource_pathway_01"), SubResource("Resource_piling_01"), SubResource("Resource_piling_02"), SubResource("Resource_pillar_01"), SubResource("Resource_rochefort_01"), SubResource("Resource_shield_man"), SubResource("Resource_spire_stock_01"), SubResource("Resource_spire_stock_02"), SubResource("Resource_stairs_01"), SubResource("Resource_stammheim_01"), SubResource("Resource_texture_form_01"), SubResource("Resource_tounge_01"), SubResource("Resource_tree_stock_01"), SubResource("Resource_zuzgen")])
