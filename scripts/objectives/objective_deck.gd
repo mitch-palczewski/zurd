@@ -55,9 +55,10 @@ func _init(catalog: ObjectCatalog = null, shape_list: Array[SculptureShape] = []
 			models.append(path)
 			if entry.group == ObjectCatalog.DEFAULT_GROUP:
 				continue
-			if not group_models.has(entry.group):
-				group_models[entry.group] = PackedStringArray()
-			(group_models[entry.group] as PackedStringArray).append(path)
+			# A packed array is copied out of the dictionary: append, then put it back.
+			var in_group: PackedStringArray = group_models.get(entry.group, PackedStringArray())
+			in_group.append(path)
+			group_models[entry.group] = in_group
 	for shape in shape_list:
 		if shape:
 			shapes.append(shape)

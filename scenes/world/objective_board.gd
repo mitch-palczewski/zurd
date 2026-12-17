@@ -44,6 +44,7 @@ var easy_only: bool = false
 var deck: ObjectiveDeck
 
 var _easy_count: int = -1
+var _pictures: ObjectPictures
 var _percents := PackedInt32Array([0, 0, 0])
 var _percent_left: float = 0.0
 var _recheck: bool = false
@@ -98,6 +99,16 @@ func get_card(tier: ObjectiveCard.Tier) -> ObjectiveCard:
 func get_ring_card() -> ObjectiveCard:
 	var card := cards[ObjectiveCard.Tier.HARD]
 	return card if card and card.kind == ObjectiveCard.Kind.RINGS else null
+
+
+## The flat pictures of models the cockpit's cards show, made on first use. A child of the board, so
+## it's outside the cockpit.
+func get_pictures() -> ObjectPictures:
+	if _pictures == null:
+		_pictures = ObjectPictures.new()
+		_pictures.name = "ObjectPictures"
+		add_child(_pictures)
+	return _pictures
 
 
 ## How close the closest sculpture is to meeting [param tier]'s card, in whole percent (updated every

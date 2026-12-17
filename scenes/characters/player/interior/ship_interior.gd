@@ -14,6 +14,9 @@ extends Node3D
 ## - Three gauge faces standing on the centre box: launch stamina (left), the round (middle: the
 ##   clock, clouds made and the objective cards' points) and the Threat Level (right, five pips; the
 ##   Zurds' level shows in it).
+## - The forecast board on the left wing: the [ObjectiveBoard]'s three cards (easy, medium, hard, left
+##   to right), each a [ForecastCard] standing on the wing and facing the camera, with its percentage.
+##   Without a board (a scene without GameSystems) they stay blank.
 
 ## The render layer everything in the cockpit is on (Project Settings: Cockpit; Lighting Design
 ## Doc §8): in the game, every visual under the cockpit's Interior (this, the object pedestal and
@@ -50,6 +53,18 @@ const PlaceholderShader := preload("res://assets/shaders/checkerboard.gdshader")
 @export var stamina_segments: int = 10
 ## The ship's launch stamina, shown on the left gauge.
 @export var stamina: LaunchStamina
+@export_group("Forecast board")
+## Each card's width (it's 1.4 times as tall).
+@export var card_width: float = 0.15
+## Where each card stands on the left wing, as its angle from straight ahead in degrees (negative to
+## the left): easy, medium, hard. Near the edge of the view a card shows lower on screen, so the
+## outer one stays within about 53° to show whole on a 16:9 monitor.
+@export var card_angles: Vector3 = Vector3(-53.0, -45.5, -38.0)
+## How far back from the left wing's front edge the cards stand: further back shows them higher.
+@export var card_setback: float = 0.14
+## The height of the riser the cards stand on, above the wing.
+@export var card_lift: float = 0.04
+@export_group("")
 
 ## The rail along the dashboard's front edges. The ship's [LaunchStamina] pulses it red while
 ## launching is locked out.
@@ -59,12 +74,15 @@ var clock_label: Label3D
 var round_label: Label3D
 var stamina_cells: Array[MeshInstance3D] = []
 var threat_pips: Array[MeshInstance3D] = []
+## The forecast board's cards: easy, medium, hard.
+var forecast_cards: Array[ForecastCard] = []
 
 var _built: Node3D
 # The cockpit's Interior, whose visuals go on the cockpit layer (in the game).
 var _cockpit: Node3D
 var _keeper: Node
 var _director: Node
+var _board: ObjectiveBoard
 var _time: float = 0.0
 var _materials: Dictionary = {}
 
@@ -77,6 +95,7 @@ func _ready() -> void:
 	_cockpit = get_parent() as Node3D if get_parent() is Node3D else self
 	put_on_cockpit_layer(_cockpit)
 	get_tree().node_added.connect(_on_node_added)
+	EventBus.objective_met.connect(_on_objective_met)
 
 
 ## Puts every visual in [param root]'s subtree (itself included) on the cockpit layer alone, casting
@@ -107,6 +126,7 @@ func _process(delta: float) -> void:
 	_update_stamina()
 	_update_round()
 	_update_threat()
+	_update_forecast()
 
 
 ## Lit cells of the stamina bar.
@@ -163,6 +183,22 @@ func _update_threat() -> void:
 		threat_pips[i].material_override = (_material(&"cell_warning") if level >= 4 else _material(&"cell_on")) if on else _material(&"cell_off")
 
 
+func _update_forecast() -> void:
+	if forecast_cards.is_empty():
+		return
+	if _board == null or not is_instance_valid(_board):
+		_board = get_tree().get_first_node_in_group(ObjectiveBoard.GROUP) as ObjectiveBoard
+	for tier in forecast_cards.size():
+		var card: ObjectiveCard = _board.get_card(tier) if _board else null
+		forecast_cards[tier].follow(card, _board.get_percent(tier) if _board else 0, _board)
+
+
+func _on_objective_met(_mass: SculptureMass, cards: Array) -> void:
+	for card: ObjectiveCard in cards:
+		if card and card.tier < forecast_cards.size():
+			forecast_cards[card.tier].play_met()
+
+
 # ==============================================================================
 # BUILDING
 # ==============================================================================
@@ -175,6 +211,7 @@ func _build() -> void:
 	add_child(_built)
 	stamina_cells.clear()
 	threat_pips.clear()
+	forecast_cards.clear()
 
 	# Each box spans from one seam to the next, measured along its front face from straight in
 	# front of the camera. The wings run on under the centre, and the shelf under the centre too.
@@ -198,6 +235,7 @@ func _build() -> void:
 	_build_stamina_gauge(_add_gauge("StaminaGauge", -0.47, Vector2(0.36, 0.14)))
 	_build_round_gauge(_add_gauge("RoundGauge", 0.0, Vector2(0.48, 0.16)))
 	_build_threat_gauge(_add_gauge("ThreatGauge", 0.44, Vector2(0.29, 0.14)))
+	_build_forecast()
 	_stamp_temp()
 
 
@@ -272,6 +310,35 @@ func _build_threat_gauge(gauge: Node3D) -> void:
 		pip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		gauge.add_child(pip)
 		threat_pips.append(pip)
+
+
+## The forecast board's three cards, standing on a riser [member card_lift] high on the left wing's
+## top, [member card_setback] back from its front edge, at [member card_angles], each tilted to face
+## the camera with its bottom edge on the riser. A met card drops into the riser.
+func _build_forecast() -> void:
+	var forecast := Node3D.new()
+	forecast.name = "Forecast"
+	_built.add_child(forecast)
+	var wing_top := dash_height - wing_drop
+	var frame := _panel_frame(-wing_angle, wing_top + card_lift)
+	var card_scale := card_width / ForecastCard.SIZE.x
+	var height := ForecastCard.SIZE.y * card_scale
+	var alongs: Array[float] = []
+	for tier in 3:
+		alongs.append(dash_radius * tan(deg_to_rad(card_angles[tier] + wing_angle)))
+	var reach := card_width * 0.6
+	var riser_from: float = alongs.min() - reach
+	var riser_to: float = alongs.max() + reach
+	var riser := _add_box(forecast, "Riser", Vector3(riser_to - riser_from, card_lift + 0.02, reach * 2.0), Vector3.ZERO, _material(&"placeholder"))
+	riser.transform = frame * Transform3D(Basis.IDENTITY, Vector3((riser_from + riser_to) * 0.5, -(card_lift + 0.02) * 0.5, -card_setback))
+	for tier in 3:
+		var foot := frame * Vector3(alongs[tier], 0.0, -card_setback)
+		var facing := Basis.looking_at(foot + Vector3(0.0, height * 0.5, 0.0), Vector3.UP)
+		var card := ForecastCard.new()
+		card.name = "Card%d" % tier
+		card.transform = Transform3D(facing.scaled_local(Vector3.ONE * card_scale), foot + facing.y * height * 0.5)
+		forecast.add_child(card)
+		forecast_cards.append(card)
 
 
 ## "TEMP" stamped along the boxes' fronts, to mark them as placeholder art: at each angle, on the

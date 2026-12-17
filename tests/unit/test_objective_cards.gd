@@ -116,6 +116,13 @@ func test_the_deck_deals_every_tier() -> void:
 	var medium := deck.deal(ObjectiveCard.Tier.MEDIUM, 15)
 	check(medium.kind == ObjectiveCard.Kind.ONE_MODEL and medium.count == 12 and deck.models.has(medium.models[0]), "medium: a catalog model, 80% of 15")
 	check(not deck.group_models.has(ObjectCatalog.DEFAULT_GROUP), "Unsorted is never a group card's group")
+	var catalog := load(CATALOG) as ObjectCatalog
+	var wrong_lists: Array[String] = []
+	for group: StringName in deck.group_models:
+		var listed: PackedStringArray = deck.group_models[group]
+		if listed.is_empty() or Array(listed).any(func(path: String) -> bool: return catalog.get_group(load(path)) != group):
+			wrong_lists.append(String(group))
+	check(not deck.group_models.is_empty() and wrong_lists.is_empty(), "each group lists its own models, for the cards' pictures (not: %s)" % [wrong_lists])
 	var kinds_seen := {}
 	var problems: Array[String] = []
 	for easy_count in [5, 10, 15, 40, 100]:

@@ -3,10 +3,15 @@ extends "res://tests/test_case.gd"
 ## The cockpit's interior (plan 2026-12-05-ship-interior): it's under the cockpit's leaning
 ## `Interior`, its rail shows the lockout, and its gauges follow the game: the stamina bar the
 ## launch stamina meter (all red while locked out), the round gauge the round (or "free flight"
-## without one), and the Threat pips the Threat Level. The world has no terrain; the ship hovers at
-## 100 m.
+## without one), and the Threat pips the Threat Level. The forecast board (plan
+## 2026-12-17-objective-cards): the objective board's three cards on the left wing, easy to hard from
+## left to right, each showing its name, recipe, pictures and percentage, blank without a card, and a
+## met card dropping away for the new one. The world has no terrain; the ship hovers at 100 m.
 
 const ShipInteriorScript := preload("res://scenes/characters/player/interior/ship_interior.gd")
+const LION := "res://scenes/objects/rigid/Leone_01_rigid.tscn"
+const TREE := "res://scenes/objects/rigid/Tree_Stock_01_rigid.tscn"
+const SLAB := "res://scenes/objects/rigid/GEO_Stock_07_rigid.tscn"
 
 var world: Node3D
 var ship: PlayerShip
@@ -95,6 +100,66 @@ func test_the_threat_pips_follow_the_threat_level() -> void:
 	await wait_frames(2)
 	check_equal(director.get_threat_level(), 3, "set-up: Threat 3")
 	check_equal(interior.get_threat_lit(), 3, "Threat 3 lights three")
+
+
+func test_the_forecast_board_shows_the_three_cards_on_the_left_wing() -> void:
+	await _setup()
+	var cards := interior.forecast_cards
+	if not check_equal(cards.size(), 3, "three cards"):
+		return
+	var angles: Array[float] = []
+	for card in cards:
+		var seen := interior.to_local(card.global_position)
+		angles.append(rad_to_deg(atan2(seen.x, -seen.z)))
+	check(angles.all(func(angle: float) -> bool: return angle < -35.0), "all on the left wing, past the centre box (%s)" % [angles])
+	check(angles[0] < angles[1] and angles[1] < angles[2], "easy, medium, hard from left to right")
+
+	var board := world.find_child("ObjectiveBoard", true, false) as ObjectiveBoard
+	var named := ObjectiveDeck.make_named(PackedStringArray([LION, TREE, SLAB]), PackedInt32Array([4, 8, 2]), 20)
+	board.set_cards([ObjectiveDeck.make_count(15), ObjectiveDeck.make_one_model(LION, 12), named])
+	await wait_frames(2)
+	check_equal([cards[0].title_label.text, cards[1].title_label.text, cards[2].title_label.text], ["FAIR", "HAIL", "FRONT"], "each card shows its name")
+	check_equal(cards[0].get_recipe_texts(), PackedStringArray(["15", "ITEMS"]), "the easy card its count of items")
+	check(cards[1].get_picture_models() == PackedStringArray([LION]) and cards[1].get_recipe_texts() == PackedStringArray(["x12"]), "the medium card its model's picture and count")
+	var counts := PackedStringArray()
+	for wanted in named.counts:
+		counts.append("x%d" % wanted)
+	check(cards[2].get_picture_models() == named.models and cards[2].get_recipe_texts() == counts, "the named card each model's picture and count (%s)" % [cards[2].get_recipe_texts()])
+	check(cards.all(func(card: ForecastCard) -> bool: return card.percent_label.text == "0%" and card.caption_label.text == "CHANCE OF CLOUD"), "and each its percentage: 0% with no sculpture")
+
+	var manager := get_mass_manager(world)
+	var first := spawn_object(SLAB, ship.global_position + Vector3(0.0, 0.0, -30.0))
+	var second := spawn_beside(SLAB, first, Vector3.DOWN)
+	for i in manager.hits_to_fuse:
+		first.body_entered.emit(second)
+	check(await wait_until(func() -> bool: return cards[0].percent_label.text == "13%", 2.0), "a sculpture of 2 raises the easy card to 13%% (%s)" % cards[0].percent_label.text)
+	check_equal(cards[1].percent_label.text, "0%", "but not a card it can't meet")
+
+	board.set_cards([ObjectiveDeck.make_count(15), null, null])
+	await wait_frames(2)
+	check(cards[1].title_label.text == "" and cards[1].percent_label.text == "--%" and cards[1].get_recipe_texts().is_empty(), "a tier without a card stays blank")
+
+
+func test_a_met_card_drops_away_for_the_new_one() -> void:
+	await _setup()
+	var board := world.find_child("ObjectiveBoard", true, false) as ObjectiveBoard
+	var card := interior.forecast_cards[0]
+	var rest := card.position
+	var met := ObjectiveDeck.make_count(2)
+	board.set_cards([met, null, null])
+	await wait_frames(2)
+	check(card.shown_card == met, "set-up: the card of 2 shown")
+	var manager := get_mass_manager(world)
+	var first := spawn_object(SLAB, ship.global_position + Vector3(0.0, 0.0, -30.0))
+	var second := spawn_beside(SLAB, first, Vector3.DOWN)
+	for i in manager.hits_to_fuse:
+		first.body_entered.emit(second)
+	check(await wait_until(func() -> bool: return card.is_playing_met(), 2.0), "meeting it starts the card's animation")
+	check(card.shown_card == met and card.percent_label.text == "100%", "it still shows the met card, at 100%")
+	check(await wait_until(func() -> bool: return card.position.y < rest.y - 0.1, 2.0), "and drops into the wing")
+	check(await wait_until(func() -> bool: return not card.is_playing_met() and card.position.is_equal_approx(rest), 3.0), "then rises back")
+	check(card.shown_card == board.get_card(ObjectiveCard.Tier.EASY) and card.shown_card != met, "showing the new card")
+	check_equal(card.get_recipe_texts()[0], str(manager.cloud_threshold_count), "the easy count again")
 
 
 func _setup(with_round := false) -> void:

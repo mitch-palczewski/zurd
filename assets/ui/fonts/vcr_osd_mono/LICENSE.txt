@@ -1,0 +1,9 @@
+VCR OSD Mono, version 1.001 (March 31, 2015)
+by Riciery Leal (MrManet)
+
+Source: https://www.dafont.com/vcr-osd-mono.font
+Licence: listed on DaFont as "100% Free" (free for personal and commercial use). The download
+carries no licence file of its own; the font file names its designer and nothing else.
+
+Downloaded 2026-12-17 for the objective cards' text (claude/plans/2026-12-17-objective-cards-plan.md).
+The file was renamed from VCR_OSD_MONO_1.001.ttf to snake_case; its contents are unchanged.

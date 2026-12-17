@@ -311,6 +311,8 @@ None open. Answered 2026-12-17 and built into the sections above: q50–q58, and
 59. The points dots (● ●● ●●●) stay in the header bar.
 60. The caption `CHANCE OF CLOUD` stays under the percentage.
 61. A new font: a free retro display font (OFL-licensed, in `assets/ui/fonts/` with its licence
-    next to it) for the cards' text.
+    next to it) for the cards' text. *Built (step 5):* VCR OSD Mono by Riciery Leal, for the
+    `assets/ui/fonts/vcr_osd_mono/` folder already waiting for it. It isn't OFL: DaFont lists it as
+    "100% Free", noted in its `LICENSE.txt`.
 
 Approved 2026-12-17 ("Go build"); each step is committed once the whole suite passes.
