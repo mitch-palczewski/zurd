@@ -44,7 +44,10 @@ and the card pays points.
   leans into a turn (2026-12-17, after the first try hid them in turns).
 - **The players choose by what they build.** There's no picking a card. Whatever card a
   sculpture meets first is the one that pays.
-- **A met card is replaced at once** by a new card of the same tier.
+- **When any card is met, every card is reset** at once: each tier gets a new card, never like
+  the one it replaces (the same kind and models, group or shape). *Changed 2026-12-19 (plan
+  `claude/plans/2026-12-19-reset-cards-on-met-plan.md`); only the met card was replaced before.*
+  A sculpture built toward another card loses that goal, which sharpens the race between cards.
 - **No skipping, rerolling or timing out** for now (Mitch may reconsider).
 - **Ring cards show a small diagram** of an object flying through a target, so players know
   what to do.

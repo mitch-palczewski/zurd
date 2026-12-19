@@ -7,7 +7,8 @@ extends "res://tests/test_case.gd"
 ## 2026-12-17-objective-cards): the objective board's three cards on the left wing, easy to hard from
 ## left to right, equally wide on screen and reaching down past the bottom of the view, staying level
 ## when the interior leans, each showing its name, recipe, pictures and percentage, blank without a
-## card, and a met card dropping away for the new one. The world has no terrain; the ship hovers at 100 m.
+## card, and a met card flashing and dropping away, the other cards dropping with it, and all three
+## rising with new cards (plan 2026-12-19-reset-cards-on-met). The world has no terrain; the ship hovers at 100 m.
 
 const ShipInteriorScript := preload("res://scenes/characters/player/interior/ship_interior.gd")
 const LION := "res://scenes/objects/rigid/Leone_01_rigid.tscn"
@@ -168,26 +169,35 @@ func test_the_forecast_board_stays_level_when_the_interior_leans() -> void:
 	check(card.is_visible_in_tree(), "and shows with it")
 
 
-func test_a_met_card_drops_away_for_the_new_one() -> void:
+func test_a_met_card_drops_away_and_every_card_is_reset() -> void:
 	await _setup()
 	var board := world.find_child("ObjectiveBoard", true, false) as ObjectiveBoard
-	var card := interior.forecast_cards[0]
-	var rest := card.position
+	board.easy_only = false
+	var cards := interior.forecast_cards
+	var rests: Array[Vector3] = []
+	for card in cards:
+		rests.append(card.position)
 	var met := ObjectiveDeck.make_count(2)
-	board.set_cards([met, null, null])
+	var olds: Array[ObjectiveCard] = [met, ObjectiveDeck.make_one_model(LION, 50), ObjectiveDeck.make_group(&"Animals", 50)]
+	board.set_cards(olds)
 	await wait_frames(2)
-	check(card.shown_card == met, "set-up: the card of 2 shown")
+	check(range(3).all(func(i: int) -> bool: return cards[i].shown_card == olds[i]), "set-up: the three cards shown")
 	var manager := get_mass_manager(world)
 	var first := spawn_object(SLAB, ship.global_position + Vector3(0.0, 0.0, -30.0))
 	var second := spawn_beside(SLAB, first, Vector3.DOWN)
 	for i in manager.hits_to_fuse:
 		first.body_entered.emit(second)
-	check(await wait_until(func() -> bool: return card.is_playing_met(), 2.0), "meeting it starts the card's animation")
-	check(card.shown_card == met and card.percent_label.text == "100%", "it still shows the met card, at 100%")
-	check(await wait_until(func() -> bool: return card.position.y < rest.y - 0.1, 2.0), "and drops into the wing")
-	check(await wait_until(func() -> bool: return not card.is_playing_met() and card.position.is_equal_approx(rest), 3.0), "then rises back")
-	check(card.shown_card == board.get_card(ObjectiveCard.Tier.EASY) and card.shown_card != met, "showing the new card")
-	check_equal(card.get_recipe_texts()[0], str(manager.cloud_threshold_count), "the easy count again")
+	check(await wait_until(func() -> bool: return cards.all(func(c: ForecastCard) -> bool: return c.is_playing_met()), 2.0), "meeting one card starts every card's animation")
+	check(cards[0].shown_card == met and cards[0].percent_label.text == "100%" and cards[0].is_flashing(), "the met card still shows, at 100%, flashing")
+	check(not cards[1].is_flashing() and not cards[2].is_flashing() and cards[1].percent_label.text != "100%", "the others drop without the flash, keeping their percentages")
+	check(await wait_until(func() -> bool: return range(3).all(func(i: int) -> bool: return cards[i].position.y < rests[i].y - 0.1), 2.0), "all three drop into the wing")
+	check(await wait_until(func() -> bool: return range(3).all(func(i: int) -> bool: return not cards[i].is_playing_met() and cards[i].position.is_equal_approx(rests[i])), 3.0), "then rise back")
+	for i in 3:
+		var shown := cards[i].shown_card
+		check(shown != null and shown == board.get_card(i) and shown != olds[i], "card %d shows its new card" % i)
+		if i > 0 and shown:
+			check(not shown.is_like(olds[i]), "unlike the old one (%s after %s)" % [shown.title, olds[i].title])
+	check_equal(cards[0].get_recipe_texts()[0], str(manager.cloud_threshold_count), "the easy count again")
 
 
 func _setup(with_round := false) -> void:

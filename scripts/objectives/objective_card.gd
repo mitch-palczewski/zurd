@@ -87,6 +87,19 @@ func get_percent(contents: SculptureContents) -> int:
 	return floori(get_progress(contents) * 100.0 + 0.0001)
 
 
+## True when [param other] asks for the same thing as this card, whatever the counts: the same kind
+## and the same models (in any order), group and shape. Two count cards are always alike, and so are
+## two big-and-small cards.
+func is_like(other: ObjectiveCard) -> bool:
+	if other == null or other.kind != kind or other.group != group or other.shape != shape:
+		return false
+	var mine := Array(models)
+	var theirs := Array(other.models)
+	mine.sort()
+	theirs.sort()
+	return mine == theirs
+
+
 ## Items the card asks for in all (for RINGS, its hits).
 func get_total() -> int:
 	match kind:

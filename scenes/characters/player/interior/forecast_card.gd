@@ -175,20 +175,28 @@ func set_percent(percent: int) -> void:
 	set_text(percent_label, "%d%%" % percent if percent >= 0 else "--%")
 
 
-## Flashes white, drops out of view, then rises with the board's new card at the next [method follow].
-func play_met() -> void:
+## Drops out of view (a met card flashing white first), then rises with the board's new card at the next
+## [method follow].
+## [param met]: true for a card that was met, which shows 100% and flashes first; the board's other
+## cards, reset with it, drop with it without the flash.
+func play_met(met := true) -> void:
 	if Engine.is_editor_hint():
 		return
 	_phase = Phase.MET
-	set_percent(100)
+	if met:
+		set_percent(100)
 	if _tween:
 		_tween.kill()
 	position = _rest_position
-	var flash_material := _flash.material_override as StandardMaterial3D
-	_flash.visible = true
 	_tween = create_tween()
-	_tween.tween_property(flash_material, ^"albedo_color:a", 0.95, FLASH_TIME * 0.3)
-	_tween.tween_property(flash_material, ^"albedo_color:a", 0.0, FLASH_TIME * 0.7)
+	if met:
+		var flash_material := _flash.material_override as StandardMaterial3D
+		_flash.visible = true
+		_tween.tween_property(flash_material, ^"albedo_color:a", 0.95, FLASH_TIME * 0.3)
+		_tween.tween_property(flash_material, ^"albedo_color:a", 0.0, FLASH_TIME * 0.7)
+	else:
+		# Waits out the met card's flash, so the board's cards drop together.
+		_tween.tween_interval(FLASH_TIME)
 	_tween.tween_property(self, ^"position:y", _rest_position.y - shown_height * 1.1, DROP_TIME) \
 			.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	_tween.tween_callback(func() -> void:
@@ -199,6 +207,11 @@ func play_met() -> void:
 ## True while the met animation runs (the flash and the drop, not the rise).
 func is_playing_met() -> bool:
 	return _phase != Phase.IDLE
+
+
+## True while it flashes white, as a met card does before it drops.
+func is_flashing() -> bool:
+	return _flash.visible
 
 
 ## The texts of the recipe's labels, in order.

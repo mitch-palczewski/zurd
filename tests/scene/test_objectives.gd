@@ -2,8 +2,9 @@ extends "res://tests/test_case.gd"
 
 ## The forecast board (Objectives Design Doc, plan 2026-12-17-objective-cards): a sculpture becomes a
 ## cloud only by meeting a card, and the card pays; a loose combined object counts as a sculpture and
-## is wrapped into one; a sculpture meeting two cards pays both; a met card is replaced by one of its
-## tier; a new card already met makes its cloud; the cards grow with the easy count; the board runs
+## is wrapped into one; a sculpture meeting two cards pays both; every card is reset when one is met,
+## each by one of its tier unlike the old (plan 2026-12-19-reset-cards-on-met), but not twice when a
+## second cloud's cards were already swept away; a new card already met makes its cloud; the cards grow with the easy count; the board runs
 ## without a round; tests not about cards see only the easy card; the round counts the points and its
 ## gauge shows them. Ring cards: rings only while one is up, on every sculpture; each hit builds the
 ## card's shape; the 3rd hit makes the cloud once its glide ends; hits kept from card to card. The world
@@ -91,13 +92,34 @@ func test_a_loose_combined_object_is_a_sculpture() -> void:
 func test_a_sculpture_meeting_two_cards_pays_both() -> void:
 	await _setup()
 	var easy := ObjectiveDeck.make_count(3)
+	var medium := ObjectiveDeck.make_one_model(LION, 3)
 	var hard := ObjectiveDeck.make_group(&"Geometry", 3)
-	board.set_cards([easy, null, hard])
+	board.set_cards([easy, medium, hard])
 	var mass := await _make_sculpture([SLAB, OTHER, THIRD], [&"Geometry", &"Geometry", &"Geometry"])
-	check(mass.is_cloud, "3 geometric objects meet both cards")
-	check_equal(board.points, 4, "and pay both: 1 + 3")
-	check(board.get_card(ObjectiveCard.Tier.EASY) != easy and board.get_card(ObjectiveCard.Tier.HARD) != hard, "both are replaced")
-	check(board.get_card(ObjectiveCard.Tier.HARD) != null and board.get_card(ObjectiveCard.Tier.HARD).tier == ObjectiveCard.Tier.HARD, "by a card of their own tier")
+	check(mass.is_cloud, "3 geometric objects meet the easy and hard cards")
+	check_equal(board.points, 4, "and pay both: 1 + 3, not the medium card they didn't meet")
+	var olds: Array[ObjectiveCard] = [easy, medium, hard]
+	for tier in 3:
+		var card := board.get_card(tier)
+		check(card != null and card != olds[tier] and card.tier == tier, "every card is reset, the medium one too, by a card of its own tier (tier %d)" % tier)
+		if tier != ObjectiveCard.Tier.EASY and card:
+			check(not card.is_like(olds[tier]), "never like the old one (%s after %s)" % [card.title, olds[tier].title])
+
+
+func test_a_cloud_whose_cards_were_swept_away_resets_nothing() -> void:
+	await _setup()
+	var easy := ObjectiveDeck.make_count(10)
+	board.set_cards([easy, null, null])
+	var mass := await _make_sculpture([SLAB, OTHER, THIRD])
+	check(not mass.is_cloud, "set-up: 3 items meet no card")
+	# As if another cloud had met this card and reset the board first, in the same frame.
+	var swept: Array[ObjectiveCard] = [ObjectiveDeck.make_count(3)]
+	mass.set_meta(ObjectiveBoard.CARDS_META, swept)
+	var met := watch(EventBus.objective_met)
+	board.call(&"_on_cloud_formed", mass)
+	check_equal(board.points, 1, "the cloud still pays its card")
+	check(board.get_card(ObjectiveCard.Tier.EASY) == easy, "but the board isn't reset a second time")
+	check_equal(met.size(), 1, "the card is still reported met")
 
 
 func test_a_new_card_already_met_makes_its_cloud() -> void:

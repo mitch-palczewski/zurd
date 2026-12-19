@@ -3,7 +3,8 @@ extends "res://tests/test_case.gd"
 ## The objective cards' rules and the deck that deals them (Objectives Design Doc §4–5, plan
 ## 2026-12-17-objective-cards): each kind met or not by a sculpture's contents, its progress, a
 ## combined object counting as its parts; medium and hard asking for 80% of the easy count, shrinking
-## to fit early and growing late by bigger counts; groups never Unsorted.
+## to fit early and growing late by bigger counts; groups never Unsorted; a new deal never like the
+## card it replaces (plan 2026-12-19-reset-cards-on-met).
 
 const CATALOG := "res://data/object_catalog.tres"
 const SHAPE := preload("res://data/sculpture_shapes/l.tres")
@@ -11,6 +12,7 @@ const LION := "res://scenes/objects/rigid/Leone_01_rigid.tscn"
 const TREE := "res://scenes/objects/rigid/Tree_Stock_01_rigid.tscn"
 const CUBE := "res://scenes/objects/rigid/GEO_Stock_05_rigid.tscn"
 const WALL := "res://scenes/objects/rigid/BrickWall_01_rigid.tscn"
+const SHAPE_T := preload("res://data/sculpture_shapes/t.tres")
 
 
 func _contents() -> SculptureContents:
@@ -107,6 +109,31 @@ func test_recipes_shrink_to_fit_and_grow_by_bigger_counts() -> void:
 			if sum != total or counts.size() != proportions.size():
 				problems.append("%s at %d gave %s" % [proportions, total, counts])
 	check(problems.is_empty(), "every template adds up to the total it's scaled to (%s)" % [problems])
+
+
+func test_a_new_deal_is_never_like_the_old_card() -> void:
+	check(ObjectiveDeck.make_one_model(LION, 4).is_like(ObjectiveDeck.make_one_model(LION, 12)), "the same model at another count is alike")
+	check(not ObjectiveDeck.make_one_model(LION, 4).is_like(ObjectiveDeck.make_one_model(TREE, 4)), "another model isn't")
+	var named := ObjectiveDeck.make_named(PackedStringArray([LION, TREE, CUBE]), PackedInt32Array([1, 2, 1]), 4)
+	check(named.is_like(ObjectiveDeck.make_named(PackedStringArray([CUBE, LION, TREE]), PackedInt32Array([1, 1, 2]), 4)), "the same named models in another order are alike")
+	check(not named.is_like(ObjectiveDeck.make_named(PackedStringArray([LION, TREE, WALL]), PackedInt32Array([1, 2, 1]), 4)), "one other model isn't")
+	check(not ObjectiveDeck.make_group(&"Animals", 4).is_like(ObjectiveDeck.make_group(&"Nature", 4)), "another group isn't")
+	check(not ObjectiveDeck.make_rings(SHAPE, 3).is_like(ObjectiveDeck.make_rings(SHAPE_T, 3)), "another shape isn't")
+	check(not ObjectiveDeck.make_count(4).is_like(ObjectiveDeck.make_one_model(LION, 4)), "another kind isn't")
+	check(ObjectiveDeck.make_count(5).is_like(ObjectiveDeck.make_count(10)), "two count cards are always alike")
+
+	var deck := ObjectiveDeck.new(load(CATALOG) as ObjectCatalog, [SHAPE, SHAPE_T] as Array[SculptureShape], 11)
+	var repeats: Array[String] = []
+	for tier: ObjectiveCard.Tier in [ObjectiveCard.Tier.MEDIUM, ObjectiveCard.Tier.HARD]:
+		var old := deck.deal(tier, 15)
+		for i in 100:
+			var card := deck.deal_unlike(tier, 15, old)
+			if card == null or card.tier != tier or card.is_like(old):
+				repeats.append("%s after %s" % [card.title if card else "nothing", old.title])
+			old = card
+	check(repeats.is_empty(), "a medium or hard card is never dealt again like the one it replaces (%s)" % [repeats])
+	var easy := deck.deal_unlike(ObjectiveCard.Tier.EASY, 20, ObjectiveDeck.make_count(15))
+	check_equal([easy.kind, easy.count], [ObjectiveCard.Kind.COUNT, 20], "the easy card is always a count: only its count changes")
 
 
 func test_the_deck_deals_every_tier() -> void:

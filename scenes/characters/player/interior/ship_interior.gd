@@ -227,10 +227,17 @@ func _update_forecast() -> void:
 		forecast_cards[tier].follow(card, _board.get_percent(tier) if _board else 0, _board)
 
 
+## Every card the board reset drops away for its new one; the met ones flash first. A card already
+## dropping (the second of two clouds in a frame) carries on.
 func _on_objective_met(_mass: SculptureMass, cards: Array) -> void:
-	for card: ObjectiveCard in cards:
-		if card and card.tier < forecast_cards.size():
-			forecast_cards[card.tier].play_met()
+	if _board == null or not is_instance_valid(_board):
+		_board = get_tree().get_first_node_in_group(ObjectiveBoard.GROUP) as ObjectiveBoard
+	for tier in forecast_cards.size():
+		var forecast := forecast_cards[tier]
+		var now: ObjectiveCard = _board.get_card(tier) if _board else null
+		if forecast.is_playing_met() or now == forecast.shown_card:
+			continue
+		forecast.play_met(cards.any(func(card: ObjectiveCard) -> bool: return card != null and card.tier == tier))
 
 
 # ==============================================================================

@@ -27,6 +27,9 @@ const NAMED_COUNT := 3
 const NAMED_TEMPLATES := [[4, 8, 2], [2, 6, 4], [6, 3, 3], [5, 5, 2], [3, 6, 3]]
 ## The big object's share of a BIG_AND_SMALL card's items; the rest are single objects.
 const BIG_SHARE := 0.6
+## Deals [method deal_unlike] tries before it gives up and lets a card repeat (a deck with nothing
+## else to deal).
+const REDEALS := 20
 ## Points each tier pays.
 const POINTS: Array[int] = [1, 2, 3]
 
@@ -77,6 +80,21 @@ func deal(tier: ObjectiveCard.Tier, easy_count: int) -> ObjectiveCard:
 				return null
 			return deal_hard(kinds[rng.randi_range(0, kinds.size() - 1)], easy_count)
 	return make_count(easy_count)
+
+
+## A new card of [param tier] for [param easy_count], never like [param old]
+## ([method ObjectiveCard.is_like]) unless the deck has nothing else to deal: when every card is reset
+## after one is met, no tier shows the same card again. The easy card is always a count, so only its
+## count can change.
+func deal_unlike(tier: ObjectiveCard.Tier, easy_count: int, old: ObjectiveCard) -> ObjectiveCard:
+	var card := deal(tier, easy_count)
+	if old == null or tier == ObjectiveCard.Tier.EASY:
+		return card
+	for i in REDEALS:
+		if card == null or not card.is_like(old):
+			break
+		card = deal(tier, easy_count)
+	return card
 
 
 ## The hard kinds this deck can deal: [member hard_kinds], leaving out those it has nothing for (no

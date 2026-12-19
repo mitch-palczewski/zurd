@@ -5,8 +5,8 @@ extends Node
 ## three objective cards, one easy, one medium and one hard ([ObjectiveCard], dealt by an
 ## [ObjectiveDeck]). A sculpture becomes a cloud the moment it meets any card, never by size: the
 ## [MassManager] asks this board ([method wants_cloud]) whenever it would have checked the cloud size.
-## The cloud pays the points of every card it met, and each met card is replaced by a new one of its
-## tier. A loose combined object counts as a sculpture too: one that meets a card is wrapped in a new
+## The cloud pays the points of every card it met, and every card is reset: each tier gets a new card,
+## never like its old one (plan claude/plans/2026-12-19-reset-cards-on-met-plan.md). A loose combined object counts as a sculpture too: one that meets a card is wrapped in a new
 ## sculpture, which becomes a cloud at once.
 ##
 ## The easy card asks for the [MassManager]'s cloud threshold (the round's cloud size); the others
@@ -158,10 +158,11 @@ func wants_cloud(mass: SculptureMass) -> bool:
 	return true
 
 
-func _deal(tier: int) -> ObjectiveCard:
+## A new card of [param tier], unlike [param old] (the card it replaces).
+func _deal(tier: int, old: ObjectiveCard = null) -> ObjectiveCard:
 	if deck == null or (easy_only and tier != ObjectiveCard.Tier.EASY):
 		return null
-	return deck.deal(tier as ObjectiveCard.Tier, _easy_count)
+	return deck.deal_unlike(tier as ObjectiveCard.Tier, _easy_count, old)
 
 
 ## Regrows every card when the easy count changed (the round's next cloud size).
@@ -181,10 +182,14 @@ func _on_cloud_formed(mass: SculptureMass) -> void:
 		return
 	var met: Array = mass.get_meta(CARDS_META)
 	var earned := 0
+	var still_up := false
 	for card: ObjectiveCard in met:
 		earned += card.points
-		if cards[card.tier] == card:
-			cards[card.tier] = _deal(card.tier)
+		still_up = still_up or cards.has(card)
+	# Every card is reset, unless another cloud already swept this one's cards away (two in a frame).
+	if still_up:
+		for tier in cards.size():
+			cards[tier] = _deal(tier, cards[tier])
 	points += earned
 	mass.set_meta(POINTS_META, earned)
 	EventBus.objective_met.emit(mass, met)
